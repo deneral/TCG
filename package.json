@@ -1,0 +1,34 @@
+{
+  "name": "echoes-of-eternity",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:cards": "vitest run cards.auto",
+    "test:sovereigns": "vitest run sovereigns",
+    "simulate": "vitest run -c vitest.sim.config.ts balance",
+    "report:coverage": "vitest run -c vitest.sim.config.ts coverage",
+    "report:ai": "vitest run -c vitest.sim.config.ts ai-levels"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vitest": "^2.1.9"
+  },
+  "description": "Echoes of Eternity \u2014 a competitive high-fantasy card game of Sovereigns, Essence and Echoes."
+}

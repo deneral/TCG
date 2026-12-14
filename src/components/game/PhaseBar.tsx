@@ -4,15 +4,14 @@ import type { GameState } from '@/lib/game/types';
 
 // ============================================================
 // PhaseBar — the three-phase turn is always obvious:
-// Dawn → Creation → Conflict → Dusk, with the live Conflict step
+// Creation → Combat → Dawn, with the live Combat step
 // and a contextual prompt for the pending decision.
 // ============================================================
 
 const PHASES = [
-  { id: 'dawn', label: 'Dawn', hint: 'Essence refills, rituals and Dawn triggers' },
-  { id: 'creation', label: 'Creation', hint: 'Main phase — deploy, cast, activate' },
-  { id: 'conflict', label: 'Conflict', hint: 'Attackers, blockers, damage' },
-  { id: 'dusk', label: 'Dusk', hint: 'Hand limit and end-of-turn' },
+  { id: 'creation', label: 'Creation', hint: 'Turn start — Essence refills, then deploy, cast, activate' },
+  { id: 'combat', label: 'Combat', hint: 'Attackers, blockers, damage' },
+  { id: 'dawn', label: 'Dawn', hint: 'End of turn — response window and hand limit' },
 ] as const;
 
 const STEP_LABEL: Record<string, string> = {
@@ -24,8 +23,9 @@ const STEP_LABEL: Record<string, string> = {
   'pre-normal-damage': 'damage assignment',
   'normal-damage': 'combat damage',
   'post-combat': 'combat ends',
-  'before-conflict': 'muster',
-  'dusk-hand': 'hand limit',
+  'before-combat': 'muster',
+  'dawn-window': 'end of turn',
+  'dawn-hand': 'hand limit',
 };
 
 export function PhaseBar({
@@ -60,7 +60,7 @@ export function PhaseBar({
           );
         })}
       </div>
-      {stepLabel && s.phase === 'conflict' ? (
+      {stepLabel && (s.phase === 'combat' || s.phase === 'dawn') ? (
         <span className="chip shrink-0 phase-step-chip" style={{ color: 'var(--flame)', borderColor: 'rgba(226,84,62,0.4)' }}>
           {stepLabel}
         </span>

@@ -89,11 +89,11 @@ export function ActionBar({
     );
   }
 
-  // 3. discard-dusk: handled by modal
-  if (pending?.kind === 'discard-dusk' && pending.player === humanId) {
+  // 3. discard-dawn: handled by modal
+  if (pending?.kind === 'discard-dawn' && pending.player === humanId) {
     return (
       <ActionCluster>
-        <span className="action-hint">Dusk — choose cards to discard</span>
+        <span className="action-hint">Dawn — choose cards to discard</span>
       </ActionCluster>
     );
   }
@@ -106,7 +106,7 @@ export function ActionBar({
     return (
       <ActionCluster>
         {myTurn && stackEmpty ? (
-          <button className="btn btn-primary" onClick={onEndTurn} title="Pass priority through Conflict and end the turn">
+          <button className="btn btn-primary" onClick={onEndTurn} title="Pass priority through Combat and end the turn">
             End turn ▸
           </button>
         ) : null}

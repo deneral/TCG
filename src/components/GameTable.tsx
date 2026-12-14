@@ -299,14 +299,14 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
         break;
       }
       if (p.kind === 'blockers') break;
-      if (p.kind === 'discard-dusk') break;
+      if (p.kind === 'discard-dawn') break;
       if (p.kind !== 'priority') break;
       if (p.player === HUMAN) {
         cur = applyAction(cur, { t: 'pass' });
       } else {
         cur = applyAction(cur, profileAction(cur, aiLevel, aiRand.current));
       }
-      if (cur.pending?.kind === 'blockers' || cur.pending?.kind === 'discard-dusk') break;
+      if (cur.pending?.kind === 'blockers' || cur.pending?.kind === 'discard-dawn') break;
       if (cur.stack.length > 0) break;
     }
     setS(cur);
@@ -450,8 +450,8 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
   };
 
   const confirmDiscard = () => {
-    if (pending?.kind !== 'discard-dusk') return;
-    dispatch({ t: 'discard-dusk', cardUids: discardSel });
+    if (pending?.kind !== 'discard-dawn') return;
+    dispatch({ t: 'discard-dawn', cardUids: discardSel });
     setDiscardSel([]);
   };
 
@@ -731,11 +731,11 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
         </div>
       ) : null}
 
-      {/* dusk discard modal */}
-      {pending?.kind === 'discard-dusk' && pending.player === HUMAN ? (
+      {/* dawn discard modal */}
+      {pending?.kind === 'discard-dawn' && pending.player === HUMAN ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(6,4,2,0.88)' }}>
           <div className="panel p-5 max-w-4xl w-full max-h-[92dvh] overflow-y-auto">
-            <div className="display text-lg gold mb-1">Dusk — hand limit</div>
+            <div className="display text-lg gold mb-1">Dawn — hand limit</div>
             <div className="text-xs mb-4" style={{ color: 'var(--ink-dim)' }}>
               Discard {me.hand.length - 7} card{me.hand.length - 7 === 1 ? '' : 's'} — tap to select, long-press to inspect
             </div>

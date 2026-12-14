@@ -61,9 +61,9 @@ export function skipToTurn(s0: GameState, turn: number): GameState {
     s = applyAction(s, { t: 'pass' });
     if (s.pending?.kind === 'attackers') s = applyAction(s, { t: 'attackers', attacks: [] });
     if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks: [] });
-    if (s.pending?.kind === 'discard-dusk') {
+    if (s.pending?.kind === 'discard-dawn') {
       const uids = (s.pending.cardUids ?? []).slice(0, s.players[s.pending.player].hand.length - 7);
-      s = applyAction(s, { t: 'discard-dusk', cardUids: uids });
+      s = applyAction(s, { t: 'discard-dawn', cardUids: uids });
     }
   }
   return s;
@@ -80,7 +80,7 @@ export function startCombat(s0: GameState): GameState {
 export function finishCombat(s0: GameState): GameState {
   let s = s0;
   let guard = 0;
-  while (s.phase === 'conflict' && guard++ < 80) {
+  while (s.phase === 'combat' && guard++ < 80) {
     if (s.pending?.kind === 'attackers') {
       s = applyAction(s, { t: 'attackers', attacks: [] });
       continue;
@@ -122,9 +122,9 @@ export function resolveStack(s0: GameState): GameState {
     s = applyAction(s, { t: 'pass' });
     if (s.pending?.kind === 'attackers') s = applyAction(s, { t: 'attackers', attacks: [] });
     if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks: [] });
-    if (s.pending?.kind === 'discard-dusk') {
+    if (s.pending?.kind === 'discard-dawn') {
       const uids = (s.pending.cardUids ?? []).slice(0, s.players[s.pending.player].hand.length - 7);
-      s = applyAction(s, { t: 'discard-dusk', cardUids: uids });
+      s = applyAction(s, { t: 'discard-dawn', cardUids: uids });
     }
   }
   return s;

@@ -44,13 +44,15 @@ export function canPlayCardNow(
   const inst = p.hand.find((c) => c.uid === cardUid);
   if (!inst) return { cardUid, cardId: '', playable: false, reason: 'not in hand', wardCost: 0 };
   const def = getCard(inst.cardId);
-  const isIntervention = def.type === 'intervention';
+  // Miracles and Interventions are response-speed: castable by either player
+  // in every priority window. Everything else needs your own Creation.
+  const isResponse = def.type === 'miracle' || def.type === 'intervention';
   const inWindow = s.pending?.kind === 'priority' && s.pending.player === player;
   const isCreation = player === s.active && s.phase === 'creation';
 
   let reason: string | undefined;
   if (!inWindow) reason = 'no priority window';
-  else if (!isIntervention && !isCreation) reason = 'own Creation only';
+  else if (!isResponse && !isCreation) reason = 'own Creation only';
   else if (def.type === 'temple' && myTemples(s, player).length >= CFG.maxTemples) {
     reason = `temple limit ${CFG.maxTemples}`;
   }

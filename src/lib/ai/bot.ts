@@ -22,8 +22,8 @@ export function botAction(s: GameState): GameAction {
       return { t: 'attackers', attacks: botAttackers(s, me) };
     case 'blockers':
       return { t: 'blockers', blocks: botBlockers(s, me) };
-    case 'discard-dusk':
-      return { t: 'discard-dusk', cardUids: botDiscardUids(s, me) };
+    case 'discard-dawn':
+      return { t: 'discard-dawn', cardUids: botDiscardUids(s, me) };
     case 'priority':
       return botPriority(s, me);
   }
@@ -44,7 +44,7 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
   }
 
   // defender windows during combat: removal before damage
-  if (!isMyTurn && s.phase === 'conflict' && s.combat) {
+  if (!isMyTurn && s.phase === 'combat' && s.combat) {
     return maybeRemovalWindow(s, me) ?? { t: 'pass' };
   }
 
@@ -233,7 +233,8 @@ function findCounter(
   const p = s.players[me];
   for (const c of p.hand) {
     const def = getCard(c.cardId);
-    if (def.type !== 'intervention') continue;
+    // Miracles and Interventions are both castable in response windows
+    if (def.type !== 'intervention' && def.type !== 'miracle') continue;
     if (!(def.effects ?? []).some((e) => e.t === 'counter')) continue;
     const restr = counterTargetNeeded(def);
     const t = target.isSpellType;
@@ -257,7 +258,7 @@ function maybeRemovalWindow(s: GameState, me: PlayerId): GameAction | null {
   const ward = wardCostFor(s, big, me);
   for (const c of p.hand) {
     const def = getCard(c.cardId);
-    if (def.type !== 'intervention' || def.essence + ward > p.essence) continue;
+    if ((def.type !== 'intervention' && def.type !== 'miracle') || def.essence + ward > p.essence) continue;
     const dmg = (def.effects ?? []).find((e) => e.t === 'damage');
     if (!dmg || dmg.target?.kind !== 'attacking-or-blocking') continue;
     if ('n' in dmg && dmg.n >= eff(s, big).hp - big.markedDamage) {

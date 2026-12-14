@@ -70,8 +70,8 @@ function firePassiveEvent(
       destroyPerm(s, victim, { by: opp });
       break;
     }
-    case 'dawn':
-      fireSovereignPassive(s, me, 'dawn');
+    case 'creation':
+      fireSovereignPassive(s, me, 'creation');
       break;
     case 'miracleCast':
       fireSovereignPassive(s, me, 'miracleCast', { cardId: 'AST-M01' });
@@ -214,7 +214,7 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
   if (sov.passive.cond?.control3Creatures) {
     run('passive-condition-3-creatures', () => {
       const s = setup(sov.id, 4);
-      firePassiveEvent(s, 'dawn');
+      firePassiveEvent(s, 'creation');
       assert(
         s.players[0].passiveUsed.length === 0,
         'dawn passive must not fire with fewer than 3 creatures',
@@ -222,7 +222,7 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
       createPermFromId(s, 'TKN-SPIRIT', 0, 0, 'effect');
       createPermFromId(s, 'TKN-SPIRIT', 0, 0, 'effect');
       createPermFromId(s, 'TKN-SPIRIT', 0, 0, 'effect');
-      firePassiveEvent(s, 'dawn');
+      firePassiveEvent(s, 'creation');
       assert(
         s.players[0].passiveUsed.includes(sov.passive.id),
         'dawn passive should fire with 3+ creatures',
@@ -256,7 +256,7 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
     // rejected during Conflict
     const toConflict = applyAction(s, { t: 'pass' });
     const inConflict = applyAction(toConflict, { t: 'pass' });
-    assert(inConflict.phase === 'conflict', 'should reach Conflict');
+    assert(inConflict.phase === 'combat', 'should reach Combat');
     out = applyAction(inConflict, { t: 'power' });
     assert(out === inConflict, 'power must be rejected during Conflict');
     // legal activation on a fresh state

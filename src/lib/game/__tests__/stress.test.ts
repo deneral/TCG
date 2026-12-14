@@ -47,7 +47,7 @@ describe('stress tests (suite L)', () => {
     }
     let cur = s;
     let guard = 0;
-    while (cur.phase !== 'conflict' && guard++ < 50) cur = applyAction(cur, { t: 'pass' });
+    while (cur.phase !== 'combat' && guard++ < 50) cur = applyAction(cur, { t: 'pass' });
     // declare all-out attack
     const attackers = cur.battlefield
       .filter((p) => p.controller === 0 && p.type === 'creature')
@@ -55,12 +55,12 @@ describe('stress tests (suite L)', () => {
     cur = applyAction(cur, { t: 'attackers', attacks: attackers });
     // run to the end of combat
     guard = 0;
-    while (cur.phase === 'conflict' && guard++ < 200) {
+    while (cur.phase === 'combat' && guard++ < 200) {
       if (cur.pending?.kind === 'attackers') cur = applyAction(cur, { t: 'attackers', attacks: [] });
       else if (cur.pending?.kind === 'blockers') cur = applyAction(cur, { t: 'blockers', blocks: [] });
       else cur = applyAction(cur, { t: 'pass' });
     }
-    expect(['dusk', 'dawn', 'creation']).toContain(cur.phase);
+    expect(['dawn', 'creation']).toContain(cur.phase);
   });
 
   it('max resources + empty deck ends by deck-out, not by exception', () => {
@@ -85,9 +85,9 @@ describe('stress tests (suite L)', () => {
     while (cur.winner === null && guard++ < 200) {
       if (cur.pending?.kind === 'attackers') cur = applyAction(cur, { t: 'attackers', attacks: [] });
       else if (cur.pending?.kind === 'blockers') cur = applyAction(cur, { t: 'blockers', blocks: [] });
-      else if (cur.pending?.kind === 'discard-dusk') {
+      else if (cur.pending?.kind === 'discard-dawn') {
         const uids = (cur.pending.cardUids ?? []).slice(0, cur.players[cur.pending.player].hand.length - 7);
-        cur = applyAction(cur, { t: 'discard-dusk', cardUids: uids });
+        cur = applyAction(cur, { t: 'discard-dawn', cardUids: uids });
       } else cur = applyAction(cur, { t: 'pass' });
     }
     expect(cur.winner).not.toBeNull();

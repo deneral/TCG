@@ -379,13 +379,13 @@ export const UMBRAL_CARDS: CardDef[] = [
         timing: 'any',
         target: { kind: 'chosen-creature-opp' },
         effects: [
-          { t: 'buff', atk: -2, hp: -2, target: { kind: 'chosen' }, dur: 'dusk' },
+          { t: 'buff', atk: -2, hp: -2, target: { kind: 'chosen' }, dur: 'dawn' },
         ],
-        text: '2 Essence, exhaust: target creature gets -2/-2 until Dusk.',
+        text: '2 Essence, exhaust: target creature gets -2/-2 until Dawn.',
       },
     ],
     rarity: 'uncommon',
-    text: '2 Essence, exhaust: target creature gets -2/-2 until Dusk.',
+    text: '2 Essence, exhaust: target creature gets -2/-2 until Dawn.',
   },
   {
     id: 'DEA-T04',
@@ -397,15 +397,15 @@ export const UMBRAL_CARDS: CardDef[] = [
     essence: 6,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         costEssence: 2,
         oncePerTurn: true,
         effects: [{ t: 'returnFromDiscard', to: 'battlefield', maxEssence: 1, pick: 'auto-best' }],
-        text: 'At your Dawn, you may pay 2 Essence: return a creature costing 1 or less Essence from your discard pile to the battlefield.',
+        text: 'At your Creation, you may pay 2 Essence: return a creature costing 1 or less Essence from your discard pile to the battlefield.',
       },
     ],
     rarity: 'rare',
-    text: 'At your Dawn, you may pay 2 Essence: return a creature costing 1 or less Essence from your discard pile to the battlefield.',
+    text: 'At your Creation, you may pay 2 Essence: return a creature costing 1 or less Essence from your discard pile to the battlefield.',
   },
 
   // ---------- Relics (3) ----------
@@ -557,10 +557,10 @@ export const UMBRAL_CARDS: CardDef[] = [
     expansion: 'core',
     essence: 3,
     effects: [
-      { t: 'buff', atk: -2, hp: -2, target: { kind: 'chosen-creature' }, dur: 'dusk' },
+      { t: 'buff', atk: -2, hp: -2, target: { kind: 'chosen-creature' }, dur: 'dawn' },
     ],
     rarity: 'uncommon',
-    text: 'Target creature gets -2/-2 until Dusk.',
+    text: 'Target creature gets -2/-2 until Dawn.',
   },
   {
     id: 'DEA-I03',
@@ -645,13 +645,13 @@ export const UMBRAL_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 2,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'returnFromDiscard', to: 'battlefield', maxEssence: 3, pick: 'auto-best' }],
       finalText: 'Return a creature costing 3 or less Essence from your discard pile to the battlefield.',
     },
     rarity: 'rare',
-    text: 'Countdown 2 (Dawn). When the last counter is removed, return a creature costing 3 or less Essence from your discard pile to the battlefield.',
+    text: 'Countdown 2 (Creation). When the last counter is removed, return a creature costing 3 or less Essence from your discard pile to the battlefield.',
   },
   {
     id: 'DEA-RS03',
@@ -664,13 +664,13 @@ export const UMBRAL_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 2,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'damageAllCreatures', n: 3, who: 'all' }],
       finalText: 'Deal 3 damage to all creatures.',
     },
     rarity: 'rare',
-    text: 'Countdown 2 (Dawn). When the last counter is removed, deal 3 damage to all creatures.',
+    text: 'Countdown 2 (Creation). When the last counter is removed, deal 3 damage to all creatures.',
   },
   {
     id: 'DEA-RS04',

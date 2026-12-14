@@ -84,7 +84,7 @@ describe('buffs and combat math', () => {
   it('temporary buff expires at Dusk, permanent buff survives', () => {
     let s = make();
     const c = mk(s, 0, 3, 3);
-    c.buffs.push({ atk: 2, hp: 0, grantKw: [], dur: 'dusk' });
+    c.buffs.push({ atk: 2, hp: 0, grantKw: [], dur: 'dawn' });
     c.buffs.push({ atk: 1, hp: 1, grantKw: [], dur: 'perm' });
     expect(eff(s, c).atk).toBe(6);
     // end the turn through the engine
@@ -93,9 +93,9 @@ describe('buffs and combat math', () => {
       s = applyAction(s, { t: 'pass' });
       if (s.pending?.kind === 'attackers') s = applyAction(s, { t: 'attackers', attacks: [] });
       if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks: [] });
-      if (s.pending?.kind === 'discard-dusk') {
+      if (s.pending?.kind === 'discard-dawn') {
         const uids = (s.pending.cardUids ?? []).slice(0, s.players[s.pending.player].hand.length - 7);
-        s = applyAction(s, { t: 'discard-dusk', cardUids: uids });
+        s = applyAction(s, { t: 'discard-dawn', cardUids: uids });
       }
     }
     const after = getPerm(s, c.uid);
@@ -105,7 +105,7 @@ describe('buffs and combat math', () => {
   it('negative buffs can kill through SBA and trigger death effects', () => {
     const s = make('morvath', 'aureth');
     const victim = mk(s, 1, 3, 3, 'WAR-C08');
-    victim.buffs.push({ atk: -2, hp: -3, grantKw: [], dur: 'dusk' });
+    victim.buffs.push({ atk: -2, hp: -3, grantKw: [], dur: 'dawn' });
     const h0 = s.players[0].health;
     runSBA(s);
     const resolved = resolveStack(s);
@@ -221,9 +221,9 @@ describe('sacrifice and recursion', () => {
       s = applyAction(s, { t: 'pass' });
       if (s.pending?.kind === 'attackers') s = applyAction(s, { t: 'attackers', attacks: [] });
       if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks: [] });
-      if (s.pending?.kind === 'discard-dusk') {
+      if (s.pending?.kind === 'discard-dawn') {
         const uids = (s.pending.cardUids ?? []).slice(0, s.players[s.pending.player].hand.length - 7);
-        s = applyAction(s, { t: 'discard-dusk', cardUids: uids });
+        s = applyAction(s, { t: 'discard-dawn', cardUids: uids });
       }
     }
     expect(s.battlefield.some((p) => p.uid === gateway.uid)).toBe(true);
@@ -265,14 +265,17 @@ describe('combat triggers (blocked)', () => {
     s = startCombat(s);
     s = attackWith(s, [{ uid: attacker.uid, target: 'sovereign' }]);
     s = applyAction(s, { t: 'blockers', blocks: [{ blockerUid: knight.uid, attackerUid: attacker.uid }] });
-    // the until-Dusk buff exists during combat; resolve the trigger stack and
-    // check before Dusk removes it
+    // the until-Dawn buff exists during combat; resolve the trigger stack and
+    // check before Dawn removes it
     s = resolveStack(s);
     const during = getPerm(s, knight.uid);
     expect(during && eff(s, during).atk).toBe(4); // 3 + 1 from blocking
     s = finishCombat(s);
+    // combat ended → Dawn (turn-ending window): both players pass, then upkeep expires the buff
+    s = applyAction(s, { t: 'pass' });
+    s = applyAction(s, { t: 'pass' });
     const after = getPerm(s, knight.uid);
-    expect(after && eff(s, after).atk).toBe(3); // buff expires at Dusk
+    expect(after && eff(s, after).atk).toBe(3); // buff expires at Dawn (end of turn)
   });
 });
 

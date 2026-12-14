@@ -64,14 +64,14 @@ export const NEUTRAL_CARDS: CardDef[] = [
         timing: 'any',
         target: { kind: 'chosen-creature-own' },
         effects: [
-          { t: 'buff', atk: 1, target: { kind: 'chosen' }, dur: 'dusk' },
-          { t: 'grantKw', kw: [{ id: 'haste' }], target: { kind: 'chosen' }, dur: 'dusk' },
+          { t: 'buff', atk: 1, target: { kind: 'chosen' }, dur: 'dawn' },
+          { t: 'grantKw', kw: [{ id: 'haste' }], target: { kind: 'chosen' }, dur: 'dawn' },
         ],
-        text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dusk.',
+        text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dawn.',
       },
     ],
     rarity: 'uncommon',
-    text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dusk.',
+    text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dawn.',
   },
   {
     id: 'NEU-R01',
@@ -83,13 +83,13 @@ export const NEUTRAL_CARDS: CardDef[] = [
     essence: 2,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'essence', n: 1, temp: true }],
-        text: 'At your Dawn, gain 1 temporary Essence.',
+        text: 'At your Creation, gain 1 temporary Essence.',
       },
     ],
     rarity: 'common',
-    text: 'At your Dawn, gain 1 temporary Essence.',
+    text: 'At your Creation, gain 1 temporary Essence.',
   },
   {
     id: 'NEU-R02',
@@ -150,12 +150,12 @@ export const NEUTRAL_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 3,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'heal', n: 8, who: 'self' }],
       finalText: 'Heal 8.',
     },
     rarity: 'common',
-    text: 'Countdown 3 (Dawn). When the last counter is removed, heal 8.',
+    text: 'Countdown 3 (Creation). When the last counter is removed, heal 8.',
   },
 ];

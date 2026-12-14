@@ -80,12 +80,12 @@ export const FLAME_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'attacked',
-        effects: [{ t: 'buff', atk: 1, target: { kind: 'self' }, dur: 'dusk' }],
-        text: 'When this creature attacks, it gets +1 Attack until Dusk.',
+        effects: [{ t: 'buff', atk: 1, target: { kind: 'self' }, dur: 'dawn' }],
+        text: 'When this creature attacks, it gets +1 Attack until Dawn.',
       },
     ],
     rarity: 'uncommon',
-    text: 'When this creature attacks, it gets +1 Attack until Dusk.',
+    text: 'When this creature attacks, it gets +1 Attack until Dawn.',
   },
   {
     id: 'WAR-C06',
@@ -218,12 +218,12 @@ export const FLAME_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'attacked',
-        effects: [{ t: 'buffOwn', atk: 1, dur: 'dusk' }],
-        text: 'When this creature attacks, your other creatures get +1 Attack until Dusk.',
+        effects: [{ t: 'buffOwn', atk: 1, dur: 'dawn' }],
+        text: 'When this creature attacks, your other creatures get +1 Attack until Dawn.',
       },
     ],
     rarity: 'rare',
-    text: 'When this creature attacks, your other creatures get +1 Attack until Dusk.',
+    text: 'When this creature attacks, your other creatures get +1 Attack until Dawn.',
   },
   {
     id: 'WAR-C15',
@@ -289,13 +289,13 @@ export const FLAME_CARDS: CardDef[] = [
     essence: 3,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'essence', n: 1, temp: true }],
-        text: 'At your Dawn, gain 1 temporary Essence.',
+        text: 'At your Creation, gain 1 temporary Essence.',
       },
     ],
     rarity: 'uncommon',
-    text: 'At your Dawn, gain 1 temporary Essence.',
+    text: 'At your Creation, gain 1 temporary Essence.',
   },
   {
     id: 'WAR-T02',
@@ -312,12 +312,12 @@ export const FLAME_CARDS: CardDef[] = [
         exhaust: true,
         timing: 'any',
         target: { kind: 'chosen-creature' },
-        effects: [{ t: 'buff', atk: 2, target: { kind: 'chosen' }, dur: 'dusk' }],
-        text: '1 Essence, exhaust: target creature gets +2 Attack until Dusk.',
+        effects: [{ t: 'buff', atk: 2, target: { kind: 'chosen' }, dur: 'dawn' }],
+        text: '1 Essence, exhaust: target creature gets +2 Attack until Dawn.',
       },
     ],
     rarity: 'uncommon',
-    text: '1 Essence, exhaust: target creature gets +2 Attack until Dusk.',
+    text: '1 Essence, exhaust: target creature gets +2 Attack until Dawn.',
   },
   {
     id: 'WAR-T03',
@@ -329,15 +329,15 @@ export const FLAME_CARDS: CardDef[] = [
     essence: 4,
     triggers: [
       {
-        event: 'dusk',
+        event: 'dawn',
         effects: [{ t: 'echo', n: 1 }],
         oncePerTurn: true,
         cond: 'creatureDestroyedThisTurn',
-        text: 'At your Dusk, if a creature was destroyed this turn, gain 1 Echo.',
+        text: 'At your Dawn, if a creature was destroyed this turn, gain 1 Echo.',
       },
     ],
     rarity: 'rare',
-    text: 'At your Dusk, if a creature was destroyed this turn, gain 1 Echo.',
+    text: 'At your Dawn, if a creature was destroyed this turn, gain 1 Echo.',
     flavor: 'The sand is raked clean before every dawn.',
   },
   {
@@ -433,9 +433,9 @@ export const FLAME_CARDS: CardDef[] = [
     subtypes: ['Miracle'],
     expansion: 'core',
     essence: 1,
-    effects: [{ t: 'buff', atk: 2, target: { kind: 'chosen-creature' }, dur: 'dusk' }],
+    effects: [{ t: 'buff', atk: 2, target: { kind: 'chosen-creature' }, dur: 'dawn' }],
     rarity: 'common',
-    text: 'Target creature gets +2 Attack until Dusk.',
+    text: 'Target creature gets +2 Attack until Dawn.',
   },
   {
     id: 'WAR-M02',
@@ -496,9 +496,9 @@ export const FLAME_CARDS: CardDef[] = [
     subtypes: ['Intervention'],
     expansion: 'core',
     essence: 2,
-    effects: [{ t: 'buff', atk: 2, target: { kind: 'chosen-creature' }, dur: 'dusk' }],
+    effects: [{ t: 'buff', atk: 2, target: { kind: 'chosen-creature' }, dur: 'dawn' }],
     rarity: 'common',
-    text: 'Target creature gets +2 Attack until Dusk.',
+    text: 'Target creature gets +2 Attack until Dawn.',
   },
   {
     id: 'WAR-I03',
@@ -533,9 +533,9 @@ export const FLAME_CARDS: CardDef[] = [
     subtypes: ['Intervention'],
     expansion: 'core',
     essence: 2,
-    effects: [{ t: 'buff', atk: 3, target: { kind: 'chosen-creature' }, dur: 'dusk' }],
+    effects: [{ t: 'buff', atk: 3, target: { kind: 'chosen-creature' }, dur: 'dawn' }],
     rarity: 'uncommon',
-    text: 'Target creature gets +3 Attack until Dusk.',
+    text: 'Target creature gets +3 Attack until Dawn.',
     flavor: 'Anger, weaponized.',
   },
 
@@ -551,13 +551,13 @@ export const FLAME_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 2,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'damageSovereign', n: 5, who: 'opp' }],
       finalText: 'Deal 5 damage to the opposing Sovereign.',
     },
     rarity: 'uncommon',
-    text: 'Countdown 2 (Dawn). When the last counter is removed, deal 5 damage to the opposing Sovereign.',
+    text: 'Countdown 2 (Creation). When the last counter is removed, deal 5 damage to the opposing Sovereign.',
   },
   {
     id: 'WAR-RS02',
@@ -598,13 +598,13 @@ export const FLAME_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 3,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'buffOwn', atk: 1, dur: 'perm' }],
       finalText: 'Your creatures get +1 Attack permanently.',
     },
     rarity: 'uncommon',
-    text: 'Countdown 3 (Dawn). When the last counter is removed, your creatures get +1 Attack permanently.',
+    text: 'Countdown 3 (Creation). When the last counter is removed, your creatures get +1 Attack permanently.',
   },
   {
     id: 'WAR-RS04',

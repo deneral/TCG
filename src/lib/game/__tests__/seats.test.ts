@@ -155,7 +155,7 @@ function combat(
   s = applyAction(s, { t: 'pass' });
   if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks });
   let guard = 0;
-  while (s.phase === 'conflict' && guard++ < 80) {
+  while (s.phase === 'combat' && guard++ < 80) {
     if (s.pending?.kind === 'attackers') {
       s = applyAction(s, { t: 'attackers', attacks: [] });
       continue;

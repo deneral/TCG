@@ -111,13 +111,13 @@ export const ASTRAL_CARDS: CardDef[] = [
     hp: 3,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'echo', n: 1 }],
-        text: 'At your Dawn, gain 1 Echo.',
+        text: 'At your Creation, gain 1 Echo.',
       },
     ],
     rarity: 'uncommon',
-    text: 'At your Dawn, gain 1 Echo.',
+    text: 'At your Creation, gain 1 Echo.',
     flavor: 'It hums in a key with no name.',
   },
   {
@@ -249,18 +249,18 @@ export const ASTRAL_CARDS: CardDef[] = [
     keywords: [{ id: 'flying' }],
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'draw', n: 1, who: 'self' }],
-        text: 'At your Dawn, draw a card.',
+        text: 'At your Creation, draw a card.',
       },
       {
-        event: 'dusk',
+        event: 'dawn',
         effects: [{ t: 'echo', n: 1 }],
-        text: 'At your Dusk, gain 1 Echo.',
+        text: 'At your Dawn, gain 1 Echo.',
       },
     ],
     rarity: 'rare',
-    text: 'Flying. At your Dawn, draw a card. At your Dusk, gain 1 Echo.',
+    text: 'Flying. At your Creation, draw a card. At your Dawn, gain 1 Echo.',
     flavor: 'The cataclysm left one word in the air. It has not finished saying it.',
   },
   {
@@ -280,13 +280,13 @@ export const ASTRAL_CARDS: CardDef[] = [
         text: 'When summoned, gain 1 Echo.',
       },
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'essence', n: 1, temp: true }],
-        text: 'At your Dawn, gain 1 temporary Essence.',
+        text: 'At your Creation, gain 1 temporary Essence.',
       },
     ],
     rarity: 'uncommon',
-    text: 'When summoned, gain 1 Echo. At your Dawn, gain 1 temporary Essence.',
+    text: 'When summoned, gain 1 Echo. At your Creation, gain 1 temporary Essence.',
   },
   {
     id: 'AST-C14',
@@ -378,13 +378,13 @@ export const ASTRAL_CARDS: CardDef[] = [
     essence: 5,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'echo', n: 1 }],
-        text: 'At your Dawn, gain 1 Echo.',
+        text: 'At your Creation, gain 1 Echo.',
       },
     ],
     rarity: 'rare',
-    text: 'At your Dawn, gain 1 Echo.',
+    text: 'At your Creation, gain 1 Echo.',
     flavor: 'Every word ever spoken here is still being spoken.',
   },
   {
@@ -589,9 +589,9 @@ export const ASTRAL_CARDS: CardDef[] = [
     subtypes: ['Intervention'],
     expansion: 'core',
     essence: 2,
-    effects: [{ t: 'grantKw', kw: [{ id: 'ward', x: 1 }], target: { kind: 'chosen-creature' }, dur: 'dusk' }],
+    effects: [{ t: 'grantKw', kw: [{ id: 'ward', x: 1 }], target: { kind: 'chosen-creature' }, dur: 'dawn' }],
     rarity: 'uncommon',
-    text: 'Target creature gains Ward 1 until Dusk.',
+    text: 'Target creature gains Ward 1 until Dawn.',
   },
   {
     id: 'AST-I04',
@@ -619,13 +619,13 @@ export const ASTRAL_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 2,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'draw', n: 2, who: 'self' }],
       finalText: 'Draw 2 cards.',
     },
     rarity: 'common',
-    text: 'Countdown 2 (Dawn). When the last counter is removed, draw 2 cards.',
+    text: 'Countdown 2 (Creation). When the last counter is removed, draw 2 cards.',
   },
   {
     id: 'AST-RS02',
@@ -698,13 +698,13 @@ export const ASTRAL_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 3,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'draw', n: 3, who: 'self' }],
       finalText: 'Draw 3 cards.',
     },
     rarity: 'rare',
-    text: 'Countdown 3 (Dawn). When the last counter is removed, draw 3 cards.',
+    text: 'Countdown 3 (Creation). When the last counter is removed, draw 3 cards.',
     flavor: 'What is read returns; what returns is read again.',
   },
 ];

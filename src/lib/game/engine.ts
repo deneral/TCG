@@ -43,6 +43,10 @@ import {
 
 // ============================================================
 // Echoes of Eternity — rules engine
+// Turn structure: Creation → Combat → Dawn (turn ending).
+// Creation: the active player casts any card; the opponent may cast Miracles.
+// Combat: attackers/blockers are declared; both players may cast Miracles.
+// Dawn: the turn-ending response window; both players may cast Miracles.
 // Deterministic: same (initial state, actions, seed) → same game.
 // ============================================================
 
@@ -133,7 +137,8 @@ export function createGame(cfg: GameConfig): GameState {
     players: [emptyPlayerState(0, cfg.sovereignA, deckA), emptyPlayerState(1, cfg.sovereignB, deckB)],
     turn: 0,
     active: startingPlayer,
-    phase: 'dawn',
+    phase: 'creation',
+    step: 'turn-start',
     stack: [],
     battlefield: [],
     log: [],
@@ -209,8 +214,8 @@ export function applyAction(
       case 'blockers':
         doBlockers(s, action.blocks);
         break;
-      case 'discard-dusk':
-        doDiscardDusk(s, action.cardUids);
+      case 'discard-dawn':
+        doDiscardDawn(s, action.cardUids);
         break;
       case 'proceed':
         break;
@@ -264,12 +269,12 @@ function handlePass(s: GameState): void {
 function stepForward(s: GameState): void {
   switch (s.phase) {
     case 'creation':
-      s.phase = 'conflict';
-      s.step = 'before-conflict';
+      s.phase = 'combat';
+      s.step = 'before-combat';
       break;
-    case 'conflict':
+    case 'combat':
       switch (s.step) {
-        case 'before-conflict':
+        case 'before-combat':
           s.step = 'declare-attackers';
           break;
         case 'attackers-response':
@@ -283,12 +288,16 @@ function stepForward(s: GameState): void {
           break;
         case 'post-combat':
           s.combat = undefined;
-          s.phase = 'dusk';
+          s.phase = 'dawn';
           s.step = undefined;
           break;
         default:
-          throw new Error(`Unexpected conflict step ${s.step}`);
+          throw new Error(`Unexpected combat step ${s.step}`);
       }
+      break;
+    case 'dawn':
+      // the Dawn response window closed (both players passed): run end-of-turn upkeep
+      if (s.step === 'dawn-window') s.step = 'dawn-end';
       break;
     default:
       break;
@@ -300,7 +309,7 @@ function resolveTop(s: GameState): void {
   resolveItem(s, item);
 }
 
-/** Resolve the whole stack without player interaction (Dawn / Dusk triggers). */
+/** Resolve the whole stack without player interaction (Creation / Dawn triggers). */
 function resolveStackNow(s: GameState): void {
   let guard = 0;
   while (s.stack.length > 0 && s.winner === null && guard++ < 200) {
@@ -340,17 +349,19 @@ function advanceUntilDecision(s: GameState): void {
   checkDefeat(s);
   while (s.winner === null && !s.pending && guard++ < 400) {
     switch (s.phase) {
-      case 'dawn':
-        beginDawn(s);
-        break;
       case 'creation':
-        openWindow(s, `Creation — turn ${s.turn} (${sName(s, s.active)})`);
+        if (s.step === 'turn-start') {
+          // automatic turn beginning: Essence, un-exhaust, Creation triggers, draw
+          beginTurn(s);
+        } else {
+          openWindow(s, `Creation — turn ${s.turn} (${sName(s, s.active)})`);
+        }
         break;
-      case 'conflict':
-        conflictAuto(s);
+      case 'combat':
+        combatAuto(s);
         break;
-      case 'dusk':
-        duskAuto(s);
+      case 'dawn':
+        dawnAuto(s);
         break;
       default:
         return;
@@ -358,17 +369,17 @@ function advanceUntilDecision(s: GameState): void {
   }
 }
 
-function conflictAuto(s: GameState): void {
+function combatAuto(s: GameState): void {
   switch (s.step) {
-    case 'before-conflict':
-      openWindow(s, 'Before Conflict');
+    case 'before-combat':
+      openWindow(s, 'Before Combat');
       return;
     case 'declare-attackers': {
       const attackable = myCreatures(s, s.active).filter((c) => canAttack(s, c));
       if (attackable.length === 0) {
         log(s, `${sName(s, s.active)} declares no attacks.`, 'combat', s.active);
         s.combat = undefined;
-        s.phase = 'dusk';
+        s.phase = 'dawn';
         s.step = undefined;
         return;
       }
@@ -414,17 +425,16 @@ function conflictAuto(s: GameState): void {
       openWindow(s, 'After combat damage');
       return;
     default:
-      throw new Error(`Unknown conflict step ${s.step}`);
+      throw new Error(`Unknown combat step ${s.step}`);
   }
 }
 
 // ------------------------------------------------------------
-// Dawn
+// Turn beginning (upkeep inside Creation)
 // ------------------------------------------------------------
 
-function beginDawn(s: GameState): void {
+function beginTurn(s: GameState): void {
   s.turn++;
-  s.phase = 'creation';
   s.step = undefined;
   // per-turn reset (both players — Echo rules count across either player's turn)
   for (const p of s.players) {
@@ -452,55 +462,61 @@ function beginDawn(s: GameState): void {
   s.stats.stats[s.active].essenceTotal += p.maxEssence;
   log(s, `— Turn ${s.turn}: ${sName(s, s.active)} (Essence ${p.maxEssence}) —`, 'phase', s.active);
 
-  // ritual countdown at Dawn (state-based actions complete the ritual at 0)
+  // ritual countdown at the start of the turn (state-based actions complete the ritual at 0)
   for (const perm of [...s.battlefield]) {
     if (perm.controller !== s.active) continue;
     const def = getCard(perm.cardId);
-    if (def.ritual?.interval === 'dawn' && def.ritual.model === 'countdown' && perm.counters > 0) {
+    if (def.ritual?.interval === 'creation' && def.ritual.model === 'countdown' && perm.counters > 0) {
       perm.counters--;
       log(s, `${def.name}: countdown ${perm.counters} left.`, 'effect', s.active);
     }
   }
   runSBA(s);
   if (s.winner !== null) return;
-  // Sovereign passive (e.g. Steadfast Vigil) + dawn triggers (temples) —
-  // resolved immediately, no response window at Dawn
-  fireSovereignPassive(s, s.active, 'dawn');
-  fireEvent(s, s.active, 'dawn');
+  // Sovereign passive (e.g. Steadfast Vigil) + Creation triggers (temples) —
+  // resolved immediately, no response window at the turn beginning
+  fireSovereignPassive(s, s.active, 'creation');
+  fireEvent(s, s.active, 'creation');
   resolveStackNow(s);
   if (s.winner !== null) return;
 
-  // draw: the starting player skips their first Dawn draw
+  // draw: the starting player skips their first turn draw
   if (!(s.turn === 1 && s.active === s.config.startingPlayer)) {
     drawCards(s, s.active, 1);
   }
   if (s.winner !== null) return;
-  openWindow(s, 'Beginning of Creation');
+  openWindow(s, `Creation — turn ${s.turn} (${sName(s, s.active)})`);
 }
 
 // ------------------------------------------------------------
-// Dusk
+// Dawn — the turn-ending phase
 // ------------------------------------------------------------
 
-function duskAuto(s: GameState): void {
+function dawnAuto(s: GameState): void {
   if (s.step === undefined) {
-    // dusk rituals + dusk triggers
+    // response window at the end of the turn: both players may cast Miracles
+    s.step = 'dawn-window';
+    openWindow(s, 'Dawn — end of turn');
+    return;
+  }
+  if (s.step === 'dawn-end') {
+    // dawn rituals + dawn triggers
     for (const perm of [...s.battlefield]) {
       if (perm.controller !== s.active) continue;
       const def = getCard(perm.cardId);
-      if (def.ritual?.interval === 'dusk' && def.ritual.model === 'countdown' && perm.counters > 0) {
+      if (def.ritual?.interval === 'dawn' && def.ritual.model === 'countdown' && perm.counters > 0) {
         perm.counters--;
         log(s, `${def.name}: countdown ${perm.counters} left.`, 'effect', s.active);
       }
     }
     runSBA(s);
     if (s.winner !== null) return;
-    fireEvent(s, s.active, 'dusk');
+    fireEvent(s, s.active, 'dawn');
     resolveStackNow(s);
     if (s.winner !== null) return;
-    // remove until-Dusk effects, clear marked damage, drop temporary Essence
+    // remove until-Dawn effects, clear marked damage, drop temporary Essence
     for (const perm of s.battlefield) {
-      perm.buffs = perm.buffs.filter((b) => b.dur !== 'dusk');
+      perm.buffs = perm.buffs.filter((b) => b.dur !== 'dawn');
       perm.markedDamage = 0;
       perm.deathTouched = false;
     }
@@ -511,11 +527,11 @@ function duskAuto(s: GameState): void {
         p.tempEssence = 0;
       }
     }
-    s.step = 'dusk-hand';
+    s.step = 'dawn-hand';
     const ap = s.players[s.active];
     if (ap.hand.length > CFG.handLimit) {
       s.pending = {
-        kind: 'discard-dusk',
+        kind: 'discard-dawn',
         player: s.active,
         cardUids: ap.hand.map((c) => c.uid),
         prompt: `Discard ${ap.hand.length - CFG.handLimit} card(s) — hand limit ${CFG.handLimit}`,
@@ -523,7 +539,7 @@ function duskAuto(s: GameState): void {
       return;
     }
   }
-  if (s.step === 'dusk-hand') {
+  if (s.step === 'dawn-hand') {
     nextTurn(s);
   }
 }
@@ -538,8 +554,8 @@ function nextTurn(s: GameState): void {
     return;
   }
   s.active = other(s.active);
-  s.step = undefined;
-  s.phase = 'dawn';
+  s.step = 'turn-start';
+  s.phase = 'creation';
 }
 
 // ------------------------------------------------------------
@@ -557,9 +573,11 @@ function doPlayCard(
   if (!cardInst) throw new Error('Card not in hand');
   const def = getCard(cardInst.cardId);
 
-  // timing
-  const isIntervention = def.type === 'intervention';
-  if (!isIntervention) {
+  // timing: Miracles and Interventions are response-speed spells — castable by
+  // either player in every priority window (Creation, the Combat steps, Dawn).
+  // Everything else is cast only by the active player during their Creation.
+  const isResponse = def.type === 'miracle' || def.type === 'intervention';
+  if (!isResponse) {
     if (actor !== s.active) throw new Error('This card can only be played during your own Creation');
     if (s.phase !== 'creation') throw new Error('This card can only be played during Creation');
   }
@@ -804,7 +822,7 @@ function doAttackers(s: GameState, attacks: CombatAssignment[]): void {
   if (attacks.length === 0) {
     log(s, `${sName(s, s.active)} declares no attacks.`, 'combat', s.active);
     s.combat = undefined;
-    s.phase = 'dusk';
+    s.phase = 'dawn';
     s.step = undefined;
     s.pending = null;
     return;
@@ -886,8 +904,8 @@ function doBlockers(
   s.pending = null;
 }
 
-function doDiscardDusk(s: GameState, cardUids: number[]): void {
-  if (s.pending?.kind !== 'discard-dusk') throw new Error('Not a discard window');
+function doDiscardDawn(s: GameState, cardUids: number[]): void {
+  if (s.pending?.kind !== 'discard-dawn') throw new Error('Not a discard window');
   const actor = s.pending.player;
   const p = s.players[actor];
   const excess = p.hand.length - CFG.handLimit;

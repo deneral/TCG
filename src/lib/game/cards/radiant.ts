@@ -102,13 +102,13 @@ export const RADIANT_CARDS: CardDef[] = [
       {
         event: 'blocked',
         effects: [
-          { t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'dusk' },
+          { t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'dawn' },
         ],
-        text: 'When this creature blocks, it gets +1/+1 until Dusk.',
+        text: 'When this creature blocks, it gets +1/+1 until Dawn.',
       },
     ],
     rarity: 'uncommon',
-    text: 'When this creature blocks, it gets +1/+1 until Dusk.',
+    text: 'When this creature blocks, it gets +1/+1 until Dawn.',
   },
   {
     id: 'RAD-C06',
@@ -157,13 +157,13 @@ export const RADIANT_CARDS: CardDef[] = [
     hp: 4,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'heal', n: 1, who: 'self' }],
-        text: 'At your Dawn, heal 1.',
+        text: 'At your Creation, heal 1.',
       },
     ],
     rarity: 'common',
-    text: 'At your Dawn, heal 1.',
+    text: 'At your Creation, heal 1.',
   },
   {
     id: 'RAD-C09',
@@ -310,13 +310,13 @@ export const RADIANT_CARDS: CardDef[] = [
     essence: 2,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'heal', n: 1, who: 'self' }],
-        text: 'At your Dawn, heal 1.',
+        text: 'At your Creation, heal 1.',
       },
     ],
     rarity: 'common',
-    text: 'At your Dawn, heal 1.',
+    text: 'At your Creation, heal 1.',
   },
   {
     id: 'RAD-T02',
@@ -333,12 +333,12 @@ export const RADIANT_CARDS: CardDef[] = [
         exhaust: true,
         timing: 'any',
         target: { kind: 'chosen-creature-own' },
-        effects: [{ t: 'buff', hp: 2, target: { kind: 'chosen' }, dur: 'dusk' }],
-        text: '1 Essence, exhaust: target creature you control gets +0/+2 until Dusk.',
+        effects: [{ t: 'buff', hp: 2, target: { kind: 'chosen' }, dur: 'dawn' }],
+        text: '1 Essence, exhaust: target creature you control gets +0/+2 until Dawn.',
       },
     ],
     rarity: 'uncommon',
-    text: '1 Essence, exhaust: target creature you control gets +0/+2 until Dusk.',
+    text: '1 Essence, exhaust: target creature you control gets +0/+2 until Dawn.',
   },
   {
     id: 'RAD-T03',
@@ -353,12 +353,12 @@ export const RADIANT_CARDS: CardDef[] = [
         event: 'allySummoned',
         oncePerTurn: true,
         costEssence: 1,
-        effects: [{ t: 'grantKw', kw: [{ id: 'guard' }], target: { kind: 'event' }, dur: 'dusk' }],
-        text: 'Once per turn, when you summon a creature, you may pay 1 Essence: it gains Guard until Dusk.',
+        effects: [{ t: 'grantKw', kw: [{ id: 'guard' }], target: { kind: 'event' }, dur: 'dawn' }],
+        text: 'Once per turn, when you summon a creature, you may pay 1 Essence: it gains Guard until Dawn.',
       },
     ],
     rarity: 'rare',
-    text: 'Once per turn, when you summon a creature, you may pay 1 Essence: it gains Guard until Dusk.',
+    text: 'Once per turn, when you summon a creature, you may pay 1 Essence: it gains Guard until Dawn.',
   },
   {
     id: 'RAD-T04',
@@ -384,13 +384,13 @@ export const RADIANT_CARDS: CardDef[] = [
     essence: 2,
     triggers: [
       {
-        event: 'dawn',
+        event: 'creation',
         effects: [{ t: 'heal', n: 2, who: 'self' }],
-        text: 'At your Dawn, heal 2.',
+        text: 'At your Creation, heal 2.',
       },
     ],
     rarity: 'uncommon',
-    text: 'At your Dawn, heal 2.',
+    text: 'At your Creation, heal 2.',
   },
   {
     id: 'RAD-R02',
@@ -439,11 +439,11 @@ export const RADIANT_CARDS: CardDef[] = [
     expansion: 'core',
     essence: 1,
     effects: [
-      { t: 'buff', hp: 2, target: { kind: 'chosen-creature' }, dur: 'dusk' },
-      { t: 'grantKw', kw: [{ id: 'guard' }], target: { kind: 'chosen-creature' }, dur: 'dusk' },
+      { t: 'buff', hp: 2, target: { kind: 'chosen-creature' }, dur: 'dawn' },
+      { t: 'grantKw', kw: [{ id: 'guard' }], target: { kind: 'chosen-creature' }, dur: 'dawn' },
     ],
     rarity: 'common',
-    text: 'Target creature gets +0/+2 and gains Guard until Dusk.',
+    text: 'Target creature gets +0/+2 and gains Guard until Dawn.',
   },
   {
     id: 'RAD-M02',
@@ -508,9 +508,9 @@ export const RADIANT_CARDS: CardDef[] = [
     subtypes: ['Intervention'],
     expansion: 'core',
     essence: 1,
-    effects: [{ t: 'buff', hp: 3, target: { kind: 'chosen-creature' }, dur: 'dusk' }],
+    effects: [{ t: 'buff', hp: 3, target: { kind: 'chosen-creature' }, dur: 'dawn' }],
     rarity: 'common',
-    text: 'Target creature gets +0/+3 until Dusk.',
+    text: 'Target creature gets +0/+3 until Dawn.',
   },
   {
     id: 'RAD-I02',
@@ -521,10 +521,10 @@ export const RADIANT_CARDS: CardDef[] = [
     expansion: 'core',
     essence: 2,
     effects: [
-      { t: 'grantKw', kw: [{ id: 'guard' }, { id: 'ward', x: 1 }], target: { kind: 'chosen-creature' }, dur: 'dusk' },
+      { t: 'grantKw', kw: [{ id: 'guard' }, { id: 'ward', x: 1 }], target: { kind: 'chosen-creature' }, dur: 'dawn' },
     ],
     rarity: 'uncommon',
-    text: 'Target creature gains Guard and Ward 1 until Dusk.',
+    text: 'Target creature gains Guard and Ward 1 until Dawn.',
   },
   {
     id: 'RAD-I03',
@@ -548,9 +548,9 @@ export const RADIANT_CARDS: CardDef[] = [
     subtypes: ['Intervention'],
     expansion: 'core',
     essence: 1,
-    effects: [{ t: 'buff', atk: 1, hp: 2, target: { kind: 'chosen-creature' }, dur: 'dusk' }],
+    effects: [{ t: 'buff', atk: 1, hp: 2, target: { kind: 'chosen-creature' }, dur: 'dawn' }],
     rarity: 'common',
-    text: 'Target creature gets +1/+2 until Dusk.',
+    text: 'Target creature gets +1/+2 until Dawn.',
   },
 
   // ---------- Rituals (4) ----------
@@ -565,13 +565,13 @@ export const RADIANT_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 2,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'buffOwn', hp: 2, dur: 'perm' }],
       finalText: 'Your creatures get +0/+2 permanently.',
     },
     rarity: 'uncommon',
-    text: 'Countdown 2 (Dawn). When the last counter is removed, your creatures get +0/+2 permanently.',
+    text: 'Countdown 2 (Creation). When the last counter is removed, your creatures get +0/+2 permanently.',
   },
   {
     id: 'RAD-RS02',
@@ -637,13 +637,13 @@ export const RADIANT_CARDS: CardDef[] = [
     ritual: {
       model: 'countdown',
       counters: 3,
-      interval: 'dawn',
+      interval: 'creation',
       autoSac: true,
       final: [{ t: 'buffOwn', atk: 1, hp: 1, dur: 'perm' }],
       finalText: 'Your creatures get +1/+1 permanently.',
     },
     rarity: 'rare',
-    text: 'Countdown 3 (Dawn). When the last counter is removed, your creatures get +1/+1 permanently.',
+    text: 'Countdown 3 (Creation). When the last counter is removed, your creatures get +1/+1 permanently.',
     flavor: 'Lit at the fall of the old world. Never allowed to go out.',
   },
 ];

@@ -69,7 +69,7 @@ function invariantCheck(s: GameState, seed: number): void {
     expect(perm.markedDamage).toBeGreaterThanOrEqual(0);
   }
   // phase graph
-  expect(['dawn', 'creation', 'conflict', 'dusk', 'gameover']).toContain(s.phase);
+  expect(['creation', 'combat', 'dawn', 'gameover']).toContain(s.phase);
   // game over implies a winner was recorded
   if (s.phase === 'gameover') {
     expect(s.winner).not.toBeNull();

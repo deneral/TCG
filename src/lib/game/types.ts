@@ -105,7 +105,7 @@ export interface TargetSpec {
 // Effects — the reusable mechanic vocabulary (data-driven cards)
 // ------------------------------------------------------------
 
-export type Dur = 'dusk' | 'perm';
+export type Dur = 'dawn' | 'perm';
 
 export type Effect =
   | { t: 'damage'; n: number; target: TargetSpec }
@@ -150,8 +150,8 @@ export type TriggerEvent =
   | 'allySummoned' // you summoned another creature
   | 'echoGained' // you gained one or more Echoes
   | 'miracleCast' // you cast a Miracle
-  | 'dawn' // at your Dawn
-  | 'dusk' // at your Dusk
+  | 'creation' // at the start of your Creation (turn beginning)
+  | 'dawn' // at your Dawn (turn ending)
   | 'attackDeclared2'; // you declared an attack with 2+ creatures
 
 export interface TriggerSpec {
@@ -194,7 +194,7 @@ export interface StaticSpec {
 export interface RitualSpec {
   model: 'countdown' | 'condition' | 'activation';
   counters: number; // initial counters placed on entry
-  interval?: 'dawn' | 'dusk'; // countdown tick
+  interval?: 'creation' | 'dawn'; // countdown tick: turn start or turn end
   threshold?: number; // activation model: complete when counters reach this
   autoSac?: boolean; // sacrifice as soon as counters reach 0
   final?: Effect[]; // effects on completion
@@ -244,7 +244,7 @@ export type SovereignPassiveEvent =
   | 'ownCombatKill' // one of your creatures destroyed an opposing creature in combat
   | 'ownSummon' // you summoned a creature
   | 'ownCreatureDied' // one of your creatures was destroyed
-  | 'dawn' // your Dawn
+  | 'creation' // the start of your Creation (turn beginning)
   | 'miracleCast'; // you cast a Miracle
 
 export interface SovereignPassiveCond {
@@ -356,8 +356,10 @@ export interface CombatState {
   order: Record<number, number[]>; // attacker uid -> blocker uids in damage order
 }
 
-export type Phase = 'dawn' | 'creation' | 'conflict' | 'dusk' | 'gameover';
-export type ConflictStep =
+// The turn has three phases: Creation → Combat → Dawn (turn ending).
+export type Phase = 'creation' | 'combat' | 'dawn' | 'gameover';
+export type CombatStep =
+  | 'before-combat'
   | 'declare-attackers'
   | 'attackers-response'
   | 'declare-blockers'
@@ -376,7 +378,7 @@ export interface LogEntry {
 
 /** Pending decision the engine waits for. */
 export interface Pending {
-  kind: 'priority' | 'attackers' | 'blockers' | 'discard-dusk';
+  kind: 'priority' | 'attackers' | 'blockers' | 'discard-dawn';
   player: PlayerId;
   prompt: string;
   cardUids?: number[];
@@ -436,7 +438,8 @@ export interface GameState {
   turn: number;
   active: PlayerId;
   phase: Phase;
-  step?: ConflictStep | 'before-conflict' | 'dusk-hand';
+  /** combat sub-steps; turn-start/dawn-* mark automatic upkeep inside creation/dawn */
+  step?: CombatStep | 'turn-start' | 'dawn-window' | 'dawn-end' | 'dawn-hand';
   stack: StackItem[];
   battlefield: Perm[];
   combat?: CombatState;
@@ -480,7 +483,7 @@ export type GameAction =
   | { t: 'power' }
   | { t: 'attackers'; attacks: CombatAssignment[] }
   | { t: 'blockers'; blocks: { blockerUid: number; attackerUid: number }[] }
-  | { t: 'discard-dusk'; cardUids: number[] }
+  | { t: 'discard-dawn'; cardUids: number[] }
   | { t: 'proceed' };
 
 export interface GameConfig {

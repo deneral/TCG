@@ -1,12 +1,15 @@
 'use client';
 
-import type { CardDef, Keyword, Perm, GameState } from '@/lib/game/types';
+import { useRef } from 'react';
+import type { CardDef, DomainId, GameState, Keyword, Perm, PlayerId } from '@/lib/game/types';
 import { KEYWORD_TEXT } from '@/lib/game/types';
-import { CARD_MAP, TYPE_LABEL } from '@/lib/game/registry';
+import { CARD_MAP, DOMAIN_MAP, SOVEREIGN_MAP, TYPE_LABEL } from '@/lib/game/registry';
 import { eff } from '@/lib/game/core';
 
 // ============================================================
-// Card visuals — typographic cards with domain sigils (dark gold)
+// Card visuals — typographic cards with domain colors (dark gold)
+// Domain identity: every card carries its domain's color on the
+// border, the name and a tint strip at the top.
 // ============================================================
 
 export function DomainSigil({ domain, size = 16 }: { domain: string; size?: number }) {
@@ -77,17 +80,68 @@ export function kwLabel(k: Keyword): string {
   return map[k.id] ?? k.id;
 }
 
-export function KeywordBadges({ kws }: { kws: Keyword[] }) {
-  if (kws.length === 0) return null;
-  return (
-    <div>
-      {kws.map((k, i) => (
-        <span key={i} className="kw" title={KEYWORD_TEXT[k.id].replace('X', String(k.x ?? 1))}>
-          {kwLabel(k)}
-        </span>
-      ))}
-    </div>
-  );
+export function kwExplain(k: Keyword): string {
+  return KEYWORD_TEXT[k.id].replace('X', String(k.x ?? 1)).replace(/^[A-Za-z ]+— /, '');
+}
+
+/** Domain accent: border, text and tint for a domain. */
+export function domainAccent(domain: string): { color: string; border: string; bg: string } {
+  const dom = DOMAIN_MAP[(domain as DomainId) in DOMAIN_MAP ? (domain as DomainId) : 'neutral'];
+  return {
+    color: dom.color,
+    border: `${dom.color}88`,
+    bg: `linear-gradient(172deg, ${dom.color}22 0%, #16110c 62%)`,
+  };
+}
+
+// ------------------------------------------------------------
+// Inspect interaction: hover for a moment, long-press, or a plain
+// tap when the card has no game action → magnified preview.
+// ------------------------------------------------------------
+
+function useInspect(onInspect?: () => void) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressed = useRef(false);
+  const clear = () => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+  };
+  if (!onInspect) {
+    return {
+      clickWrap: undefined,
+      hover: {} as React.DOMAttributes<HTMLDivElement>,
+    };
+  }
+  const fire = () => {
+    longPressed.current = true;
+    onInspect();
+  };
+  return {
+    longPressed,
+    clickWrap: (orig?: () => void) => () => {
+      clear();
+      if (longPressed.current) {
+        longPressed.current = false;
+        return; // the long-press already handled it
+      }
+      orig?.();
+    },
+    hover: {
+      onMouseEnter: () => {
+        clear();
+        timer.current = setTimeout(() => onInspect(), 420);
+      },
+      onMouseLeave: clear,
+      onTouchStart: () => {
+        clear();
+        timer.current = setTimeout(fire, 520);
+      },
+      onTouchEnd: clear,
+      onTouchCancel: clear,
+    } as React.DOMAttributes<HTMLDivElement>,
+  };
 }
 
 function getDef(cardId: string): CardDef {
@@ -110,17 +164,24 @@ export function CardView({
   playable,
   onClick,
   dimmed,
+  onInspect,
 }: {
   def: CardDef;
   playable?: boolean;
   onClick?: () => void;
   dimmed?: boolean;
+  onInspect?: () => void;
 }) {
+  const accent = domainAccent(def.domain);
+  const insp = useInspect(onInspect);
   return (
     <div
       className={['card', playable ? 'playable' : '', dimmed ? 'dimmed' : ''].join(' ')}
-      onClick={playable ? onClick : undefined}
+      style={{ borderColor: accent.border, background: accent.bg }}
+      onClick={insp.clickWrap ? insp.clickWrap(onClick) : onClick}
+      {...insp.hover}
     >
+      <div className="card-strip" style={{ background: accent.color }} />
       <div className="flex items-start justify-between gap-1">
         <div className="cost-orb shrink-0" title={`Essence cost ${def.essence}`}>
           {def.essence}
@@ -139,11 +200,12 @@ export function CardView({
           {def.legendary ? <span className="kw" title="Legendary — one copy per battlefield">★</span> : null}
         </div>
       </div>
-      <div className="card-name mt-0.5">{def.name}</div>
+      <div className="card-name mt-0.5" style={{ color: accent.color }}>
+        {def.name}
+      </div>
       <div className="card-type">
         {TYPE_LABEL[def.type]} · {def.subtypes.join(' ')}
       </div>
-      <KeywordBadges kws={def.keywords ?? []} />
       <div className="card-text mt-1">{def.text}</div>
       {def.type === 'creature' ? (
         <div className="statline mt-1">
@@ -164,7 +226,8 @@ export function PermView({
   selected,
   attacking,
   blocking,
-  label,
+  onInspect,
+  registerRef,
 }: {
   s: GameState;
   perm: Perm;
@@ -173,14 +236,18 @@ export function PermView({
   selected?: boolean;
   attacking?: boolean;
   blocking?: boolean;
-  label?: string;
+  onInspect?: () => void;
+  registerRef?: (el: HTMLDivElement | null) => void;
 }) {
   const view = getDef(perm.cardId);
   const e = eff(s, perm);
   const dmg = perm.markedDamage;
   const isToken = perm.cardId.startsWith('TKN-');
+  const accent = domainAccent(view.domain);
+  const insp = useInspect(onInspect);
   return (
     <div
+      ref={registerRef}
       className={[
         'card',
         perm.exhausted ? 'exhausted' : '',
@@ -192,8 +259,11 @@ export function PermView({
         isToken ? 'card-token' : '',
         onClick ? 'playable' : '',
       ].join(' ')}
-      onClick={onClick}
+      style={{ borderColor: accent.border, background: accent.bg }}
+      onClick={insp.clickWrap ? insp.clickWrap(onClick) : onClick}
+      {...insp.hover}
     >
+      <div className="card-strip" style={{ background: accent.color }} />
       {dmg > 0 ? <div className="dmg-badge">−{dmg}</div> : null}
       {perm.counters > 0 ? <div className="counter-badge">{perm.counters}</div> : null}
       <div className="flex items-start justify-between">
@@ -202,12 +272,13 @@ export function PermView({
         </div>
         <DomainSigil domain={view.domain} size={12} />
       </div>
-      <div className="card-name mt-0.5">{view.name}</div>
+      <div className="card-name mt-0.5" style={{ color: accent.color }}>
+        {view.name}
+      </div>
       <div className="card-type">
-        {perm.type === 'creature' ? 'Creature' : perm.type === 'temple' ? 'Temple' : perm.type === 'relic' ? 'Relic' : 'Ritual'}
+        {TYPE_LABEL[perm.type]}
         {view.subtypes.length ? ` · ${view.subtypes.join(' ')}` : ''}
       </div>
-      <KeywordBadges kws={e.kws} />
       {perm.equipment && perm.attachedTo === undefined ? (
         <div className="card-text mt-1" style={{ color: 'var(--ink-dim)' }}>
           unattached
@@ -218,10 +289,113 @@ export function PermView({
       {perm.type === 'creature' ? (
         <div className="statline mt-1">
           <span className="atk">{e.atk}</span>
-          <span style={{ fontSize: 9, color: 'var(--ink-dim)' }}>{label ?? ''}</span>
+          <span style={{ fontSize: 9, color: 'var(--ink-dim)' }}>{perm.sick ? 'new' : ''}</span>
           <span className="hpstat">{e.hp}</span>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
+// Magnified card preview — left side of the screen, with every
+// keyword explained.
+// ------------------------------------------------------------
+
+export type ZoomTarget =
+  | { kind: 'card'; def: CardDef; perm?: Perm; s?: GameState }
+  | { kind: 'sovereign'; player: PlayerId; s: GameState };
+
+export function CardZoom({ target, onClose }: { target: ZoomTarget; onClose: () => void }) {
+  if (target.kind === 'sovereign') {
+    const p = target.s.players[target.player];
+    const sov = SOVEREIGN_MAP[p.sovereignId]!;
+    const accent = domainAccent(sov.domain);
+    return (
+      <div className="zoom-panel panel" style={{ borderColor: accent.border }}>
+        <div className="zoom-strip" style={{ background: accent.color }} />
+        <button className="zoom-close" onClick={onClose} aria-label="Close preview">
+          ✕
+        </button>
+        <div className="flex items-center gap-2 mb-1">
+          <DomainSigil domain={sov.domain} size={22} />
+          <div className="zoom-domain" style={{ color: accent.color }}>
+            {sov.name}
+          </div>
+        </div>
+        <div className="zoom-sub">
+          {sov.title} · {target.player === 0 ? 'your Sovereign' : 'opponent'}
+        </div>
+        <div className="divider my-2" />
+        <div className="zoom-kw-name gold display text-sm">{sov.passive.name}</div>
+        <div className="zoom-text mb-2">{sov.passive.text}</div>
+        <div className="zoom-kw-name gold display text-sm">
+          {sov.power.name} (◈{sov.power.echoCost})
+        </div>
+        <div className="zoom-text">{sov.power.text}</div>
+        <div className="zoom-flavor">{sov.flavor}</div>
+      </div>
+    );
+  }
+
+  const { def, perm, s } = target;
+  const accent = domainAccent(def.domain);
+  const e = perm && s ? eff(s, perm) : null;
+  const kws = perm && s ? (e ? e.kws : []) : def.keywords ?? [];
+  const dom = DOMAIN_MAP[(def.domain as DomainId) in DOMAIN_MAP ? def.domain : 'neutral'];
+  return (
+    <div className="zoom-panel panel" style={{ borderColor: accent.border }}>
+      <div className="zoom-strip" style={{ background: accent.color }} />
+      <button className="zoom-close" onClick={onClose} aria-label="Close preview">
+        ✕
+      </button>
+      <div className="flex items-center gap-2 mb-1">
+        <DomainSigil domain={def.domain} size={22} />
+        <div className="zoom-domain" style={{ color: accent.color }}>
+          {dom.name}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 mb-1">
+        <div className="cost-orb" style={{ width: 22, height: 22, fontSize: 12 }} title={`Essence cost ${def.essence}`}>
+          {def.essence}
+        </div>
+        {def.echo ? (
+          <span className="chip chip-echo" style={{ fontSize: 11 }}>
+            ◈ {def.echo}
+          </span>
+        ) : null}
+        {def.legendary ? <span className="gold" title="Legendary — one copy per battlefield">★</span> : null}
+      </div>
+      <div className="zoom-name display" style={{ color: accent.color }}>
+        {def.name}
+      </div>
+      <div className="zoom-sub">
+        {TYPE_LABEL[def.type]} · {def.subtypes.join(' ')}
+        {e && perm && perm.type === 'creature' ? (
+          <span className="ml-1">
+            — <b className="atk">{e.atk}</b>/<b className="hpstat">{e.hp}</b>
+          </span>
+        ) : null}
+      </div>
+      <div className="divider my-2" />
+      <div className="zoom-text">{def.text}</div>
+      {perm && perm.equipment && perm.attachedTo !== undefined ? (
+        <div className="zoom-sub mt-1">attached equipment</div>
+      ) : null}
+      {kws.length > 0 ? (
+        <div className="mt-2">
+          <div className="zoom-kw-name gold display text-sm mb-1">Keywords</div>
+          <div className="flex flex-col gap-1.5">
+            {kws.map((k, i) => (
+              <div key={i} className="zoom-kw-row">
+                <span className="kw">{kwLabel(k)}</span>
+                <span>{kwExplain(k)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {def.flavor ? <div className="zoom-flavor">{def.flavor}</div> : null}
     </div>
   );
 }

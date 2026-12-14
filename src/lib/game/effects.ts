@@ -126,7 +126,7 @@ function applyEffect(
         perm.buffs.push({ atk: effect.atk ?? 0, hp: effect.hp ?? 0, grantKw: [], dur: effect.dur });
         log(
           s,
-          `${getCard(perm.cardId).name} gets ${effect.atk ? `${effect.atk > 0 ? '+' : ''}${effect.atk}/${effect.hp ?? 0}` : `+0/${effect.hp ?? 0}`}${effect.dur === 'dusk' ? ' until Dusk' : ''}.`,
+          `${getCard(perm.cardId).name} gets ${effect.atk ? `${effect.atk > 0 ? '+' : ''}${effect.atk}/${effect.hp ?? 0}` : `+0/${effect.hp ?? 0}`}${effect.dur === 'dawn' ? ' until Dawn' : ''}.`,
           'effect',
           controller,
         );
@@ -145,7 +145,7 @@ function applyEffect(
       }
       log(
         s,
-        `${sName(s, controller)}'s creatures${effect.subtypes ? ` (${effect.subtypes.join('/')})` : ''} get ${effect.atk ?? 0}/${effect.hp ?? 0}${effect.grantKw?.length ? ` and ${effect.grantKw.map((k) => k.id).join(', ')}` : ''}${effect.dur === 'dusk' ? ' until Dusk' : ' permanently'}.`,
+        `${sName(s, controller)}'s creatures${effect.subtypes ? ` (${effect.subtypes.join('/')})` : ''} get ${effect.atk ?? 0}/${effect.hp ?? 0}${effect.grantKw?.length ? ` and ${effect.grantKw.map((k) => k.id).join(', ')}` : ''}${effect.dur === 'dawn' ? ' until Dawn' : ' permanently'}.`,
         'effect',
         controller,
       );

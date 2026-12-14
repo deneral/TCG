@@ -2,6 +2,7 @@ import type { CardDef, Effect, GameState, Perm, PlayerId, StackItem, TargetSpec,
 import { getCard, ALL_CARDS } from '../game/registry';
 import { applyAction, castTargetRequirement, counterTargetNeeded } from '../game/engine';
 import { createPermFromId, fireSummonedTriggers } from '../game/effects';
+import { canPlayCardNow } from '../game/legality';
 import { eff, hasKw } from '../game/core';
 import { myCreatures, destroyPerm, fireEvent, gainEcho } from '../game/core';
 import { makeGame, giveCard, maxEssence, VANILLA, resolveStack } from './helpers';
@@ -136,7 +137,7 @@ function pickTargets(f: Fixture, def: CardDef): { targetUids: number[]; targetPl
       case 'attacking-or-blocking':
       case 'chosen-attacker': {
         // create a combat with an opposing attacker
-        f.s.phase = 'conflict';
+        f.s.phase = 'combat';
         f.s.step = 'attackers-response';
         f.s.combat = { attackers: [{ uid: f.opp.uid, target: 'sovereign' }], blocks: {}, order: {} };
         return f.opp;
@@ -443,12 +444,12 @@ function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
     case 'miracleCast':
       fireEvent(s, me, 'miracleCast');
       break;
-    case 'dawn':
-      fireEvent(s, me, 'dawn');
+    case 'creation':
+      fireEvent(s, me, 'creation');
       break;
-    case 'dusk':
+    case 'dawn':
       s.creatureDestroyedThisTurn = true; // satisfy the common condition
-      fireEvent(s, me, 'dusk');
+      fireEvent(s, me, 'dawn');
       break;
     case 'attackDeclared2': {
       const a = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
@@ -533,8 +534,9 @@ export function testCard(cardId: string): CardTestResult {
     });
   }
 
-  // S5 — timing rules for non-Interventions
-  if (def.type !== 'intervention') {
+  // S5 — timing rules: Miracles and Interventions are response-speed and may be
+  // cast by the non-active player; everything else needs the active player's Creation
+  if (def.type !== 'intervention' && def.type !== 'miracle') {
     run('reject-wrong-timing', () => {
       const f = setup(def, 4);
       f.s.pending = { kind: 'priority', player: 1, prompt: 'Respond' };
@@ -542,7 +544,25 @@ export function testCard(cardId: string): CardTestResult {
       giveCard(f.s, 1, def.id, 6101);
       f.s.players[1].essence = 10;
       const out = applyAction(f.s, { t: 'playCard', cardUid: 6101, targetUids: [] });
-      assert(out === f.s, 'non-Intervention must be rejected outside the active player’s Creation');
+      assert(out === f.s, 'non-response cards must be rejected outside the active player’s Creation');
+    });
+  }
+  if (def.type === 'miracle' || def.type === 'intervention') {
+    run('miracle-response-timing', () => {
+      const f = setup(def, 4);
+      f.s.phase = 'combat';
+      f.s.step = 'attackers-response';
+      f.s.pending = { kind: 'priority', player: 1, prompt: 'Respond' };
+      f.s.players[1].hand = [];
+      giveCard(f.s, 1, def.id, 6102);
+      f.s.players[1].essence = 10;
+      // in a response window the only allowed reasons are target availability,
+      // never timing
+      const opt = canPlayCardNow(f.s, 1, 6102);
+      assert(
+        opt.playable || opt.reason === 'no legal target' || opt.reason === 'no spell to counter',
+        `response cards (Miracles, Interventions) must be castable in every priority window (got: ${opt.reason})`,
+      );
     });
   }
 

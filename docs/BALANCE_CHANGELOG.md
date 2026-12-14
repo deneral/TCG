@@ -111,6 +111,33 @@ a deathtouch core to match what the bot pilots well.
 
 First-player ~61% · avg 21 turns · no stalls · draws ~2%.
 
+## Rules change (2026-12) — three-phase turn structure, Miracles at response speed
+
+**Evidence**: game-feel directive (not a statistical outlier): the old Conflict/Dusk
+vocabulary was drifting away from the game's own card texts, and Miracles — flavorwise
+each domain's "answer" cards — were locked to the owner's Creation while Interventions
+alone carried the response role.
+
+**Changes**
+1. The turn is redefined as **Creation → Combat → Dawn** (Dawn = the turn-ending phase).
+   Renamed: phases (conflict→combat, dusk→dawn), triggers (dawn→creation, dusk→dawn),
+   durations (until Dusk→until Dawn), ritual intervals (dawn→creation, dusk→dawn) and
+   the discard-dawn action; every card text updated to match.
+2. **Miracles and Interventions are both response-speed**: castable by the defending
+   player during the opponent's Creation, and by both players during every Combat step
+   and the new Dawn window. Creatures, temples, relics and rituals remain
+   active-player Creation-only.
+3. A Dawn response window now opens at the end of every turn (both players may cast
+   Miracles) before end-of-turn upkeep runs.
+
+**Result**: the full 1,100-game matrix re-run under the new rules is **byte-identical**
+(docs/BALANCE_REPORT.md unchanged): the level-3 bot never casts in response windows
+(both counter-spells are Interventions, not Miracles) and the Dawn windows add only
+deterministic passes, so no simulated game diverges. Baseline bands and the remaining
+tuning targets below are unaffected. Human-side impact: defensive tricks are now
+castable by both players — the same lever "Remaining tuning targets" §1 recommends
+against Deck A's overshoot.
+
 ## Remaining tuning targets (documented, not silently ignored)
 
 1. **Aureth 60.5%** — the Flame aggro reference deck (A) pilots near-perfectly under

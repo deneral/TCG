@@ -151,14 +151,14 @@ function beginnerAction(s: GameState, me: PlayerId, rand: () => number): GameAct
       }
       return { t: 'blockers', blocks: [] };
     }
-    case 'discard-dusk': {
+    case 'discard-dawn': {
       const excess = s.players[me].hand.length - 7;
       const uids = [...s.players[me].hand].map((c) => c.uid);
       const picks: number[] = [];
       while (picks.length < excess && uids.length > 0) {
         picks.push(uids.splice(Math.floor(rand() * uids.length), 1)[0]);
       }
-      return { t: 'discard-dusk', cardUids: picks };
+      return { t: 'discard-dawn', cardUids: picks };
     }
   }
   return { t: 'pass' };
@@ -262,7 +262,7 @@ function outcome(s: GameState, a: GameAction, me: PlayerId): number {
   if (n === s) return -Infinity;
   for (let i = 0; i < 30 && n.winner === null; i++) {
     const k = n.pending?.kind;
-    const busy = n.stack.length > 0 || (a.t === 'attackers' && n.phase === 'conflict');
+    const busy = n.stack.length > 0 || (a.t === 'attackers' && n.phase === 'combat');
     if (!busy) break;
     const next = applyAction(n, k === 'priority' ? { t: 'pass' } : botAction(n));
     if (next === n) break;

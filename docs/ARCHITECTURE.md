@@ -18,7 +18,7 @@ src/lib/game/effects.ts     The effect interpreter (one function per Effect kind
                             permanent creation, generic Ascendant Power resolver
 src/lib/game/combat.ts     Attack/block validation, damage steps, keywords
 src/lib/game/sba.ts         State-based actions (lethal damage, legendary rule, rituals)
-src/lib/game/engine.ts     Phases (Dawn/Creation/Conflict/Dusk), priority, stack, actions
+src/lib/game/engine.ts     Phases (Creation/Combat/Dawn), priority, stack, actions
 src/lib/game/registry.ts   THE content registry: ALL_CARDS, TOKEN_CARDS, SOVEREIGNS, DOMAINS,
                             EXPANSIONS + validateRegistryOnce() content validation
 src/lib/game/legality.ts   Legal-action enumeration (UI highlighting, AI)

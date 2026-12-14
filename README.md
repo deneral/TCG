@@ -10,7 +10,7 @@ monarch, a dragon, a starbound sage — with a passive identity ability and a si
 **Ascendant Power** fueled by Echoes.
 
 - 189 playable cards (5 domains × 36 + 9 neutral), 5 Sovereigns, 10 archetype decks
-- Essence is the primary resource (1→10 over turns); **Echoes are earned** through
+- Essence is the primary resource (1→10 at Dawn); **Echoes are earned** through
   meaningful gameplay events and power the Ascendant Powers
 - Stack-based spells with response windows, interventions, counters, combat
   keywords (First Strike, Trample, Deathtouch, Guard, Ward, …), temples, relics,
@@ -60,14 +60,13 @@ Generated documentation lives in `docs/`:
 
 ## Game rules quick reference
 
-- The turn has three phases: **Creation** (the active player casts any card; the
-  opponent may cast Miracles) → **Combat** (attackers and blockers are declared;
-  both players may cast Miracles) → **Dawn** (the turn-ending response window; both
-  players may cast Miracles; Essence refills 1→10 over turns, hand limit 7 at the end).
-- Creature spells enter with summoning sickness (unless Haste); creatures, temples,
-  relics and rituals are cast during your own Creation; **Miracles and Interventions**
-  can be cast in any response window by either player.
-- Spells, abilities and Ascendant Powers use the **stack** (LIFO) with priority passes.
+- **Dawn** → Essence refills (1→10 over turns); **Creation** (main phase) →
+  **Conflict** (declare attackers → blockers → damage) → **Dusk** (hand limit 7).
+- Creature spells enter with summoning sickness (unless Haste); Miracles and creature
+  spells are cast during your own Creation; **Interventions** can be cast in any
+  response window.
+- Non-Intervention spells, Interventions, abilities and Ascendant Powers use the
+  **stack** (LIFO) with priority passes.
 - **Echoes**: capped at 2 generation/turn and 6 stored. Granted by: your creatures
   being destroyed by an opponent (Fallen Presence), your combat damage reaching an
   opposing Sovereign (Sovereign Strike, once/turn), and card effects.

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
+  CardDef,
   CombatAssignment,
   GameAction,
   GameState,
@@ -11,15 +12,22 @@ import type {
 } from '@/lib/game/types';
 import { createGame, applyAction, castTargetRequirement, counterTargetNeeded } from '@/lib/game/engine';
 import { getCard, SOVEREIGN_MAP } from '@/lib/game/registry';
-import { myCreatures, other } from '@/lib/game/core';
 import { canAttack, canBlock, guardCreatures } from '@/lib/game/combat';
 import { canPlayCardNow, abilityOptions, canPowerNow, validPermTargets } from '@/lib/game/legality';
 import { profileAction, AI_LEVELS, type AiLevel } from '@/lib/ai/profiles';
 import { mulberry } from '@/lib/util/rand';
 import { expandDeck, type TestDeck } from '@/lib/game/decks';
-import { CardView, DomainSigil, PermView, CardZoom, type ZoomTarget } from './CardView';
-import { MatchReport } from './MatchReport';
-import { CFG } from '@/lib/game/constants';
+import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
+import { MatchReport } from '@/components/MatchReport';
+import { SovereignDisplay } from '@/components/game/SovereignDisplay';
+import { PhaseBar } from '@/components/game/PhaseBar';
+import { StackPanel } from '@/components/game/StackPanel';
+import { BattlefieldZone } from '@/components/game/BattlefieldZone';
+import { CombatOverlay } from '@/components/game/CombatOverlay';
+import { HandRow } from '@/components/game/HandRow';
+import { ActionBar } from '@/components/game/ActionBar';
+import { CardView } from '@/components/CardView';
+import { DOMAIN_THEMES } from '@/components/ui/tokens';
 
 const HUMAN: PlayerId = 0;
 const BOT: PlayerId = 1;
@@ -47,28 +55,21 @@ interface Props {
   onExit: () => void;
 }
 
-// ------------------------------------------------------------
-// Attacker / blocker arrows
-// ------------------------------------------------------------
-
-interface Arrow {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  kind: 'attack' | 'block' | 'select-attack' | 'select-block';
+interface Ghost {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  name: string;
 }
-
-const COMBAT_STEP_LABEL: Record<string, string> = {
-  'before-combat': 'beginning',
-  'declare-attackers': 'declare attackers',
-  'attackers-response': 'attackers declared',
-  'declare-blockers': 'declare blockers',
-  'blockers-response': 'blockers declared',
-  'pre-normal-damage': 'before damage',
-  'normal-damage': 'damage',
-  'post-combat': 'after damage',
-};
+interface FloatNum {
+  key: string;
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+}
 
 export function GameTable({ deck, oppDeck, onExit }: Props) {
   const [s, setS] = useState<GameState | null>(null);
@@ -81,14 +82,24 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
   const [autoPass, setAutoPass] = useState(true);
   const [botDelay, setBotDelay] = useState(true);
   const [aiLevel, setAiLevel] = useState<AiLevel>(3);
-  const [zoom, setZoom] = useState<ZoomTarget | null>(null);
-  const [arrows, setArrows] = useState<Arrow[]>([]);
+  const [inspect, setInspect] = useState<InspectState | null>(null);
+  const [sovDetails, setSovDetails] = useState<PlayerId | null>(null);
+  const [confirmConcede, setConfirmConcede] = useState(false);
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  const [floats, setFloats] = useState<FloatNum[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
   const [seed] = useState(() => Math.floor(Math.random() * 1_000_000));
   const seedRef = useRef<number>(seed);
   const aiRand = useRef(mulberry(seed * 7 + 1));
-  const permEls = useRef<Map<number, HTMLDivElement>>(new Map());
-  const sovEls = useRef<Map<PlayerId, HTMLDivElement>>(new Map());
+
+  // anchors for combat arrows
+  const permRefs = useRef(new Map<number, HTMLDivElement>());
+  const sov0Ref = useRef<HTMLDivElement>(null);
+  const sov1Ref = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const lastRects = useRef(new Map<number, { x: number; y: number; w: number; h: number; name: string }>());
+  const prevHealthRef = useRef<[number, number] | null>(null);
+  const prevUidsRef = useRef<number[] | null>(null);
 
   // create the game once
   useEffect(() => {
@@ -121,19 +132,33 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
       );
       return () => clearTimeout(timer);
     }
-    // auto-pass: only when the human truly has nothing castable or activatable
-    if (p.kind === 'priority' && p.player === HUMAN && autoPass && !hasAnyResponse(s, HUMAN)) {
-      const timer = setTimeout(
-        () =>
-          setS((prev) => {
-            if (!prev || prev.winner !== null || !prev.pending) return prev;
-            if (prev.pending.player !== HUMAN || prev.pending.kind !== 'priority') return prev;
-            if (hasAnyResponse(prev, HUMAN)) return prev;
-            return applyAction(prev, { t: 'pass' });
-          }),
-        150,
-      );
-      return () => clearTimeout(timer);
+    if (p.kind === 'priority' && p.player === HUMAN && autoPass) {
+      const noResponse = !hasAnyResponse(s, HUMAN);
+      const stackOnlyMine = s.stack.length > 0 && s.stack.every((item) => item.controller === HUMAN);
+      const oppDeclined = s.players[BOT].passed;
+      const defendWindow = s.active !== HUMAN; // opponent's turn: pass empty windows
+      const ownResolve =
+        s.active === HUMAN && s.stack.length > 0 && (stackOnlyMine || oppDeclined);
+      if (noResponse && (defendWindow || ownResolve)) {
+        const timer = setTimeout(
+          () =>
+            setS((prev) => {
+              if (!prev || prev.winner !== null || !prev.pending) return prev;
+              if (prev.pending.player !== HUMAN || prev.pending.kind !== 'priority') return prev;
+              if (hasAnyResponse(prev, HUMAN)) return prev;
+              const onlyMine =
+                prev.stack.length > 0 && prev.stack.every((item) => item.controller === HUMAN);
+              const declined = prev.players[BOT].passed;
+              const ok =
+                prev.active !== HUMAN ||
+                (prev.stack.length > 0 && (onlyMine || declined));
+              if (!ok) return prev;
+              return applyAction(prev, { t: 'pass' });
+            }),
+          160,
+        );
+        return () => clearTimeout(timer);
+      }
     }
   }, [s, autoPass, botDelay, aiLevel]);
 
@@ -142,61 +167,102 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [s?.log.length, showLog]);
 
-  // attacker/blocker arrows: measure element positions after every change
-  useEffect(() => {
+  // combat feedback: floating health numbers + destruction ghosts
+  useLayoutEffect(() => {
     if (!s) return;
-    const compute = () => {
-      const out: Arrow[] = [];
-      const defender = other(s.active);
-      const push = (fromEl: HTMLDivElement | undefined, toEl: HTMLDivElement | undefined, kind: Arrow['kind']) => {
-        if (!fromEl || !toEl) return;
-        const a = fromEl.getBoundingClientRect();
-        const b = toEl.getBoundingClientRect();
-        out.push({
-          x1: a.left + a.width / 2,
-          y1: a.top + a.height / 2,
-          x2: b.left + b.width / 2,
-          y2: b.top + b.height / 2,
-          kind,
+    const field = fieldRef.current;
+    const cb = field?.getBoundingClientRect();
+
+    // record current positions for ghost/arrow anchoring
+    for (const [uid, el] of permRefs.current) {
+      const r = el.getBoundingClientRect();
+      const perm = s.battlefield.find((p) => p.uid === uid);
+      if (perm && cb) {
+        lastRects.current.set(uid, {
+          x: r.left - cb.left,
+          y: r.top - cb.top,
+          w: r.width,
+          h: r.height,
+          name: getCard(perm.cardId).name,
         });
-      };
-      // declared combat
-      for (const atk of s.combat?.attackers ?? []) {
-        push(
-          permEls.current.get(atk.uid),
-          atk.target === 'sovereign' ? sovEls.current.get(defender) : permEls.current.get(atk.target),
-          'attack',
+      }
+    }
+
+    // sovereign damage / heal floats
+    const prevHealth = prevHealthRef.current;
+    if (prevHealth && cb) {
+      const spawns: FloatNum[] = [];
+      ([HUMAN, BOT] as const).forEach((pl) => {
+        const d = s.players[pl].health - prevHealth[pl];
+        const sovEl = pl === 0 ? sov0Ref.current : sov1Ref.current;
+        if (d !== 0 && sovEl) {
+          const r = sovEl.getBoundingClientRect();
+          spawns.push({
+            key: `f${pl}-${Date.now()}-${Math.random()}`,
+            x: r.left - cb.left + r.width / 2 - 16,
+            y: r.top - cb.top + 6,
+            text: d < 0 ? `−${-d}` : `+${d}`,
+            color: d < 0 ? '#ff6b52' : '#8fd08f',
+          });
+        }
+      });
+      if (spawns.length > 0) {
+        setFloats((f) => [...f, ...spawns]);
+        setTimeout(
+          () => setFloats((f) => f.filter((x) => !spawns.some((sp) => sp.key === x.key))),
+          900,
         );
       }
-      for (const [bUid, aUid] of Object.entries(s.combat?.blocks ?? {})) {
-        push(permEls.current.get(Number(bUid)), permEls.current.get(Number(aUid)), 'block');
-      }
-      // previews of the current selection
-      if (s.pending?.kind === 'attackers') {
-        for (const atk of selAttackers) {
-          push(
-            permEls.current.get(atk.uid),
-            atk.target === 'sovereign' ? sovEls.current.get(defender) : permEls.current.get(atk.target),
-            'select-attack',
+    }
+    prevHealthRef.current = [s.players[0].health, s.players[1].health];
+
+    // destruction ghosts
+    const nowUids = s.battlefield.map((p) => p.uid);
+    const prevUids = prevUidsRef.current;
+    if (prevUids && cb) {
+      const gone = prevUids.filter((u) => !nowUids.includes(u));
+      if (gone.length > 0) {
+        const spawn: Ghost[] = [];
+        for (const u of gone) {
+          const last = lastRects.current.get(u);
+          if (last) {
+            spawn.push({
+              key: `g${u}-${Date.now()}`,
+              x: last.x,
+              y: last.y,
+              w: last.w,
+              h: last.h,
+              name: last.name,
+            });
+          }
+          lastRects.current.delete(u);
+          permRefs.current.delete(u);
+        }
+        if (spawn.length > 0) {
+          setGhosts((g) => [...g, ...spawn]);
+          setTimeout(
+            () => setGhosts((g) => g.filter((x) => !spawn.some((sp) => sp.key === x.key))),
+            700,
           );
         }
       }
-      if (s.pending?.kind === 'blockers') {
-        for (const b of blockAssign) {
-          push(permEls.current.get(b.blockerUid), permEls.current.get(b.attackerUid), 'select-block');
-        }
+    }
+    prevUidsRef.current = nowUids;
+  }, [s]);
+
+  // Esc cancels targeting / closes overlays
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (confirmConcede) setConfirmConcede(false);
+        else if (sovDetails !== null) setSovDetails(null);
+        else if (inspect) setInspect(null);
+        else if (targeting) setTargeting(null);
       }
-      setArrows(out);
     };
-    compute();
-    const raf = () => requestAnimationFrame(compute);
-    window.addEventListener('resize', raf);
-    window.addEventListener('scroll', raf, true);
-    return () => {
-      window.removeEventListener('resize', raf);
-      window.removeEventListener('scroll', raf, true);
-    };
-  }, [s, selAttackers, blockAssign, zoom]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmConcede, sovDetails, inspect, targeting]);
 
   const dispatch = (action: GameAction) => {
     setS((prev) => (prev ? applyAction(prev, action) : prev));
@@ -204,18 +270,17 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
 
   if (!s) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="display text-xl gold">Summoning the Sovereign…</div>
+      <div className="h-[100dvh] flex items-center justify-center">
+        <div className="display text-xl gold phase-banner">Summoning the Sovereign…</div>
       </div>
     );
   }
 
   const me = s.players[HUMAN];
-  const isMyTurn = s.active === HUMAN;
   const pending = s.pending;
 
   // ---------- legality ----------
-  const handPlays = me.hand.map((c) => ({ inst: c, opt: canPlayCardNow(s, HUMAN, c.uid) }));
+  const handPlays = new Map(me.hand.map((c) => [c.uid, canPlayCardNow(s, HUMAN, c.uid)]));
   const abilities = abilityOptions(s, HUMAN);
   const power = canPowerNow(s, HUMAN);
 
@@ -234,14 +299,14 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
         break;
       }
       if (p.kind === 'blockers') break;
-      if (p.kind === 'discard-dawn') break;
+      if (p.kind === 'discard-dusk') break;
       if (p.kind !== 'priority') break;
       if (p.player === HUMAN) {
         cur = applyAction(cur, { t: 'pass' });
       } else {
         cur = applyAction(cur, profileAction(cur, aiLevel, aiRand.current));
       }
-      if (cur.pending?.kind === 'blockers' || cur.pending?.kind === 'discard-dawn') break;
+      if (cur.pending?.kind === 'blockers' || cur.pending?.kind === 'discard-dusk') break;
       if (cur.stack.length > 0) break;
     }
     setS(cur);
@@ -249,14 +314,9 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
 
   // ---------- cast interaction ----------
   const startCast = (cardUid: number) => {
-    const play = handPlays.find((h) => h.inst.uid === cardUid);
-    if (!play) return;
-    const def = getCard(play.inst.cardId);
-    if (!play.opt.playable || pending?.kind !== 'priority' || pending.player !== HUMAN) {
-      // not castable right now → show the magnified preview instead
-      setZoom({ kind: 'card', def });
-      return;
-    }
+    const opt = handPlays.get(cardUid);
+    if (!opt || !opt.playable) return;
+    const def = getCard(me.hand.find((c) => c.uid === cardUid)!.cardId);
     const spec = castTargetRequirement(def);
     const counter = counterTargetNeeded(def);
     if (spec || counter) {
@@ -292,7 +352,7 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
     }
   };
 
-  // plain computation (hooks must not follow the early return above)
+  // ---------- targeting ----------
   const validTargets: number[] = (() => {
     if (!targeting || !s) return [];
     if (targeting.mode === 'cast' && targeting.counter) {
@@ -339,32 +399,27 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
       return;
     }
     // blocker selection
-    if (pending?.kind === 'blockers' && pending.player === HUMAN) {
-      if (perm.controller === HUMAN) {
-        if (blockAssign.some((b) => b.blockerUid === perm.uid)) {
-          setBlockAssign((prev) => prev.filter((b) => b.blockerUid !== perm.uid));
-          return;
-        }
-        setSelBlocker(perm.uid === selBlocker ? null : perm.uid);
+    if (pending?.kind === 'blockers' && pending.player === HUMAN && perm.controller === HUMAN) {
+      if (blockAssign.some((b) => b.blockerUid === perm.uid)) {
+        setBlockAssign((prev) => prev.filter((b) => b.blockerUid !== perm.uid));
         return;
       }
-      if (selBlocker !== null && perm.controller === BOT) {
-        const attackerUids = (s.combat?.attackers ?? []).map((a) => a.uid);
-        if (attackerUids.includes(perm.uid)) {
-          const blocker = s.battlefield.find((p) => p.uid === selBlocker)!;
-          if (canBlock(s, blocker, perm)) {
-            setBlockAssign((prev) => [
-              ...prev.filter((b) => b.blockerUid !== selBlocker),
-              { blockerUid: selBlocker, attackerUid: perm.uid },
-            ]);
-            setSelBlocker(null);
-          }
+      setSelBlocker(perm.uid === selBlocker ? null : perm.uid);
+      return;
+    }
+    if (selBlocker !== null && perm.controller === BOT) {
+      const attackerUids = (s.combat?.attackers ?? []).map((a) => a.uid);
+      if (attackerUids.includes(perm.uid)) {
+        const blocker = s.battlefield.find((p) => p.uid === selBlocker)!;
+        if (canBlock(s, blocker, perm)) {
+          setBlockAssign((prev) => [
+            ...prev.filter((b) => b.blockerUid !== selBlocker),
+            { blockerUid: selBlocker, attackerUid: perm.uid },
+          ]);
+          setSelBlocker(null);
         }
-        return;
       }
     }
-    // nothing else to do → magnified preview
-    setZoom({ kind: 'card', def: getCard(perm.cardId), perm, s });
   };
 
   const clickStackItem = (uid: number) => {
@@ -378,9 +433,7 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
     if (targeting?.mode === 'cast' && sovereignTargettable && player === BOT) {
       dispatch({ t: 'playCard', cardUid: targeting.cardUid, targetUids: [], targetPlayer: player });
       setTargeting(null);
-      return;
     }
-    setZoom({ kind: 'sovereign', player, s });
   };
 
   const confirmAttackers = () => {
@@ -397,441 +450,296 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
   };
 
   const confirmDiscard = () => {
-    if (pending?.kind !== 'discard-dawn') return;
-    dispatch({ t: 'discard-dawn', cardUids: discardSel });
+    if (pending?.kind !== 'discard-dusk') return;
+    dispatch({ t: 'discard-dusk', cardUids: discardSel });
     setDiscardSel([]);
   };
 
   const attackerUidSet = new Set((s.combat?.attackers ?? []).map((a) => a.uid));
   const blockerUidSet = new Set(Object.keys(s.combat?.blocks ?? {}).map(Number));
 
-  const targetingPerm = (uid: number) => validTargets.includes(uid);
-
-  const registerPerm = (uid: number) => (el: HTMLDivElement | null) => {
-    if (el) permEls.current.set(uid, el);
-    else permEls.current.delete(uid);
+  const registerCard = (uid: number, el: HTMLDivElement | null) => {
+    if (el) permRefs.current.set(uid, el);
+    else permRefs.current.delete(uid);
   };
 
-  const renderCreatures = (player: PlayerId) => {
-    const list = myCreatures(s, player).sort((a, b) => a.uid - b.uid);
-    const perms = s.battlefield
-      .filter((p) => p.controller === player && p.type !== 'creature')
-      .sort((a, b) => a.uid - b.uid);
-    return (
-      <div className="flex items-end gap-2 gt-board">
-        {list.map((perm) => {
-          const attacking = attackerUidSet.has(perm.uid);
-          const blocking = blockerUidSet.has(perm.uid);
-          const selAttack = selAttackers.some((a) => a.uid === perm.uid);
-          const selBlock = selBlocker === perm.uid || blockAssign.some((b) => b.blockerUid === perm.uid);
-          return (
-            <PermView
-              key={perm.uid}
-              s={s}
-              perm={perm}
-              attacking={attacking || selAttack}
-              blocking={blocking || selBlock}
-              selected={selBlock}
-              targetable={targetingPerm(perm.uid)}
-              onClick={() => clickPerm(perm)}
-              onInspect={() => setZoom({ kind: 'card', def: getCard(perm.cardId), perm, s })}
-              registerRef={registerPerm(perm.uid)}
-            />
-          );
-        })}
-        {perms.length > 0 ? (
-          <div className="flex flex-col gap-1 ml-1">
-            {perms.map((perm) => (
-              <PermView
-                key={perm.uid}
-                s={s}
-                perm={perm}
-                targetable={targetingPerm(perm.uid)}
-                onClick={() => clickPerm(perm)}
-                onInspect={() => setZoom({ kind: 'card', def: getCard(perm.cardId), perm, s })}
-                registerRef={registerPerm(perm.uid)}
-              />
-            ))}
-          </div>
-        ) : null}
-        {list.length === 0 && perms.length === 0 ? (
-          <div className="text-xs italic px-2" style={{ color: 'var(--ink-dim)' }}>
-            — nothing here yet —
-          </div>
-        ) : null}
-      </div>
-    );
+  const inspectPerm = (def: CardDef, perm: Perm) => {
+    const notes: string[] = [];
+    if (perm.sick) notes.push('summoning sickness');
+    if (perm.exhausted) notes.push('exhausted');
+    if (perm.equipment) notes.push(perm.attachedTo === undefined ? 'unattached equipment' : 'equipped');
+    setInspect({ def, perm, stateNote: notes.length ? notes.join(' · ') : undefined });
   };
 
-  const renderSovereignPanel = (player: PlayerId) => {
-    const p = s.players[player];
-    const sov = SOVEREIGN_MAP[p.sovereignId]!;
-    const mine = player === HUMAN;
-    const sovTargetable = targeting?.mode === 'cast' && sovereignTargettable && player === BOT;
-    return (
-      <div
-        ref={(el) => {
-          if (el) sovEls.current.set(player, el);
-          else sovEls.current.delete(player);
-        }}
-        className={['panel sov-compact', mine ? 'sov-row' : 'sov-side', sovTargetable ? 'targetable' : ''].join(' ')}
-        onClick={() => clickSovereign(player)}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <DomainSigil domain={sov.domain} size={22} />
-          <div className="min-w-0">
-            <div className="display text-sm font-bold truncate" style={{ color: mine ? 'var(--gold)' : 'var(--flame)' }}>
-              {sov.name.split(',')[0]}
-            </div>
-            <div className="text-[9px] truncate" style={{ color: 'var(--ink-dim)' }}>
-              {mine ? 'You' : `Astral Echo · AI Lv ${aiLevel}`}
-            </div>
-          </div>
-        </div>
-        <div className="flex-1 min-w-[110px]">
-          <div className="chip chip-health mb-1" style={{ fontSize: 10.5 }}>
-            <span className="dot" />
-            Health <b className="gold">{Math.max(0, p.health)}</b>/{CFG.startingHealth}
-          </div>
-          <div className="hpbar">
-            <div
-              style={{ width: `${Math.max(0, Math.min(100, (p.health / CFG.startingHealth) * 100))}%` }}
-            />
-          </div>
-        </div>
-        <div className="flex gap-1.5 flex-wrap text-[10px] shrink-0">
-          <span className="chip chip-essence" style={{ fontSize: 10.5 }}>
-            <span className="dot" />
-            Essence {p.essence}/{p.maxEssence}
-            {p.tempEssence > 0 ? <span className="gold"> (+{p.tempEssence})</span> : null}
-          </span>
-          <span className="chip chip-echo" style={{ fontSize: 10.5 }}>
-            <span className="dot" />
-            ◈ {p.echoes}
-          </span>
-          <span className="chip" style={{ fontSize: 10.5, opacity: 0.8 }}>
-            hand {p.hand.length} · deck {p.deck.length}
-          </span>
-        </div>
-      </div>
-    );
+  const guardUids = new Set(guardCreatures(s, BOT).map((g) => g.uid));
+
+  // creature slot props per side
+  const creaturePropsFor = (player: PlayerId) => (perm: Perm) => {
+    if (player === HUMAN) {
+      const selAttack = selAttackers.find((a) => a.uid === perm.uid);
+      const selBlock = selBlocker === perm.uid || blockAssign.some((b) => b.blockerUid === perm.uid);
+      const isTargetable = validTargets.includes(perm.uid);
+      const label = selAttack
+        ? selAttack.target === 'sovereign'
+          ? '→ sovereign'
+          : '→ guard'
+        : selBlock
+          ? 'blocking'
+          : blockerUidSet.has(perm.uid)
+            ? 'blocking'
+            : attackerUidSet.has(perm.uid)
+              ? 'attacking'
+              : perm.sick
+                ? 'new'
+                : '';
+      return {
+        attacking: attackerUidSet.has(perm.uid) || !!selAttack,
+        blocking: blockerUidSet.has(perm.uid) || selBlock,
+        selected: isTargetable || selBlock === true && selBlocker === perm.uid,
+        targetable: isTargetable,
+        label: label || undefined,
+        onClick: () => clickPerm(perm),
+        onInspect: (def: CardDef, p: Perm) => inspectPerm(def, p),
+      };
+    }
+    const isTargetable = validTargets.includes(perm.uid);
+    return {
+      attacking: attackerUidSet.has(perm.uid),
+      blocking: blockerUidSet.has(perm.uid),
+      targetable: isTargetable,
+      selected: false,
+      label: guardUids.has(perm.uid) ? 'guard' : undefined,
+      onClick: () => clickPerm(perm),
+      onInspect: (def: CardDef, p: Perm) => inspectPerm(def, p),
+    };
   };
 
-  const stepLabel = s.phase === 'combat' && s.step ? (COMBAT_STEP_LABEL[s.step] ?? s.step) : null;
+  const noncreaturePropsFor = (player: PlayerId) => (perm: Perm) => {
+    const isTargetable = validTargets.includes(perm.uid);
+    const selBlock = player === HUMAN && (selBlocker === perm.uid || blockAssign.some((b) => b.blockerUid === perm.uid));
+    return {
+      targetable: isTargetable,
+      selected: false,
+      attacking: false,
+      blocking: false,
+      onClick: () => clickPerm(perm),
+      onInspect: (def: CardDef, p: Perm) => inspectPerm(def, p),
+      ...(selBlock ? { selected: true } : {}),
+    };
+  };
+
+  const inPriorityWindow = pending?.kind === 'priority' && pending.player === HUMAN;
+
+  const handDefs = me.hand.map((c) => ({ uid: c.uid, def: getCard(c.cardId) }));
+  const playOptions = new Map(me.hand.map((c) => [c.uid, handPlays.get(c.uid)?.playable ?? false]));
 
   return (
-    <div className="game-shell" style={{ maxWidth: 1180, margin: '0 auto' }}>
+    <div className="game-shell h-[100dvh] flex flex-col overflow-hidden" style={{ '--cw-xs': '112px' } as React.CSSProperties}>
       {/* header */}
-      <header className="gt-header">
-        <div className="display text-base gold shrink-0">Echoes of Eternity</div>
-        <div className="phase-strip" title="Every turn: Creation → Combat → Dawn (turn ending)">
-          {(['creation', 'combat', 'dawn'] as const).map((ph, i) => (
-            <div
-              key={ph}
-              className={[
-                'phase-seg',
-                s.phase === ph ? 'active' : '',
-                s.phase !== ph &&
-                  ((s.phase === 'creation' && false) ||
-                    (s.phase === 'combat' && i === 0) ||
-                    (s.phase === 'dawn' && i < 2))
-                  ? 'done'
-                  : '',
-              ].join(' ')}
-            >
-              {ph === 'creation' ? 'Creation' : ph === 'combat' ? 'Combat' : 'Dawn'}
-            </div>
-          ))}
-          <span className="phase-step">
-            {isMyTurn ? 'your turn' : "opponent's turn"}
-            {stepLabel ? ` · ${stepLabel}` : ''}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 text-xs ml-auto">
-          <span className="chip" style={{ fontSize: 11 }}>
-            Turn <b className="gold">{s.turn}</b>
-          </span>
+      <header className="game-header safe-pad shrink-0">
+        <div className="display text-sm gold truncate game-title">Echoes of Eternity</div>
+        <PhaseBar s={s} compact />
+        <div className="flex items-center gap-2 shrink-0">
           <select
+            className="ctl"
             value={aiLevel}
             onChange={(e) => setAiLevel(Number(e.target.value) as AiLevel)}
             title="AI skill level (1 Beginner … 5 Expert)"
-            style={{ background: 'rgba(0,0,0,.4)', border: '1px solid var(--gold-faint)', borderRadius: 6, padding: '4px 6px', color: 'var(--ink)', fontSize: 11 }}
+            aria-label="AI skill level"
           >
             {AI_LEVELS.map((l) => (
               <option key={l.level} value={l.level}>
-                AI Lv {l.level} — {l.name}
+                AI {l.level} — {l.name}
               </option>
             ))}
           </select>
-          <button className="btn btn-ghost" style={{ padding: '5px 10px' }} onClick={() => setShowLog((v) => !v)}>
+          <button className="btn btn-ghost btn-sm" onClick={() => setShowLog((v) => !v)} aria-label="Toggle game log">
             Log
           </button>
-          <button className="btn btn-ghost" style={{ padding: '5px 10px' }} onClick={onExit}>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setAutoPass((v) => !v);
+            }}
+            style={{ opacity: autoPass ? 1 : 0.5 }}
+            title="Auto-pass empty priority windows"
+            aria-pressed={autoPass}
+          >
+            auto-pass
+          </button>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => setBotDelay((v) => !v)}
+            style={{ opacity: botDelay ? 1 : 0.5 }}
+            title="AI acting pace"
+            aria-pressed={botDelay}
+          >
+            AI pace
+          </button>
+          <button className="btn btn-danger btn-sm" onClick={() => setConfirmConcede(true)}>
+            Concede
+          </button>
+          <button className="btn btn-ghost btn-sm" onClick={onExit}>
             Leave
           </button>
         </div>
       </header>
-      <div className="divider" />
 
-      {/* opponent zone: sovereign panel + battlefield */}
-      <section className="gt-zone">
-        {renderSovereignPanel(BOT)}
-        <div className="panel-flat p-1.5 flex-1 overflow-x-auto">{renderCreatures(BOT)}</div>
-      </section>
-
-      {/* center strip: stack + combat */}
-      <section className="gt-center">
-        <div className="panel px-3 py-1.5 flex items-center gap-3 min-h-[42px] w-full">
-          <div className="text-[9px] uppercase tracking-widest shrink-0" style={{ color: 'var(--ink-dim)' }}>
-            Stack
-          </div>
-          {s.stack.length === 0 ? (
-            <div className="text-xs italic flex-1" style={{ color: 'var(--ink-dim)' }}>
-              {s.combat && attackerUidSet.size > 0
-                ? `${attackerUidSet.size} attacker(s) declared${blockerUidSet.size > 0 ? ` · ${blockerUidSet.size} blocker(s)` : ''}`
-                : 'empty'}
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-1 flex-1">
-              {[...s.stack].reverse().map((item, i) => {
-                const clickable =
-                  targeting !== null && targeting.mode === 'cast' && !!targeting.counter && validTargets.includes(item.uid);
-                return (
-                  <div
-                    key={item.uid}
-                    className={['stack-item', clickable ? 'playable' : ''].join(' ')}
-                    style={{ cursor: clickable ? 'crosshair' : undefined }}
-                    onClick={() => clickStackItem(item.uid)}
-                  >
-                    <span className="gold display">{i === 0 ? '▶' : '↑'}</span>
-                    <b>{item.name}</b>
-                    <span className="text-[9px]" style={{ color: 'var(--ink-dim)' }}>
-                      {item.controller === HUMAN ? 'you' : 'opponent'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {zoom ? null : (
-            <div className="text-[9px] shrink-0 hidden lg:block" style={{ color: 'var(--ink-dim)', opacity: 0.7 }}>
-              tap / hold a card to magnify
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* my battlefield */}
-      <section className="gt-zone">
-        <div className="panel-flat p-1.5 flex-1 overflow-x-auto" style={{ borderColor: 'rgba(212,175,55,0.28)' }}>
-          {renderCreatures(HUMAN)}
-        </div>
-      </section>
-
-      {/* my sovereign strip */}
-      <section className="gt-zone" style={{ minHeight: 0 }}>
-        {renderSovereignPanel(HUMAN)}
-      </section>
-
-      {/* hand */}
-      <section className="gt-hand">
-        <div className="panel p-1">
-          <div className="hand">
-            {me.hand.map((c) => {
-              const play = handPlays.find((h) => h.inst.uid === c.uid)!;
-              const def = getCard(c.cardId);
-              const castable = play.opt.playable && pending?.kind === 'priority' && pending.player === HUMAN;
-              return (
-                <CardView
-                  key={c.uid}
-                  def={def}
-                  playable={castable}
-                  onClick={() => startCast(c.uid)}
-                  dimmed={!play.opt.playable}
-                  onInspect={() => setZoom({ kind: 'card', def })}
-                />
-              );
-            })}
-            {me.hand.length === 0 ? (
-              <div className="text-xs italic px-3 py-4" style={{ color: 'var(--ink-dim)' }}>
-                — empty hand —
-              </div>
-            ) : null}
+      {/* battlefield */}
+      <div ref={fieldRef} className="relative flex-1 flex flex-col gap-2 px-3 py-2 min-h-0 safe-pad">
+        {/* opponent row */}
+        <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
+          <SovereignDisplay
+            s={s}
+            player={BOT}
+            aiLevelName={`AI Lv ${aiLevel}`}
+            onClick={() => clickSovereign(BOT)}
+            onInspect={() => setSovDetails(BOT)}
+            targetable={sovereignTargettable && targeting !== null}
+            bannerRef={sov1Ref}
+          />
+          <div className="zone flex-1 p-2 pt-4 min-w-0">
+            <span className="zone-label">Enemy Forces</span>
+            <BattlefieldZone
+              s={s}
+              player={BOT}
+              creatureProps={creaturePropsFor(BOT)}
+              noncreatureProps={noncreaturePropsFor(BOT)}
+              registerCard={registerCard}
+            />
           </div>
         </div>
-      </section>
 
-      {/* action bar */}
-      <footer className="gt-actions">
-        {pending?.kind === 'attackers' && pending.player === HUMAN ? (
-          <>
-            <span className="text-xs gold shrink-0">Declare attackers — tap your ready creatures</span>
-            {guardCreatures(s, BOT).length > 0 ? (
-              <span className="text-[10px] shrink-0" style={{ color: 'var(--flame)' }}>
-                Guard present: attacks must target Guard creatures first
-              </span>
-            ) : null}
-            <button className="btn btn-primary" onClick={confirmAttackers}>
-              Attack with {selAttackers.length}
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                dispatch({ t: 'attackers', attacks: [] });
-                setSelAttackers([]);
-              }}
-            >
-              Skip attacks
-            </button>
-          </>
-        ) : pending?.kind === 'blockers' && pending.player === HUMAN ? (
-          <>
-            <span className="text-xs gold shrink-0">Declare blockers — tap a creature, then its attacker</span>
-            <button className="btn btn-primary" onClick={confirmBlockers} disabled={blockAssign.length === 0}>
-              Confirm {blockAssign.length} block{blockAssign.length === 1 ? '' : 's'}
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                dispatch({ t: 'blockers', blocks: [] });
-                setBlockAssign([]);
-              }}
-            >
-              Take the hit
-            </button>
-            {blockAssign.map((b, i) => {
-              const bp = s.battlefield.find((p) => p.uid === b.blockerUid)!;
-              const ap = s.battlefield.find((p) => p.uid === b.attackerUid)!;
-              return (
-                <span key={i} className="chip" style={{ fontSize: 10 }}>
-                  {getCard(bp.cardId).name} → {getCard(ap.cardId).name}
-                </span>
-              );
-            })}
-          </>
-        ) : pending?.kind === 'discard-dawn' && pending.player === HUMAN ? null : (
-          <>
-            {pending?.player === HUMAN && pending?.kind === 'priority' ? (
-              <>
-                <span className="text-xs shrink-0" style={{ color: 'var(--ink-dim)' }}>
-                  {isMyTurn && s.stack.length === 0
-                    ? 'Your Creation — play cards, abilities and Ascendant Powers'
-                    : pending.prompt}
-                </span>
-                <button className="btn" onClick={() => dispatch({ t: 'pass' })}>
-                  Pass
-                </button>
-                {isMyTurn && s.stack.length === 0 ? (
-                  <button className="btn btn-primary" onClick={fastForward}>
-                    End turn ▸
-                  </button>
-                ) : null}
-                {!isMyTurn && s.stack.length > 0 ? (
-                  <button className="btn btn-primary" onClick={() => dispatch({ t: 'pass' })}>
-                    Let it resolve
-                  </button>
-                ) : null}
-              </>
-            ) : null}
-          </>
-        )}
+        {/* center strip: stack + combat info — the shattered rift between the two forces */}
+        <div className="flex-1 min-h-[56px] max-h-[176px] flex items-center rift-band">
+          <div className="panel px-3 py-2 flex items-center gap-3 min-h-[52px] w-full" style={{ maxWidth: 860, margin: '0 auto' }}>
+            <StackPanel
+              s={s}
+              validCounterTargets={validTargets}
+              onStackItemClick={clickStackItem}
+              onInspect={(def) => setInspect({ def })}
+              attackerCount={attackerUidSet.size}
+              blockerCount={blockerUidSet.size}
+              myId={HUMAN}
+            />
+          </div>
+        </div>
 
-        <div className="flex-1" />
-        {power.ok ? (
-          <button className="btn btn-primary" onClick={() => dispatch({ t: 'power' })}>
-            ◈ {SOVEREIGN_MAP[me.sovereignId]!.power.name} ({CFG.powerEchoCost} Echoes)
-          </button>
-        ) : null}
-        {abilities
-          .filter((a) => a.playable)
-          .map((a) => (
-            <button key={`${a.sourceUid}-${a.index}`} className="btn" onClick={() => abilityTargets(a.sourceUid, a.index)}>
-              {a.cardName}: {a.name} ({a.costEssence}E{a.costEcho ? `+${a.costEcho}◈` : ''})
-            </button>
-          ))}
-        <label className="text-[10px] flex items-center gap-1 shrink-0" style={{ color: 'var(--ink-dim)' }}>
-          <input type="checkbox" checked={autoPass} onChange={(e) => setAutoPass(e.target.checked)} /> auto-pass
-        </label>
-        <label className="text-[10px] flex items-center gap-1 shrink-0" style={{ color: 'var(--ink-dim)' }}>
-          <input type="checkbox" checked={botDelay} onChange={(e) => setBotDelay(e.target.checked)} /> AI pace
-        </label>
-        <button className="btn btn-danger btn-ghost" onClick={() => dispatch({ t: 'concede', player: HUMAN })}>
-          Concede
-        </button>
-      </footer>
+        {/* player row */}
+        <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
+          <SovereignDisplay
+            s={s}
+            player={HUMAN}
+            aiLevelName="You"
+            onClick={() => clickSovereign(HUMAN)}
+            onInspect={() => setSovDetails(HUMAN)}
+            onPower={power.ok ? () => dispatch({ t: 'power' }) : undefined}
+            powerAvailable={power.ok}
+            bannerRef={sov0Ref}
+          />
+          <div className="zone flex-1 p-2 pt-4 min-w-0">
+            <span className="zone-label">Your Forces</span>
+            <BattlefieldZone
+              s={s}
+              player={HUMAN}
+              creatureProps={creaturePropsFor(HUMAN)}
+              noncreatureProps={noncreaturePropsFor(HUMAN)}
+              registerCard={registerCard}
+            />
+          </div>
+        </div>
 
-      {/* magnified card preview (left side) */}
-      {zoom ? <CardZoom target={zoom} onClose={() => setZoom(null)} /> : null}
+        {/* combat arrows + destruction ghosts + damage floats */}
+        <CombatOverlay
+          containerRef={fieldRef}
+          anchorsRef={permRefs}
+          sovereignRef0={sov0Ref}
+          sovereignRef1={sov1Ref}
+          combat={s.combat}
+          myId={HUMAN}
+        />
+        {ghosts.map((g) => (
+          <div key={g.key} className="perm-ghost" style={{ left: g.x, top: g.y, width: g.w, height: g.h }}>
+            <span style={{ fontSize: 11, color: '#e8b08a', fontFamily: 'var(--serif)' }}>☠ {g.name}</span>
+          </div>
+        ))}
+        {floats.map((f) => (
+          <span key={f.key} className="float-num" style={{ left: f.x, top: f.y, color: f.color }}>
+            {f.text}
+          </span>
+        ))}
+      </div>
 
-      {/* attacker / blocker arrows */}
-      {arrows.length > 0 ? (
-        <svg className="arrows-layer" aria-hidden="true">
-          <defs>
-            <marker id="arr-attack" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#ffd76b" />
-            </marker>
-            <marker id="arr-block" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#7fc4c9" />
-            </marker>
-          </defs>
-          {arrows.map((ar, i) => {
-            const dx = ar.x2 - ar.x1;
-            const dy = ar.y2 - ar.y1;
-            const len = Math.hypot(dx, dy) || 1;
-            const ux = dx / len;
-            const uy = dy / len;
-            const x2 = ar.x2 - ux * 34; // stop at the card edge
-            const y2 = ar.y2 - uy * 34;
-            const cx = (ar.x1 + x2) / 2 - uy * len * 0.12;
-            const cy = (ar.y1 + y2) / 2 + ux * len * 0.12;
-            const isAttack = ar.kind === 'attack' || ar.kind === 'select-attack';
-            const isSelect = ar.kind.startsWith('select');
-            return (
-              <g key={i}>
-                <path
-                  d={`M ${ar.x1} ${ar.y1} Q ${cx} ${cy} ${x2} ${y2}`}
-                  className={isAttack ? 'arrow-attack' : 'arrow-block'}
-                  strokeDasharray={isSelect ? '9 7' : undefined}
-                  markerEnd={isAttack ? 'url(#arr-attack)' : 'url(#arr-block)'}
-                />
-                <circle cx={ar.x1} cy={ar.y1} r="4.5" className={isAttack ? 'arrow-attack-dot' : 'arrow-block-dot'} />
-              </g>
-            );
-          })}
-        </svg>
-      ) : null}
+      {/* hand + action bar */}
+      <div className="shrink-0 px-3 safe-pad flex flex-col" style={{ borderTop: '1px solid rgba(212,175,55,0.16)', paddingBottom: 'max(14px, env(safe-area-inset-bottom))', paddingTop: 4 }}>
+        <div className="h-[222px] flex flex-col">
+          <HandRow
+            hand={handDefs}
+            playOptions={playOptions}
+            selectedUid={targeting?.mode === 'cast' ? targeting.cardUid : null}
+            onTapCard={startCast}
+            onInspectCard={(def) => setInspect({ def })}
+            inWindow={!!inPriorityWindow}
+          />
+        </div>
+        <div className="divider my-1.5 shrink-0" />
+        <ActionBar
+          s={s}
+          me={HUMAN}
+          selAttackers={selAttackers}
+          blockAssign={blockAssign}
+          onPass={() => dispatch({ t: 'pass' })}
+          onEndTurn={fastForward}
+          onConfirmAttackers={confirmAttackers}
+          onSkipAttackers={() => {
+            dispatch({ t: 'attackers', attacks: [] });
+            setSelAttackers([]);
+          }}
+          onConfirmBlockers={confirmBlockers}
+          onTakeHit={() => {
+            dispatch({ t: 'blockers', blocks: [] });
+            setBlockAssign([]);
+          }}
+          onPower={() => dispatch({ t: 'power' })}
+          onAbility={abilityTargets}
+          powerOk={power.ok}
+          abilities={abilities}
+        />
+      </div>
 
       {/* targeting banner */}
       {targeting ? (
         <div
-          className="fixed top-0 inset-x-0 z-40 py-2 px-4 flex items-center justify-center gap-4"
-          style={{ background: 'rgba(10,7,4,0.92)', borderBottom: '1px solid var(--gold-faint)' }}
+          className="fixed top-0 inset-x-0 z-40 py-2 px-4 flex items-center justify-center gap-4 safe-pad"
+          style={{ background: 'rgba(10,7,4,0.94)', borderBottom: '1px solid var(--gold-line)' }}
         >
           <span className="text-xs gold display">
-            {targeting.mode === 'cast' ? `Cast ${targeting.cardName}` : `${targeting.cardName} — ${targeting.abilityName}`}
+            {targeting.mode === 'cast'
+              ? `Cast ${targeting.cardName}`
+              : `${targeting.cardName} — ${targeting.abilityName}`}
           </span>
           <span className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>
             {targeting.mode === 'cast' && targeting.counter
-              ? 'tap a spell on the stack to counter'
+              ? 'tap a highlighted spell on the stack to counter it'
               : targeting.spec.kind === 'chosen-creature-or-sovereign'
-                ? 'tap a creature or the enemy Sovereign'
+                ? 'tap a highlighted creature — or the enemy Sovereign'
                 : 'tap a highlighted target'}
           </span>
-          <button className="btn btn-ghost" onClick={() => setTargeting(null)}>
+          <button className="btn btn-ghost btn-sm" onClick={() => setTargeting(null)}>
             Cancel (Esc)
           </button>
         </div>
       ) : null}
 
-      {/* Dawn discard modal */}
-      {pending?.kind === 'discard-dawn' && pending.player === HUMAN ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-6" style={{ background: 'rgba(6,4,2,0.85)' }}>
-          <div className="panel p-6 max-w-3xl">
-            <div className="display text-lg gold mb-1">Dawn — hand limit</div>
+      {/* dusk discard modal */}
+      {pending?.kind === 'discard-dusk' && pending.player === HUMAN ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(6,4,2,0.88)' }}>
+          <div className="panel p-5 max-w-4xl w-full max-h-[92dvh] overflow-y-auto">
+            <div className="display text-lg gold mb-1">Dusk — hand limit</div>
             <div className="text-xs mb-4" style={{ color: 'var(--ink-dim)' }}>
-              Discard {me.hand.length - CFG.handLimit} card{me.hand.length - CFG.handLimit === 1 ? '' : 's'} (tap to select)
+              Discard {me.hand.length - 7} card{me.hand.length - 7 === 1 ? '' : 's'} — tap to select, long-press to inspect
             </div>
-            <div className="hand">
+            <div className="flex flex-wrap gap-3 justify-center">
               {me.hand.map((c) => {
                 const def = getCard(c.cardId);
                 const picked = discardSel.includes(c.uid);
@@ -839,21 +747,22 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
                   <CardView
                     key={c.uid}
                     def={def}
-                    playable
                     dimmed={picked}
+                    size="md"
                     onClick={() =>
                       setDiscardSel((prev) =>
                         prev.includes(c.uid) ? prev.filter((x) => x !== c.uid) : [...prev, c.uid],
                       )
                     }
+                    onInspect={() => setInspect({ def })}
                   />
                 );
               })}
             </div>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-5 flex justify-end gap-2">
               <button
                 className="btn btn-primary"
-                disabled={discardSel.length !== me.hand.length - CFG.handLimit}
+                disabled={discardSel.length !== me.hand.length - 7}
                 onClick={confirmDiscard}
               >
                 Discard {discardSel.length}
@@ -863,7 +772,7 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
                 onClick={() => {
                   const w = [...me.hand];
                   const picks: number[] = [];
-                  for (let i = 0; i < me.hand.length - CFG.handLimit; i++) {
+                  for (let i = 0; i < me.hand.length - 7; i++) {
                     let worst = 0;
                     for (let j = 1; j < w.length; j++) {
                       if (getCard(w[j].cardId).essence > getCard(w[worst].cardId).essence) worst = j;
@@ -884,19 +793,19 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
       {/* log drawer */}
       {showLog ? (
         <div
-          className="fixed right-0 top-0 bottom-0 z-30 w-[320px] panel p-3 flex flex-col"
-          style={{ borderRadius: 0 }}
+          className="fixed right-0 top-0 bottom-0 z-30 w-[340px] panel p-3 flex flex-col safe-pad"
+          style={{ borderRadius: 0, maxWidth: '85vw' }}
         >
           <div className="flex items-center justify-between mb-2">
             <span className="display gold text-sm">Game log</span>
-            <button className="btn btn-ghost" onClick={() => setShowLog(false)}>
+            <button className="btn btn-ghost btn-sm" onClick={() => setShowLog(false)} aria-label="Close log">
               ✕
             </button>
           </div>
           <div ref={logRef} className="flex-1 overflow-y-auto flex flex-col gap-1.5 pr-1">
             {s.log.map((l, i) => (
               <div key={i} className={`logline logline-${l.kind}`}>
-                <span className="gold" style={{ fontSize: 10, marginRight: 4 }}>
+                <span className="gold num" style={{ fontSize: 10, marginRight: 4 }}>
                   {l.turn}
                 </span>
                 {l.text}
@@ -905,6 +814,68 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
           </div>
         </div>
       ) : null}
+
+      {/* sovereign details modal */}
+      {sovDetails !== null ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+          style={{ background: 'rgba(4,3,2,0.82)', backdropFilter: 'blur(3px)' }}
+          onClick={() => setSovDetails(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="panel p-5 w-[560px] max-w-full max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            {(() => {
+              const p = s.players[sovDetails];
+              const sov = SOVEREIGN_MAP[p.sovereignId]!;
+              const theme = DOMAIN_THEMES[sov.domain];
+              return (
+                <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="display text-xl" style={{ color: theme.soft }}>{sov.name}</div>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setSovDetails(null)} aria-label="Close">
+                      ✕ Close
+                    </button>
+                  </div>
+                  <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>{sov.title}</div>
+                  <div className="divider mb-3" />
+                  <div className="text-sm mb-1 display" style={{ color: 'var(--gold)' }}>Passive — {sov.passive.name}</div>
+                  <div className="text-xs mb-3" style={{ color: 'var(--ink-soft)' }}>{sov.passive.text}</div>
+                  <div className="text-sm mb-1 display" style={{ color: 'var(--echo)' }}>
+                    Ascendant Power — {sov.power.name} ({sov.power.echoCost} Echoes)
+                    {p.powerUsed ? ' · used this turn' : ''}
+                  </div>
+                  <div className="text-xs mb-3" style={{ color: 'var(--ink-soft)' }}>{sov.power.text}</div>
+                  <div className="text-xs italic" style={{ color: 'var(--ink-dim)' }}>“{sov.flavor}”</div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      ) : null}
+
+      {/* concede confirmation */}
+      {confirmConcede ? (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" style={{ background: 'rgba(4,3,2,0.8)' }}>
+          <div className="panel p-6 w-[380px] max-w-full text-center">
+            <div className="display text-lg mb-2" style={{ color: 'var(--flame)' }}>Concede the duel?</div>
+            <div className="text-xs mb-5" style={{ color: 'var(--ink-dim)' }}>
+              Your Sovereign will withdraw and the match ends.
+            </div>
+            <div className="flex justify-center gap-2">
+              <button className="btn btn-danger" onClick={() => { setConfirmConcede(false); dispatch({ t: 'concede', player: HUMAN }); }}>
+                Concede
+              </button>
+              <button className="btn btn-ghost" onClick={() => setConfirmConcede(false)}>
+                Keep fighting
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* card inspection */}
+      <CardInspector inspection={inspect} onClose={() => setInspect(null)} />
 
       {/* match report */}
       {s.winner !== null ? (
@@ -933,11 +904,14 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
 }
 
 function hasAnyResponse(s: GameState, player: PlayerId): boolean {
-  // any castable card — Miracles/Interventions in response windows,
-  // everything during own Creation — or any playable ability or Power
-  const castable = s.players[player].hand.some((c) => canPlayCardNow(s, player, c.uid).playable);
-  if (castable) return true;
+  if (s.stack.length > 0) {
+    const hasCounter = s.players[player].hand.some((c) => {
+      const opt = canPlayCardNow(s, player, c.uid);
+      return opt.playable;
+    });
+    if (hasCounter) return true;
+  }
   const ab = abilityOptions(s, player).some((a) => a.playable);
   if (ab) return true;
-  return canPowerNow(s, player).ok;
+  return false;
 }

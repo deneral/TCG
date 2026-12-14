@@ -2,16 +2,27 @@
 import Link from 'next/link';
 
 import { useMemo, useState } from 'react';
-import { ALL_CARDS, SOVEREIGNS, DOMAIN_MAP, EXPANSIONS, TYPE_LABEL } from '@/lib/game/registry';
+import { ALL_CARDS, SOVEREIGNS, DOMAIN_MAP, EXPANSIONS, TYPE_LABEL, DOMAIN_OF_SOVEREIGN } from '@/lib/game/registry';
 import { CardView, DomainSigil, kwLabel } from '@/components/CardView';
-import { DOMAIN_OF_SOVEREIGN } from '@/lib/game/registry';
-import type { DomainId, KeywordId } from '@/lib/game/types';
+import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
+import type { CardDef, DomainId, KeywordId } from '@/lib/game/types';
 
 const DOMAINS: DomainId[] = ['flame', 'wilds', 'umbral', 'astral', 'radiant', 'neutral'];
 const TYPES = ['creature', 'temple', 'relic', 'miracle', 'intervention', 'ritual'] as const;
 const KEYWORDS: KeywordId[] = [
   'trample', 'flying', 'reach', 'vigilance', 'haste', 'firstStrike', 'lifelink', 'deathtouch', 'guard', 'ward',
 ];
+const SORTS = [
+  { id: 'domain', label: 'Domain · cost' },
+  { id: 'cost', label: 'Cost' },
+  { id: 'name', label: 'Name' },
+  { id: 'type', label: 'Type' },
+  { id: 'rarity', label: 'Rarity' },
+] as const;
+
+type SortId = (typeof SORTS)[number]['id'];
+
+const RARITY_ORDER: Record<CardDef['rarity'], number> = { common: 0, uncommon: 1, rare: 2 };
 
 export default function Catalog() {
   const [domainFilter, setDomainFilter] = useState<DomainId | 'all'>('all');
@@ -21,6 +32,9 @@ export default function Catalog() {
   const [costFilter, setCostFilter] = useState<string>('all');
   const [keywordFilter, setKeywordFilter] = useState<KeywordId | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<SortId>('domain');
+  const [showFilters, setShowFilters] = useState(true);
+  const [inspect, setInspect] = useState<InspectState | null>(null);
 
   const cards = useMemo(() => {
     let list = ALL_CARDS;
@@ -46,138 +60,195 @@ export default function Catalog() {
           c.subtypes.join(' ').toLowerCase().includes(q),
       );
     }
-    return [...list].sort(
-      (a, b) => a.domain.localeCompare(b.domain) || a.essence - b.essence || a.name.localeCompare(b.name),
-    );
-  }, [domainFilter, typeFilter, expansionFilter, sovereignFilter, costFilter, keywordFilter, search]);
+    const out = [...list];
+    switch (sort) {
+      case 'cost':
+        out.sort((a, b) => a.essence - b.essence || a.name.localeCompare(b.name));
+        break;
+      case 'name':
+        out.sort((a, b) => a.name.localeCompare(b.name));
+        break;
+      case 'type':
+        out.sort((a, b) => a.type.localeCompare(b.type) || a.essence - b.essence);
+        break;
+      case 'rarity':
+        out.sort((a, b) => RARITY_ORDER[a.rarity] - RARITY_ORDER[b.rarity] || a.essence - b.essence);
+        break;
+      default:
+        out.sort(
+          (a, b) => a.domain.localeCompare(b.domain) || a.essence - b.essence || a.name.localeCompare(b.name),
+        );
+    }
+    return out;
+  }, [domainFilter, typeFilter, expansionFilter, sovereignFilter, costFilter, keywordFilter, search, sort]);
 
-  const btn = (active: boolean) => `btn ${active ? 'btn-primary' : 'btn-ghost'}`;
+  const activeFilters =
+    (domainFilter !== 'all' ? 1 : 0) +
+    (typeFilter !== 'all' ? 1 : 0) +
+    (expansionFilter !== 'all' ? 1 : 0) +
+    (sovereignFilter !== 'all' ? 1 : 0) +
+    (costFilter !== 'all' ? 1 : 0) +
+    (keywordFilter !== 'all' ? 1 : 0) +
+    (search.trim() ? 1 : 0);
+
+  const clearAll = () => {
+    setDomainFilter('all');
+    setTypeFilter('all');
+    setExpansionFilter('all');
+    setSovereignFilter('all');
+    setCostFilter('all');
+    setKeywordFilter('all');
+    setSearch('');
+  };
+
+  const btn = (active: boolean) => `btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`;
 
   return (
-    <main className="min-h-screen px-4 py-8" style={{ maxWidth: 1150, margin: '0 auto' }}>
-      <div className="flex items-center justify-between mb-6">
+    <main className="min-h-[100dvh] px-4 py-6 safe-pad" style={{ maxWidth: 1400, margin: '0 auto' }}>
+      <div className="flex items-center justify-between gap-3 mb-4">
         <div>
-          <div className="display text-2xl gold">Card catalog</div>
+          <div className="display text-2xl gold-bright">Card catalog</div>
           <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>
             {ALL_CARDS.length} playable cards · {SOVEREIGNS.length} Sovereigns · Core Set: The Shattered Realms
           </div>
         </div>
-        <Link className="btn btn-ghost" href="/">
-          ◂ Back to the table
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            className={btn(activeFilters > 0 || showFilters)}
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+          >
+            ⚙ Filters{activeFilters ? ` (${activeFilters})` : ''}
+          </button>
+          <Link className="btn btn-ghost" href="/">
+            ◂ Back to the table
+          </Link>
+        </div>
       </div>
       <div className="divider mb-4" />
 
-      {/* filters */}
-      <div className="flex flex-col gap-2 mb-5">
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>Domain:</span>
-          <button className={btn(domainFilter === 'all')} onClick={() => setDomainFilter('all')}>
-            all
-          </button>
-          {DOMAINS.map((d) => (
-            <button
-              key={d}
-              className={btn(domainFilter === d)}
-              onClick={() => setDomainFilter(d)}
-            >
-              <DomainSigil domain={d} size={13} />
-              {DOMAIN_MAP[d].name.replace('The ', '').replace('Dominion of ', '')}
-              <span className="gold">{ALL_CARDS.filter((c) => c.domain === d).length}</span>
+      {/* filters — compact expandable interface */}
+      {showFilters ? (
+        <div className="panel p-3 mb-5 flex flex-col gap-2.5">
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Domain:</span>
+            <button className={btn(domainFilter === 'all')} onClick={() => setDomainFilter('all')}>
+              all
             </button>
-          ))}
+            {DOMAINS.map((d) => (
+              <button key={d} className={btn(domainFilter === d)} onClick={() => setDomainFilter(d)}>
+                <DomainSigil domain={d} size={13} />
+                {shortDomain(d)}
+                <span className="gold num">{ALL_CARDS.filter((c) => c.domain === d).length}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Type:</span>
+            <button className={btn(typeFilter === 'all')} onClick={() => setTypeFilter('all')}>all</button>
+            {TYPES.map((t) => (
+              <button key={t} className={btn(typeFilter === t)} onClick={() => setTypeFilter(t)}>
+                {TYPE_LABEL[t]}
+              </button>
+            ))}
+            <span className="text-[11px] ml-3" style={{ color: 'var(--ink-dim)' }}>Expansion:</span>
+            <button className={btn(expansionFilter === 'all')} onClick={() => setExpansionFilter('all')}>all</button>
+            {EXPANSIONS.map((e) => (
+              <button
+                key={e.id}
+                className={btn(expansionFilter === e.id)}
+                style={{ opacity: e.available ? 1 : 0.55 }}
+                onClick={() => setExpansionFilter(e.id)}
+                title={e.available ? e.name : `${e.name} — announced (no cards yet)`}
+              >
+                {e.name}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Sovereign:</span>
+            <button className={btn(sovereignFilter === 'all')} onClick={() => setSovereignFilter('all')}>all</button>
+            {SOVEREIGNS.map((sv) => (
+              <button
+                key={sv.id}
+                className={btn(sovereignFilter === sv.id)}
+                onClick={() => setSovereignFilter(sv.id)}
+                title={`Cards legal in ${sv.name}'s deck`}
+              >
+                <DomainSigil domain={sv.domain} size={12} />
+                {sv.name.split(',')[0]}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Cost:</span>
+            <button className={btn(costFilter === 'all')} onClick={() => setCostFilter('all')}>all</button>
+            {['1', '2', '3', '4', '5', '6', '7', '8', '6+'].map((c) => (
+              <button key={c} className={btn(costFilter === c)} onClick={() => setCostFilter(c)}>
+                {c}E
+              </button>
+            ))}
+            <span className="text-[11px] ml-3" style={{ color: 'var(--ink-dim)' }}>Keyword:</span>
+            <button className={btn(keywordFilter === 'all')} onClick={() => setKeywordFilter('all')}>all</button>
+            {KEYWORDS.map((k) => (
+              <button key={k} className={btn(keywordFilter === k)} onClick={() => setKeywordFilter(k)}>
+                {kwLabel({ id: k })}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Sort:</span>
+            {SORTS.map((so) => (
+              <button key={so.id} className={btn(sort === so.id)} onClick={() => setSort(so.id)}>
+                {so.label}
+              </button>
+            ))}
+            <input
+              className="ctl"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="search name / rules / subtype…"
+              aria-label="Search cards"
+              style={{ marginLeft: 'auto', width: 240 }}
+            />
+            {activeFilters > 0 ? (
+              <button className="btn btn-ghost btn-sm" onClick={clearAll}>
+                ✕ Clear filters
+              </button>
+            ) : null}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>Type:</span>
-          <button className={btn(typeFilter === 'all')} onClick={() => setTypeFilter('all')}>all</button>
-          {TYPES.map((t) => (
-            <button
-              key={t}
-              className={btn(typeFilter === t)}
-              style={{ fontSize: 11, padding: '4px 10px' }}
-              onClick={() => setTypeFilter(t)}
-            >
-              {TYPE_LABEL[t]}
-            </button>
-          ))}
-          <span className="text-[11px] ml-3" style={{ color: 'var(--ink-dim)' }}>Expansion:</span>
-          <button className={btn(expansionFilter === 'all')} onClick={() => setExpansionFilter('all')}>all</button>
-          {EXPANSIONS.map((e) => (
-            <button
-              key={e.id}
-              className={btn(expansionFilter === e.id)}
-              style={{ fontSize: 11, padding: '4px 10px', opacity: e.available ? 1 : 0.55 }}
-              onClick={() => setExpansionFilter(e.id)}
-              title={e.available ? e.name : `${e.name} — announced (no cards yet)`}
-            >
-              {e.name}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>Sovereign:</span>
-          <button className={btn(sovereignFilter === 'all')} onClick={() => setSovereignFilter('all')}>all</button>
-          {SOVEREIGNS.map((sv) => (
-            <button
-              key={sv.id}
-              className={btn(sovereignFilter === sv.id)}
-              style={{ fontSize: 11, padding: '4px 10px' }}
-              onClick={() => setSovereignFilter(sv.id)}
-              title={`Cards legal in ${sv.name}'s deck`}
-            >
-              <DomainSigil domain={sv.domain} size={12} />
-              {sv.name.split(',')[0]}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>Cost:</span>
-          <button className={btn(costFilter === 'all')} onClick={() => setCostFilter('all')}>all</button>
-          {['1', '2', '3', '4', '5', '6', '7', '8', '6+'].map((c) => (
-            <button
-              key={c}
-              className={btn(costFilter === c)}
-              style={{ fontSize: 11, padding: '4px 10px' }}
-              onClick={() => setCostFilter(c)}
-            >
-              {c}E
-            </button>
-          ))}
-          <span className="text-[11px] ml-3" style={{ color: 'var(--ink-dim)' }}>Keyword:</span>
-          <button className={btn(keywordFilter === 'all')} onClick={() => setKeywordFilter('all')}>all</button>
-          {KEYWORDS.map((k) => (
-            <button
-              key={k}
-              className={btn(keywordFilter === k)}
-              style={{ fontSize: 11, padding: '4px 10px' }}
-              onClick={() => setKeywordFilter(k)}
-            >
-              {kwLabel({ id: k })}
-            </button>
-          ))}
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="search name / text / subtype…"
-            style={{ marginLeft: 'auto', width: 220, background: 'rgba(0,0,0,.4)', border: '1px solid var(--gold-faint)', borderRadius: 6, padding: '5px 8px', color: 'var(--ink)', fontSize: 12 }}
-          />
-        </div>
-      </div>
+      ) : null}
 
-      {/* cards */}
-      <div className="text-[11px] mb-3" style={{ color: 'var(--ink-dim)' }}>
-        showing {cards.length} of {ALL_CARDS.length} cards
+      {/* cards grid */}
+      <div className="text-[11px] mb-3 num" style={{ color: 'var(--ink-dim)' }}>
+        showing {cards.length} of {ALL_CARDS.length} cards — long-press or hover a card to inspect
       </div>
-      <div className="flex flex-wrap gap-3.5 justify-center">
+      <div className="flex flex-wrap gap-3 justify-center">
         {cards.map((def) => (
-          <CardView key={def.id} def={def} />
+          <CardView key={def.id} def={def} size="md" onInspect={() => setInspect({ def })} />
         ))}
       </div>
       {cards.length === 0 ? (
-        <div className="text-center text-sm italic" style={{ color: 'var(--ink-dim)' }}>
-          no cards match the filters
+        <div className="panel p-10 text-center mt-4">
+          <div className="display text-lg mb-2" style={{ color: 'var(--ink-dim)' }}>
+            No cards match these filters
+          </div>
+          <div className="text-xs mb-4" style={{ color: 'var(--ink-faint)' }}>
+            The archives of the Shattered Realms hold nothing for that combination.
+          </div>
+          <button className="btn btn-ghost" onClick={clearAll}>
+            Clear filters
+          </button>
         </div>
       ) : null}
+
+      <CardInspector inspection={inspect} onClose={() => setInspect(null)} />
     </main>
   );
+}
+
+function shortDomain(d: DomainId): string {
+  const name = DOMAIN_MAP[d].name;
+  return name.replace('The ', '').replace('Dominion of ', '').replace('Wilds of the Eternal', 'Wilds');
 }

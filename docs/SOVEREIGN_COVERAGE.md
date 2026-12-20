@@ -9,8 +9,8 @@
 | Total Sovereigns | 5 |
 | Sovereigns tested | 5 |
 | Sovereigns passing | 5 |
-| Scenario executions | 23 |
-| Scenarios passing | 23 |
+| Scenario executions | 22 |
+| Scenarios passing | 22 |
 
 Each Sovereign is verified on: passive firing + once-per-turn + reset + conditions + optional cost, and Ascendant Power cost/timing/resolution/stack/once-per-turn, plus the full 5×5 matchup matrix (both seats, seeded, level-3 AI) in the automated test suite.
 
@@ -20,9 +20,9 @@ Each Sovereign is verified on: passive firing + once-per-turn + reset + conditio
 | --- | --- | --- | --- | --- | --- |
 | aureth — Aureth, the Ashen Crown | flame | Bloodshed | Wrath of the Ashen Crown | 4 | PASS |
 | sylvara — Sylvara, the Evergrowing | wilds | Eternal Growth | Verdant Awakening | 5 | PASS |
-| morvath — Morvath, the Last Silence | umbral | Endless Remembrance | Beyond the Veil | 5 | PASS |
+| morvath — Morvath, the Last Silence | umbral | Toll of the Last Silence | Beyond the Veil | 4 | PASS |
 | zephyrion — Zephyrion, the Starbound Sage | astral | Astral Attunement | Conclave's Insight | 4 | PASS |
-| luminara — Luminara, the Dawnkeeper | radiant | Steadfast Vigil | Radiant Bastion | 5 | PASS |
+| luminara — Luminara, the Dawnkeeper | radiant | Morning Watch | Radiant Bastion | 5 | PASS |
 
 ## Failures
 

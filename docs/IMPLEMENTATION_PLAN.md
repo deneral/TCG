@@ -96,3 +96,27 @@ possible, both seats, seeds per series, level-3 AI. Targets: archetype win rates
 ≈45–55%, viable matchup band 40–60%, no Sovereign dominating, first-player
 advantage investigated. Every change: evidence → hypothesis → minimal correction →
 re-run → regression check, recorded in BALANCE_CHANGELOG.md.
+
+---
+
+# Identity Rework Execution Log (2026-12-15)
+
+Executed in the directive's order — design before cards, cards before decks,
+decks before balance. Full design specification: docs/SOVEREIGN_DESIGN.md;
+baseline analysis: docs/IDENTITY_AUDIT.md; evidence per lever:
+docs/BALANCE_CHANGELOG.md.
+
+## Phase order vs. actual execution
+
+| Directive phase | What was done | Verification |
+| --- | --- | --- |
+| 1. Repository audit | docs/IDENTITY_AUDIT.md — identity gaps, sovereign overlap (passive = power in kind), mechanic over-representation (heal ×10 Radiant, Echo ×8/×11, attack-trick ×8 Flame), measured baseline | recorded numbers from the shipped BALANCE_REPORT.md |
+| 2. Sovereign redesign | 5 full profiles, 3 strengths + 3 weaknesses each, strategic matrix, redesigned passives + powers | sovereigns.ts (data), SOVEREIGN_COVERAGE.md green |
+| 3. Domain design | domain identities (philosophy, culture, politics, military, mechanics, archetypes) folded into the design bible §4 | design review |
+| 4. Card audit & redesign | per-card verdict table for all 189 cards; 8 cards reworked/rebalanced/replaced (2 Flame, 1 Wilds, 2 Umbral, 3 Astral, 2 Radiant) | cards.auto harness: 191 card profiles green |
+| 5. Deck construction | 10 decks rebuilt around explicit plans; ~15 list iterations during balancing | engine deck-validation tests green, all 40 cards, legal |
+| 6. Implementation | one new effect type (`exileDiscard` — graveyard interaction) in the shared interpreter; zero engine rule changes otherwise | engine/interactions/regression suites green |
+| 7. AI adaptation | ward-aware ability affordability, `any`-timing abilities usable (the sacrifice engine existed but the AI never used it), bounce/grave-hate/Judgment casting, deathtouch-aware attack math, outnumber attacks, pressure mode | AI_LEVELS.md ladder still strictly ordered |
+| 8. Testing & balancing | 17 balance iterations, ~19,000 simulated games; three engine/AI bugs found and fixed by the simulations themselves | BALANCE_REPORT.md (2,200 games final), BALANCE_CHANGELOG.md |
+| 9. Documentation | this log, IDENTITY_AUDIT.md, SOVEREIGN_DESIGN.md, BALANCE_CHANGELOG.md, regenerated CARD_COVERAGE / SOVEREIGN_COVERAGE / AI_LEVELS / BALANCE_REPORT | all regenerated from the live registries |
+| 10. Final verification | `npm test` 298/298, `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run simulate`, `npm run report:coverage`, `npm run report:ai` | see the run below this table |

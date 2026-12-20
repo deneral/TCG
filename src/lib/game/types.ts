@@ -118,6 +118,7 @@ export type Effect =
   | { t: 'destroyPerm'; target: TargetSpec }
   | { t: 'bounce'; target: TargetSpec }
   | { t: 'exile'; target: TargetSpec }
+  | { t: 'exileDiscard'; n: number; who: 'self' | 'opp' } // exile up to n creature cards from a discard pile
   | { t: 'sacrifice'; target: TargetSpec }
   | { t: 'draw'; n: number; who: 'self' | 'opp' }
   | { t: 'discardRandom'; n: number; who: 'self' | 'opp' }
@@ -252,6 +253,10 @@ export interface SovereignPassiveCond {
   minEssenceCost?: number;
   /** you must control 3+ creatures */
   control3Creatures?: boolean;
+  /** ownCreatureDied: the death must be self-caused (a sacrifice or one of
+   * the player's own effects) — opponent-caused deaths already pay the
+   * universal Fallen Presence rule, and the toll does not double-dip it */
+  selfCaused?: boolean;
 }
 
 export interface SovereignPassiveSpec {

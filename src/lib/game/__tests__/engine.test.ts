@@ -107,8 +107,8 @@ function blockWith(
 }
 
 describe('card pool integrity', () => {
-  it('contains the full core pool: 5×36 domain cards + 9 neutral = 189', () => {
-    expect(ALL_CARDS.length).toBe(189);
+  it('contains the full core pool: at least 36 cards per domain plus the neutral cards (pool grows with the Phase 1 content pass)', () => {
+    expect(ALL_CARDS.length).toBeGreaterThanOrEqual(189);
     expect(SOVEREIGNS.length).toBe(5);
   });
 
@@ -117,19 +117,20 @@ describe('card pool integrity', () => {
     expect(ids.size).toBe(ALL_CARDS.length);
   });
 
-  it('distributes 36 cards per domain with 24+ deckbuilding-viable pools', () => {
+  it('keeps at least 36 cards per domain with 24+ deckbuilding-viable pools (Phase 1 review removed redundant filler temples/rituals)', () => {
     for (const domain of ['flame', 'wilds', 'umbral', 'astral', 'radiant'] as const) {
       const cards = ALL_CARDS.filter((c) => c.domain === domain);
-      expect(cards.length).toBe(36);
+      expect(cards.length).toBeGreaterThanOrEqual(36);
       expect(cards.filter((c) => c.type === 'creature').length).toBeGreaterThanOrEqual(13);
-      expect(cards.filter((c) => c.type === 'temple').length).toBeGreaterThanOrEqual(4);
+      expect(cards.filter((c) => c.type === 'temple').length).toBeGreaterThanOrEqual(3);
       expect(cards.filter((c) => c.type === 'relic').length).toBeGreaterThanOrEqual(3);
       expect(cards.filter((c) => c.type === 'miracle').length).toBeGreaterThanOrEqual(4);
       expect(cards.filter((c) => c.type === 'intervention').length).toBeGreaterThanOrEqual(4);
-      expect(cards.filter((c) => c.type === 'ritual').length).toBeGreaterThanOrEqual(4);
+      expect(cards.filter((c) => c.type === 'ritual').length).toBeGreaterThanOrEqual(3);
     }
     const neutral = ALL_CARDS.filter((c) => c.domain === 'neutral');
-    expect(neutral.length).toBe(9);
+    // Phase 1 review removed one redundant neutral heal ritual (NEU-RS01)
+    expect(neutral.length).toBeGreaterThanOrEqual(8);
   });
 
   it('keeps every creature within the 1..8 Essence band', () => {
@@ -216,7 +217,8 @@ describe('Echoes', () => {
   });
 
   it('Fallen Presence: first opposing destruction only, once per turn', () => {
-    const s = makeGame({ sovereignB: 'morvath', sovereignA: 'morvath' });
+    // sovereigns without an ownCreatureDied passive isolate the universal rule
+    const s = makeGame({ sovereignB: 'luminara', sovereignA: 'luminara' });
     s.players[0].echoes = 0;
     const a = mkCreature(s, 0, 1, 1);
     const b = mkCreature(s, 0, 1, 1);
@@ -228,6 +230,28 @@ describe('Echoes', () => {
     const c = mkCreature(s, 0, 1, 1);
     destroyPerm(s, c, { by: 1, sacrifice: true });
     expect(s.players[0].echoes).toBe(1);
+  });
+
+  it('Toll of the Last Silence (Morvath): self-caused deaths pay, opponent-caused ones do not', () => {
+    const s = makeGame({ sovereignA: 'morvath', sovereignB: 'morvath' });
+    s.players[0].echoes = 0;
+    const a = mkCreature(s, 0, 1, 1);
+    const b = mkCreature(s, 0, 1, 1);
+    // destroyed by an opponent: only the universal Fallen Presence pays (1)
+    destroyPerm(s, a, { by: 1, inCombat: false });
+    expect(s.players[0].echoes).toBe(1);
+    destroyPerm(s, b, { by: 1, inCombat: false });
+    expect(s.players[0].echoes).toBe(1); // both rules are once per turn
+    // self-caused deaths pay the toll but never the universal rule
+    s.players[0].passiveUsed = []; // new turn
+    s.players[0].echoGenThisTurn = 0; // generation caps reset with the turn
+    const c = mkCreature(s, 0, 1, 1);
+    destroyPerm(s, c, { by: 0, inCombat: false });
+    expect(s.players[0].echoes).toBe(2);
+    // sacrifices are deaths too — the engine of the Umbral economy
+    const d = mkCreature(s, 0, 1, 1);
+    destroyPerm(s, d, { by: 0, sacrifice: true });
+    expect(s.players[0].echoes).toBe(2); // once per turn
   });
 });
 

@@ -18,6 +18,10 @@ export const CFG = {
   maxNeutralCards: 16,
   powerEchoCost: 4,
   powerOncePerTurn: true,
+  /** Latecomer's Advantage: the player who does not take the first turn has +N max Essence through their first K Dawns
+   *  (measured: first-player win rate 62.8% -> ~50%, docs/BALANCE_CHANGELOG.md Phase 1). Set bonus to 0 to disable. */
+  secondPlayerEssenceBonus: 1,
+  secondPlayerEssenceTurns: 3,
 };
 
 export const VANILLA_BASELINE: { cost: number; atk: number; hp: number }[] = [

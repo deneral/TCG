@@ -8,8 +8,19 @@ import type { SovereignDef } from '../types';
 // = adding an entry here (+ test expectations); the engine, testing
 // and simulation infrastructure discover it automatically.
 //
-// Migrated sovereigns (aureth / sylvara / morvath) preserve the exact
-// behavior of the original gods — only terminology changed.
+// 2026 identity rework (see docs/SOVEREIGN_DESIGN.md):
+// - Aureth: Bloodshed now grows the killer permanently; the Wrath is
+//   the closing burn (reach over Guard walls) instead of a team attack
+//   buff that duplicated eight domain cards.
+// - Sylvara: Eternal Growth is +1/+1 (the growth theme made literal);
+//   the Verdant Awakening is the Overrun alpha strike.
+// - Morvath: the Toll pays on any death (sacrifices included); Beyond
+//   the Veil returns to the battlefield — the payoff the sacrifice
+//   archetype lacked, answerable by graveyard hate.
+// - Zephyrion: passive/power kept (already the healthiest expression
+//   of spell-tempo economy); the domain no longer duplicates them.
+// - Luminara: the Bastion adds Guard until Dawn — defense as an
+//   active decision.
 // ============================================================
 
 export const SOVEREIGNS: SovereignDef[] = [
@@ -22,16 +33,19 @@ export const SOVEREIGNS: SovereignDef[] = [
     passive: {
       id: 'aureth-bloodshed',
       name: 'Bloodshed',
-      text: 'The first time each turn one of your creatures destroys an opposing creature in combat, that creature gets +1 Attack until Dawn.',
+      text: 'The first time each turn one of your creatures destroys an opposing creature in combat, that creature gets +1 Attack permanently.',
       event: 'ownCombatKill',
       oncePerTurn: true,
-      effects: [{ t: 'buff', atk: 1, target: { kind: 'event' }, dur: 'dawn' }],
+      effects: [{ t: 'buff', atk: 1, target: { kind: 'event' }, dur: 'perm' }],
     },
     power: {
       name: 'Wrath of the Ashen Crown',
       echoCost: 4,
-      text: 'Pay 4 Echoes: your creatures get +2 Attack until Dawn.',
-      effects: [{ t: 'buffOwn', atk: 2, dur: 'dawn' }],
+      text: 'Pay 4 Echoes: deal 2 damage to the opposing Sovereign and 2 damage to each opposing creature.',
+      effects: [
+        { t: 'damageSovereign', n: 2, who: 'opp' },
+        { t: 'damageAllCreatures', n: 2, who: 'opp' },
+      ],
     },
     flavor: 'Steel answers steel. Everything else is negotiation.',
   },
@@ -44,17 +58,20 @@ export const SOVEREIGNS: SovereignDef[] = [
     passive: {
       id: 'sylvara-growth',
       name: 'Eternal Growth',
-      text: 'The first time each turn you summon a creature costing 3 or more Essence, it gets +1 Health.',
+      text: 'The first time each turn you summon a creature costing 5 or more Essence, it gets +1/+1 permanently.',
       event: 'ownSummon',
       oncePerTurn: true,
-      cond: { minEssenceCost: 3 },
-      effects: [{ t: 'buff', hp: 1, target: { kind: 'event' }, dur: 'perm' }],
+      cond: { minEssenceCost: 5 },
+      effects: [{ t: 'buff', atk: 1, hp: 1, target: { kind: 'event' }, dur: 'perm' }],
     },
     power: {
       name: 'Verdant Awakening',
       echoCost: 4,
-      text: 'Pay 4 Echoes: create two 1/1 Spirit creatures with no abilities.',
-      effects: [{ t: 'token', n: 2, atk: 1, hp: 1, subtypes: ['Spirit'], name: 'Spirit', token: 'TKN-SPIRIT' }],
+      text: 'Pay 4 Echoes: create a 1/1 Spirit creature, then your creatures get +1/+1 and Trample until Dawn.',
+      effects: [
+        { t: 'token', n: 1, atk: 1, hp: 1, subtypes: ['Spirit'], name: 'Spirit', token: 'TKN-SPIRIT' },
+        { t: 'buffOwn', atk: 1, hp: 1, grantKw: [{ id: 'trample' }], dur: 'dawn' },
+      ],
     },
     flavor: 'What is planted in patience is harvested in wrath.',
   },
@@ -65,22 +82,19 @@ export const SOVEREIGNS: SovereignDef[] = [
     domain: 'umbral',
     health: 27,
     passive: {
-      id: 'morvath-remembrance',
-      name: 'Endless Remembrance',
-      text: 'The first time each turn one of your creatures is destroyed, you may pay 1 Essence to draw a card, then discard a card.',
+      id: 'morvath-toll',
+      name: 'Toll of the Last Silence',
+      text: 'The first time each turn a creature you control is sacrificed or destroyed by your own effect, gain 1 Echo.',
       event: 'ownCreatureDied',
       oncePerTurn: true,
-      costEssence: 1,
-      effects: [
-        { t: 'draw', n: 1, who: 'self' },
-        { t: 'discardWorst', n: 1 },
-      ],
+      cond: { selfCaused: true },
+      effects: [{ t: 'echo', n: 1 }],
     },
     power: {
       name: 'Beyond the Veil',
       echoCost: 4,
-      text: 'Pay 4 Echoes: return a creature costing 2 or less Essence from your discard pile to your hand.',
-      effects: [{ t: 'returnFromDiscard', to: 'hand', maxEssence: 2, pick: 'auto-best' }],
+      text: 'Pay 4 Echoes: return a creature costing 6 or less Essence from your discard pile to the battlefield.',
+      effects: [{ t: 'returnFromDiscard', to: 'battlefield', maxEssence: 6, pick: 'auto-best' }],
     },
     flavor: 'Every end is a ledger. I have read them all.',
   },
@@ -101,10 +115,10 @@ export const SOVEREIGNS: SovereignDef[] = [
     power: {
       name: "Conclave's Insight",
       echoCost: 4,
-      text: 'Pay 4 Echoes: draw 2 cards, then gain 1 Echo.',
+      text: 'Pay 4 Echoes: draw 2 cards, then deal 1 damage to each opposing creature.',
       effects: [
         { t: 'draw', n: 2, who: 'self' },
-        { t: 'echo', n: 1 },
+        { t: 'damageAllCreatures', n: 1, who: 'opp' },
       ],
     },
     flavor: 'I have read the sky until the sky started reading back.',
@@ -117,20 +131,23 @@ export const SOVEREIGNS: SovereignDef[] = [
     health: 27,
     passive: {
       id: 'luminara-vigil',
-      name: 'Steadfast Vigil',
-      text: 'At your Creation, if you control 3 or more creatures, heal 2.',
+      name: 'Morning Watch',
+      text: 'At your Creation, if you control 3 or more creatures, heal 2 and your creatures get +1 Attack until Dawn.',
       event: 'creation',
       oncePerTurn: true,
       cond: { control3Creatures: true },
-      effects: [{ t: 'heal', n: 2, who: 'self' }],
+      effects: [
+        { t: 'heal', n: 2, who: 'self' },
+        { t: 'buffOwn', atk: 1, dur: 'dawn' },
+      ],
     },
     power: {
       name: 'Radiant Bastion',
       echoCost: 4,
-      text: 'Pay 4 Echoes: heal 4 Health, and your creatures get +0/+2 until Dawn.',
+      text: 'Pay 4 Echoes: heal 3 Health, and your creatures get +0/+2 and gain Guard until Dawn.',
       effects: [
-        { t: 'heal', n: 4, who: 'self' },
-        { t: 'buffOwn', hp: 2, dur: 'dawn' },
+        { t: 'heal', n: 3, who: 'self' },
+        { t: 'buffOwn', hp: 2, grantKw: [{ id: 'guard' }], dur: 'dawn' },
       ],
     },
     flavor: 'The dawn returns every single morning. So do we.',

@@ -4,7 +4,7 @@ import { createGame, applyAction } from '../engine';
 import { createPermFromId, fireSummonedTriggers, wardCostFor } from '../effects';
 import { eff, getPerm, gainEcho, destroyPerm, fireSovereignPassive } from '../core';
 import { runSBA } from '../sba';
-import { ALL_CARDS, DOMAIN_OF_SOVEREIGN } from '../registry';
+import { ALL_CARDS, DOMAIN_OF_SOVEREIGN, getCard } from '../registry';
 import { validateDeck } from '../decks';
 import { giveCard, maxEssence, resolveStack, startCombat, attackWith, finishCombat, VANILLA } from '../../testing/helpers';
 
@@ -47,7 +47,8 @@ describe('damage + death trigger chains', () => {
   });
 
   it('destroy + echo: kill of an opposing creature grants Fallen Presence Echo only once per turn', () => {
-    const s = make('aureth', 'morvath');
+    // zephyrion (no death passive) isolates the universal rule from Morvath's toll
+    const s = make('aureth', 'zephyrion');
     s.players[1].echoes = 0;
     const a = mk(s, 1, 1, 1);
     const b = mk(s, 1, 1, 1);
@@ -55,6 +56,24 @@ describe('damage + death trigger chains', () => {
     expect(s.players[1].echoes).toBe(1);
     destroyPerm(s, b, { by: 0 });
     expect(s.players[1].echoes).toBe(1);
+  });
+
+  it('Toll of the Last Silence: Morvath harvests the deaths his own hand ends', () => {
+    const s = make('aureth', 'morvath');
+    s.players[1].echoes = 0;
+    const a = mk(s, 1, 1, 1);
+    destroyPerm(s, a, { by: 0 });
+    // first opposing destruction pays only the universal rule (1)
+    expect(s.players[1].echoes).toBe(1);
+    const b = mk(s, 1, 1, 1);
+    destroyPerm(s, b, { by: 0 });
+    expect(s.players[1].echoes).toBe(1); // once per turn
+    // a sacrifice is a self-caused death — the toll pays on top of nothing
+    s.players[1].passiveUsed = [];
+    s.players[1].echoGenThisTurn = 0;
+    const c = mk(s, 1, 1, 1);
+    destroyPerm(s, c, { by: 1, sacrifice: true });
+    expect(s.players[1].echoes).toBe(2);
   });
 
   it('Carrion Scavenger grows when another own creature dies (regression: fixed 2026)', () => {
@@ -149,9 +168,9 @@ describe('Ward surcharge', () => {
     expect(wardCostFor(s, warded, 0)).toBe(1);
     expect(wardCostFor(s, warded, 1)).toBe(0); // own creature: no ward cost
     // casting a removal at it costs cost + ward
-    giveCard(s, 0, 'WAR-M03', 9101); // Ashen Retribution, 3 Essence, 3 damage
+    giveCard(s, 0, 'WAR-M03', 9101); // Ashen Retribution, 3 damage (cost read from the card)
     const out = applyAction(s, { t: 'playCard', cardUid: 9101, targetUids: [warded.uid] });
-    expect(out.players[0].essence).toBe(10 - 3 - 1); // 3 cost + 1 ward
+    expect(out.players[0].essence).toBe(10 - getCard('WAR-M03').essence - 1); // card cost + 1 ward
   });
 });
 
@@ -258,10 +277,10 @@ describe('echo caps under multi-source generation', () => {
 });
 
 describe('combat triggers (blocked)', () => {
-  it('Lightbound Knight grows when blocking', () => {
-    let s = make('luminara', 'aureth'); // luminara defends with the knight
-    const knight = mk(s, 1, 3, 3, 'RAD-C05'); // defender (sovereignB = luminara)
-    const attacker = mk(s, 0, 3, 4); // 3/4: the buffed 4/4 knight survives the block
+  it('Lightbound Knight grows when blocking (and Bloodshed makes the kill permanent)', () => {
+    let s = make('luminara', 'aureth'); // aureth defends with the knight
+    const knight = mk(s, 1, 3, 3, 'RAD-C05'); // defender (sovereignB = aureth)
+    const attacker = mk(s, 0, 3, 4); // 3/4: the buffed 4/4 knight kills it in the block
     s = startCombat(s);
     s = attackWith(s, [{ uid: attacker.uid, target: 'sovereign' }]);
     s = applyAction(s, { t: 'blockers', blocks: [{ blockerUid: knight.uid, attackerUid: attacker.uid }] });
@@ -275,7 +294,10 @@ describe('combat triggers (blocked)', () => {
     s = applyAction(s, { t: 'pass' });
     s = applyAction(s, { t: 'pass' });
     const after = getPerm(s, knight.uid);
-    expect(after && eff(s, after).atk).toBe(3); // buff expires at Dawn (end of turn)
+    // the +1/+1 until-Dawn buff expired (Health back to 3) but Bloodshed —
+    // permanent since the identity rework — keeps the +1 Attack (4/3)
+    expect(after && eff(s, after).atk).toBe(4);
+    expect(after && eff(s, after).hp).toBe(3);
   });
 });
 

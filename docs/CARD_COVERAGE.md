@@ -6,13 +6,13 @@
 
 | Metric | Value |
 | --- | --- |
-| Total registered cards | 189 |
-| Cards tested | 189 |
-| Cards passing | 189 |
+| Total registered cards | 198 |
+| Cards tested | 198 |
+| Cards passing | 198 |
 | Cards failing | 0 |
 | Coverage | 100.0% |
-| Test scenarios executed | 1038 |
-| Scenarios passing | 1038 |
+| Test scenarios executed | 1110 |
+| Scenarios passing | 1110 |
 | Content validation errors | 0 |
 | Regression status | PASS |
 
@@ -41,8 +41,8 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | WAR-C16 | Koreth, Avatar of War | flame | creature | 5 | PASS |
 | FLM-C17 | Cinderpelt Ravager | flame | creature | 5 | PASS |
 | WAR-T01 | Warfront Bazaar | flame | temple | 6 | PASS |
-| WAR-T02 | Hall of Dueling | flame | temple | 6 | PASS |
-| WAR-T03 | Arena of Endless War | flame | temple | 6 | PASS |
+| WAR-T02 | Pit of Reckoning | flame | temple | 6 | PASS |
+| WAR-T03 | Arena of Endless War | flame | temple | 5 | PASS |
 | WAR-T04 | Sanctum of the Ashen Crown | flame | temple | 5 | PASS |
 | WAR-R01 | Banner of Conquest | flame | relic | 5 | PASS |
 | WAR-R02 | Blade of the Ashen Crown | flame | relic | 6 | PASS |
@@ -52,14 +52,18 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | WAR-M03 | Ashen Retribution | flame | miracle | 6 | PASS |
 | WAR-M05 | Rally the Hosts | flame | miracle | 5 | PASS |
 | FLM-M06 | Cinder Storm | flame | miracle | 5 | PASS |
-| WAR-I02 | Sudden Wrath | flame | intervention | 6 | PASS |
-| WAR-I03 | Warpath Ambush | flame | intervention | 6 | PASS |
-| WAR-I04 | Deny the Unworthy | flame | intervention | 5 | PASS |
-| FLM-I05 | Sudden Fury | flame | intervention | 6 | PASS |
+| WAR-I02 | Duelist's Edge | flame | intervention | 7 | PASS |
+| WAR-I03 | Warpath Ambush | flame | intervention | 7 | PASS |
+| WAR-I04 | Deny the Unworthy | flame | intervention | 6 | PASS |
+| FLM-I05 | Sudden Fury | flame | intervention | 7 | PASS |
 | WAR-RS01 | Rite of Escalation | flame | ritual | 5 | PASS |
 | WAR-RS02 | Eternal Forge | flame | ritual | 6 | PASS |
 | WAR-RS03 | Oath of Ruin | flame | ritual | 5 | PASS |
 | WAR-RS04 | Blood Pact Sigil | flame | ritual | 6 | PASS |
+| FLM-C18 | Pyreborn Berserker | flame | creature | 6 | PASS |
+| FLM-C19 | Emberwing Drake | flame | creature | 5 | PASS |
+| FLM-C20 | Slagforged Raider | flame | creature | 5 | PASS |
+| FLM-M07 | Ashfall Salvo | flame | miracle | 5 | PASS |
 | NAT-C01 | Sunpetal Faerie | wilds | creature | 5 | PASS |
 | NAT-C02 | Whispering Dryad | wilds | creature | 5 | PASS |
 | NAT-C04 | Wildseed Nurturer | wilds | creature | 6 | PASS |
@@ -77,7 +81,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | WLD-C17 | Mossborn Elk | wilds | creature | 5 | PASS |
 | WLD-C18 | Spore Colonist | wilds | creature | 5 | PASS |
 | NAT-T01 | Heart of the Ancient Forest | wilds | temple | 6 | PASS |
-| NAT-T02 | Grove of Beginnings | wilds | temple | 6 | PASS |
 | NAT-T03 | Verdant Shrine | wilds | temple | 6 | PASS |
 | NAT-T04 | Worldtree Sanctuary | wilds | temple | 5 | PASS |
 | NAT-R01 | Totem of the Wild Herd | wilds | relic | 4 | PASS |
@@ -88,14 +91,15 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NAT-M03 | Verdant Judgement | wilds | miracle | 6 | PASS |
 | WLD-M06 | Overgrowth | wilds | miracle | 6 | PASS |
 | WLD-M07 | Renewing Rain | wilds | miracle | 5 | PASS |
-| NAT-I01 | Nature's Ward | wilds | intervention | 6 | PASS |
-| NAT-I02 | Snapping Vines | wilds | intervention | 6 | PASS |
-| NAT-I03 | Pack Ambush | wilds | intervention | 5 | PASS |
-| WLD-I05 | Bramble Snare | wilds | intervention | 6 | PASS |
+| NAT-I01 | Nature's Ward | wilds | intervention | 7 | PASS |
+| NAT-I02 | Snapping Vines | wilds | intervention | 7 | PASS |
+| NAT-I03 | Pack Ambush | wilds | intervention | 6 | PASS |
+| WLD-I05 | Bramble Snare | wilds | intervention | 7 | PASS |
 | NAT-RS01 | Seed of Ages | wilds | ritual | 5 | PASS |
 | NAT-RS02 | Rite of Renewal | wilds | ritual | 5 | PASS |
 | NAT-RS03 | Guardian Grove | wilds | ritual | 6 | PASS |
-| NAT-RS04 | Harvest Rite | wilds | ritual | 5 | PASS |
+| WLD-C19 | Thornback Matriarch | wilds | creature | 6 | PASS |
+| WLD-C20 | Stampede Herald | wilds | creature | 6 | PASS |
 | DEA-C01 | Grave Sparrow | umbral | creature | 5 | PASS |
 | DEA-C02 | Gravebound Acolyte | umbral | creature | 6 | PASS |
 | DEA-C03 | Rotting Shambler | umbral | creature | 5 | PASS |
@@ -106,7 +110,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | DEA-C08 | Soulgorge Revenant | umbral | creature | 5 | PASS |
 | DEA-C09 | Undying Legionnaire | umbral | creature | 6 | PASS |
 | DEA-C10 | Tomb Colossus | umbral | creature | 6 | PASS |
-| DEA-C11 | Reaper of Souls | umbral | creature | 6 | PASS |
+| DEA-C11 | Soul Archivist | umbral | creature | 6 | PASS |
 | DEA-C12 | Charnel Wyrm | umbral | creature | 6 | PASS |
 | DEA-C13 | Bonecaller | umbral | creature | 6 | PASS |
 | DEA-C14 | Ashborn Reaper | umbral | creature | 6 | PASS |
@@ -124,19 +128,22 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | DEA-M03 | Death's Grasp | umbral | miracle | 6 | PASS |
 | DEA-M04 | Dark Harvest | umbral | miracle | 6 | PASS |
 | DEA-M05 | Siphon Vitality | umbral | miracle | 5 | PASS |
-| DEA-I01 | Withering Grasp | umbral | intervention | 6 | PASS |
-| DEA-I03 | Sudden Reaping | umbral | intervention | 6 | PASS |
-| DEA-I04 | Grasp Beyond Death | umbral | intervention | 6 | PASS |
-| UMB-I05 | Blood Tithe | umbral | intervention | 6 | PASS |
+| DEA-I01 | Withering Grasp | umbral | intervention | 7 | PASS |
+| DEA-I03 | Sudden Reaping | umbral | intervention | 7 | PASS |
+| DEA-I04 | Grasp Beyond Death | umbral | intervention | 7 | PASS |
+| UMB-I05 | Blood Tithe | umbral | intervention | 7 | PASS |
 | DEA-RS01 | Rite of the Forgotten | umbral | ritual | 6 | PASS |
 | DEA-RS02 | Rite of Second Death | umbral | ritual | 5 | PASS |
 | DEA-RS03 | Rite of the Long Night | umbral | ritual | 5 | PASS |
-| DEA-RS04 | Bloodmoon Chronicle | umbral | ritual | 6 | PASS |
+| UMB-C17 | Reaper of Tithes | umbral | creature | 6 | PASS |
+| UMB-C18 | Wraithblade Raider | umbral | creature | 6 | PASS |
+| UMB-C19 | Cryptbound Executioner | umbral | creature | 6 | PASS |
+| UMB-C20 | Gravewrought Behemoth | umbral | creature | 6 | PASS |
+| UMB-M06 | Soul Reave | umbral | miracle | 7 | PASS |
 | AST-C01 | Starlit Acolyte | astral | creature | 6 | PASS |
 | AST-C02 | Void Scribe | astral | creature | 5 | PASS |
 | AST-C03 | Astral Familiar | astral | creature | 5 | PASS |
 | AST-C04 | Runebound Sentinel | astral | creature | 6 | PASS |
-| AST-C05 | Echo Conduit | astral | creature | 6 | PASS |
 | AST-C06 | Starfall Oracle | astral | creature | 6 | PASS |
 | AST-C07 | Nebula Weaver | astral | creature | 5 | PASS |
 | AST-C08 | Conclave Archivist | astral | creature | 6 | PASS |
@@ -157,25 +164,26 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | AST-R03 | Orb of Foreknowledge | astral | relic | 5 | PASS |
 | AST-M01 | Astral Lore | astral | miracle | 5 | PASS |
 | AST-M02 | Time Slip | astral | miracle | 6 | PASS |
-| AST-M03 | Arcane Torrent | astral | miracle | 5 | PASS |
+| AST-M03 | Void Catalogue | astral | miracle | 5 | PASS |
 | AST-M04 | Celestial Wisdom | astral | miracle | 5 | PASS |
 | AST-M05 | Surge of Insight | astral | miracle | 5 | PASS |
-| AST-I01 | Refute the Void | astral | intervention | 5 | PASS |
-| AST-I02 | Conclave Decree | astral | intervention | 5 | PASS |
-| AST-I03 | Phase Shield | astral | intervention | 6 | PASS |
-| AST-I04 | Temporal Rift | astral | intervention | 6 | PASS |
-| AST-RS01 | Cartographer's Rite | astral | ritual | 5 | PASS |
-| AST-RS02 | Stellar Convergence | astral | ritual | 6 | PASS |
+| AST-I01 | Refute the Void | astral | intervention | 6 | PASS |
+| AST-I02 | Conclave Decree | astral | intervention | 6 | PASS |
+| AST-I03 | Phase Shield | astral | intervention | 7 | PASS |
+| AST-I04 | Temporal Rift | astral | intervention | 7 | PASS |
+| AST-RS02 | Stellar Convergence | astral | ritual | 5 | PASS |
 | AST-RS03 | Rite of Sealed Tomes | astral | ritual | 6 | PASS |
 | AST-RS04 | The Endless Cycle | astral | ritual | 5 | PASS |
-| RAD-C01 | Dawn Acolyte | radiant | creature | 5 | PASS |
+| AST-C17 | Stormglass Savant | astral | creature | 6 | PASS |
+| AST-C18 | Skyfracture Drake | astral | creature | 6 | PASS |
+| RAD-C01 | Order Squire | radiant | creature | 5 | PASS |
 | RAD-C02 | Sunlit Courier | radiant | creature | 5 | PASS |
 | RAD-C03 | Oathbound Sentinel | radiant | creature | 5 | PASS |
 | RAD-C04 | Radiant Cleric | radiant | creature | 5 | PASS |
 | RAD-C05 | Lightbound Knight | radiant | creature | 6 | PASS |
 | RAD-C06 | Aegis Champion | radiant | creature | 5 | PASS |
 | RAD-C07 | Choir of Light | radiant | creature | 5 | PASS |
-| RAD-C08 | Sunlit Healer | radiant | creature | 6 | PASS |
+| RAD-C08 | Aegis Cleric | radiant | creature | 5 | PASS |
 | RAD-C09 | Vanguard of the Order | radiant | creature | 5 | PASS |
 | RAD-C10 | Dawnbringer Paladin | radiant | creature | 5 | PASS |
 | RAD-C11 | Sunward Avenger | radiant | creature | 6 | PASS |
@@ -184,26 +192,28 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | WAR-C11 | Dawnguard Paladin | radiant | creature | 5 | PASS |
 | NAT-C09 | Luminous Warden | radiant | creature | 5 | PASS |
 | NAT-C03 | Bulwark of Thorns | radiant | creature | 5 | PASS |
-| RAD-T01 | Sanctuary of Dawn | radiant | temple | 6 | PASS |
+| RAD-T01 | Sanctuary of Dawn | radiant | temple | 5 | PASS |
 | RAD-T02 | Bastion Chapel | radiant | temple | 6 | PASS |
 | RAD-T03 | Hall of Oaths | radiant | temple | 6 | PASS |
 | RAD-T04 | Cathedral of the First Light | radiant | temple | 5 | PASS |
-| RAD-R01 | Dawnfire Censer | radiant | relic | 5 | PASS |
+| RAD-R01 | Dawnfire Aegis | radiant | relic | 5 | PASS |
 | RAD-R02 | Aegis Plate | radiant | relic | 6 | PASS |
 | RAD-R03 | Banner of the Order | radiant | relic | 4 | PASS |
 | RAD-M01 | Blessing of Light | radiant | miracle | 6 | PASS |
-| RAD-M02 | Judgment of Dawn | radiant | intervention | 6 | PASS |
+| RAD-M02 | Judgment of Dawn | radiant | intervention | 7 | PASS |
 | RAD-M03 | Sunburst | radiant | miracle | 5 | PASS |
-| WAR-M04 | Benediction | radiant | miracle | 5 | PASS |
+| WAR-M04 | Rallying Hymn | radiant | miracle | 5 | PASS |
 | NAT-M05 | Wellspring of Dawn | radiant | miracle | 5 | PASS |
-| RAD-I01 | Guardian's Resolve | radiant | intervention | 6 | PASS |
-| RAD-I02 | Righteous Shield | radiant | intervention | 6 | PASS |
-| RAD-I03 | Purifying Light | radiant | intervention | 5 | PASS |
-| WAR-I01 | Aegis of Light | radiant | intervention | 6 | PASS |
+| RAD-I01 | Guardian's Resolve | radiant | intervention | 7 | PASS |
+| RAD-I02 | Righteous Shield | radiant | intervention | 7 | PASS |
+| RAD-I03 | Funeral Light | radiant | intervention | 6 | PASS |
+| WAR-I01 | Aegis of Light | radiant | intervention | 7 | PASS |
 | RAD-RS01 | Rite of the Vigil | radiant | ritual | 5 | PASS |
-| RAD-RS02 | Rite of Consecration | radiant | ritual | 6 | PASS |
 | RAD-RS03 | Chronicle of Shields | radiant | ritual | 6 | PASS |
 | RAD-RS04 | Dawnstar Beacon | radiant | ritual | 5 | PASS |
+| RAD-C13 | Standard-Bearer of the Order | radiant | creature | 6 | PASS |
+| RAD-C14 | Dawnlance Cavalier | radiant | creature | 6 | PASS |
+| RAD-C15 | Seraph of the Vigil | radiant | creature | 5 | PASS |
 | NEU-C01 | Wayfarer Guide | neutral | creature | 5 | PASS |
 | NEU-C02 | Hedge Knight | neutral | creature | 5 | PASS |
 | NEU-C03 | Gilded Champion | neutral | creature | 5 | PASS |
@@ -211,8 +221,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NEU-R01 | Lucky Coin | neutral | relic | 5 | PASS |
 | NEU-R02 | Traveler's Talisman | neutral | relic | 6 | PASS |
 | NEU-M01 | Purge the Profane | neutral | miracle | 6 | PASS |
-| NEU-I01 | Unraveling | neutral | intervention | 5 | PASS |
-| NEU-RS01 | Pilgrim's Vigil | neutral | ritual | 5 | PASS |
+| NEU-I01 | Unraveling | neutral | intervention | 6 | PASS |
 
 ## Failures
 

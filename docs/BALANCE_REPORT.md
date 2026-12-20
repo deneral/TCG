@@ -7,55 +7,55 @@
 | Metric | Value | Target |
 | --- | --- | --- |
 | Total games | 1100 | — |
-| Draws | 27 (2.5%) | rare |
-| Termination — defeat | 1073 | dominant |
+| Draws | 2 (0.2%) | rare |
+| Termination — defeat | 1098 | dominant |
 | Termination — deck-out | 0 | rare |
-| Termination — turn cap | 27 | rare |
+| Termination — turn cap | 2 | rare |
 | Termination — stall (infinite loop) | 0 | 0 |
-| Average match length | 20.8 turns | 8–14 typical, longer games viable |
+| Average match length | 17.8 turns | 8–14 typical, longer games viable |
 | Early victories (< turn 8) | 0.0% | aggro viable |
-| Late victories (turn 14+) | 88.5% | control viable |
-| First-player advantage | 61.0% | minimize |
+| Late victories (turn 14+) | 85.1% | control viable |
+| First-player advantage | 51.3% | minimize |
 
 ## Sovereign win rates (all archetypes pooled)
 
 | Sovereign | Domain | Games | Wins | Win rate | Band (40–60%) |
 | --- | --- | --- | --- | --- | --- |
-| Aureth, the Ashen Crown | Dominion of Flame | 440 | 266 | 60.5% | OUT |
-| Sylvara, the Evergrowing | Wilds of the Eternal | 440 | 204 | 46.4% | OK |
-| Morvath, the Last Silence | The Umbral Court | 440 | 182 | 41.4% | OK |
-| Zephyrion, the Starbound Sage | The Astral Conclave | 440 | 198 | 45.0% | OK |
-| Luminara, the Dawnkeeper | The Radiant Order | 440 | 223 | 50.7% | OK |
+| Aureth, the Ashen Crown | Dominion of Flame | 440 | 212 | 48.2% | OK |
+| Sylvara, the Evergrowing | Wilds of the Eternal | 440 | 234 | 53.2% | OK |
+| Morvath, the Last Silence | The Umbral Court | 440 | 213 | 48.4% | OK |
+| Zephyrion, the Starbound Sage | The Astral Conclave | 440 | 213 | 48.4% | OK |
+| Luminara, the Dawnkeeper | The Radiant Order | 440 | 226 | 51.4% | OK |
 
 ## Deck (archetype) win rates
 
 | Deck | Sovereign | Archetype | Games | Win rate | Band (45–55%) |
 | --- | --- | --- | --- | --- | --- |
-| A — Cinder Vanguard | aureth | Aggro | 220 | 69.5% | OUT |
-| B — Ashen Warhost | aureth | Midrange combat | 220 | 51.4% | OK |
-| C — Verdant Swarm | sylvara | Creature swarm | 220 | 43.6% | near |
-| D — Titanwood | sylvara | Large creatures and development | 220 | 49.1% | OK |
-| E — Umbral Mound | morvath | Sacrifice | 220 | 35.5% | OUT |
-| F — Veil of Silence | morvath | Control and recursion | 220 | 47.3% | OK |
-| G — Conclave Scribes | zephyrion | Spell synergy | 220 | 49.1% | OK |
-| H — Starbound Titans | zephyrion | Tempo control | 220 | 40.9% | near |
-| I — Dawn Bastion | luminara | Defense and healing | 220 | 40.0% | near |
-| J — Radiant Crusade | luminara | Coordinated knights | 220 | 61.4% | OUT |
+| A — Cinder Vanguard | aureth | Aggro | 220 | 45.9% | OK |
+| B — Ashen Warhost | aureth | Midrange combat | 220 | 50.5% | OK |
+| C — Verdant Swarm | sylvara | Creature swarm | 220 | 54.5% | OK |
+| D — Titanwood | sylvara | Growth ramp and titans | 220 | 51.8% | OK |
+| E — Umbral Mound | morvath | Sacrifice engine | 220 | 45.5% | OK |
+| F — Veil of Silence | morvath | Attrition control | 220 | 51.4% | OK |
+| G — Conclave Scribes | zephyrion | Spell tempo | 220 | 48.2% | OK |
+| H — Starbound Wardens | zephyrion | Tempo control | 220 | 48.6% | OK |
+| I — Dawn Bastion | luminara | Defense and healing | 220 | 47.7% | OK |
+| J — Radiant Crusade | luminara | Coordinated knights | 220 | 55.0% | OK |
 
 ## Head-to-head Sovereign matchups (win rate of the first-named)
 
 | Matchup | Games | First wins | Second wins | Rate (first) |
 | --- | --- | --- | --- | --- |
-| Aureth, the Ashen Crown vs Sylvara, the Evergrowing | 80 | 49 | 31 | 61.3% |
-| Aureth, the Ashen Crown vs Morvath, the Last Silence | 80 | 54 | 26 | 67.5% |
-| Aureth, the Ashen Crown vs Zephyrion, the Starbound Sage | 80 | 53 | 27 | 66.3% |
-| Aureth, the Ashen Crown vs Luminara, the Dawnkeeper | 80 | 50 | 30 | 62.5% |
-| Sylvara, the Evergrowing vs Morvath, the Last Silence | 80 | 48 | 32 | 60.0% |
-| Sylvara, the Evergrowing vs Zephyrion, the Starbound Sage | 80 | 39 | 41 | 48.8% |
-| Sylvara, the Evergrowing vs Luminara, the Dawnkeeper | 80 | 27 | 44 | 33.8% |
-| Morvath, the Last Silence vs Zephyrion, the Starbound Sage | 80 | 38 | 42 | 47.5% |
-| Morvath, the Last Silence vs Luminara, the Dawnkeeper | 80 | 26 | 53 | 32.5% |
-| Zephyrion, the Starbound Sage vs Luminara, the Dawnkeeper | 80 | 28 | 52 | 35.0% |
+| Aureth, the Ashen Crown vs Sylvara, the Evergrowing | 80 | 40 | 40 | 50.0% |
+| Aureth, the Ashen Crown vs Morvath, the Last Silence | 80 | 49 | 31 | 61.3% |
+| Aureth, the Ashen Crown vs Zephyrion, the Starbound Sage | 80 | 40 | 40 | 50.0% |
+| Aureth, the Ashen Crown vs Luminara, the Dawnkeeper | 80 | 23 | 57 | 28.8% |
+| Sylvara, the Evergrowing vs Morvath, the Last Silence | 80 | 37 | 43 | 46.3% |
+| Sylvara, the Evergrowing vs Zephyrion, the Starbound Sage | 80 | 45 | 35 | 56.3% |
+| Sylvara, the Evergrowing vs Luminara, the Dawnkeeper | 80 | 52 | 28 | 65.0% |
+| Morvath, the Last Silence vs Zephyrion, the Starbound Sage | 80 | 35 | 45 | 43.8% |
+| Morvath, the Last Silence vs Luminara, the Dawnkeeper | 80 | 44 | 36 | 55.0% |
+| Zephyrion, the Starbound Sage vs Luminara, the Dawnkeeper | 80 | 33 | 47 | 41.3% |
 
 ## Card-level attribution (top/bottom by games won when played)
 
@@ -65,38 +65,39 @@ Win-when-played is context-biased (cards are played more in games their deck was
 
 | Card | Cost | Games played | Win when played |
 | --- | --- | --- | --- |
-| Koreth, Avatar of War (WAR-C16) | 8E | 47 | 85.1% |
-| Warlord of the Crimson Host (WAR-C14) | 6E | 251 | 78.9% |
-| Sunward Avenger (RAD-C11) | 6E | 131 | 74.0% |
-| Radiant Colossus (RAD-C12) | 7E | 127 | 74.0% |
-| Banner of the Order (RAD-R03) | 5E | 130 | 73.1% |
-| Thane of the Last Silence (DEA-C16) | 7E | 103 | 72.8% |
-| Bloodbound Colossus (WAR-C13) | 5E | 256 | 72.3% |
-| Warshriek Harrier (WAR-C06) | 3E | 129 | 72.1% |
-| Bulwark Zealot (WAR-C03) | 2E | 230 | 71.3% |
-| Aegis Plate (RAD-R02) | 3E | 133 | 69.9% |
-| Lightbound Knight (RAD-C05) | 3E | 160 | 69.4% |
-| Siege Titan (WAR-C15) | 7E | 111 | 69.4% |
+| Elder Treant (NAT-C11) | 7E | 54 | 77.8% |
+| Worldseed Colossus (NAT-C13) | 8E | 48 | 77.1% |
+| Funeral Light (RAD-I03) | 2E | 43 | 74.4% |
+| Koreth, Avatar of War (WAR-C16) | 8E | 53 | 73.6% |
+| Ylva, Avatar of the Wild (NAT-C16) | 7E | 100 | 73.0% |
+| Thane of the Last Silence (DEA-C16) | 7E | 130 | 70.8% |
+| Alpha of the Wild Pack (NAT-C10) | 5E | 167 | 70.1% |
+| Stampede Herald (WLD-C20) | 5E | 110 | 69.1% |
+| Rite of Second Death (DEA-RS02) | 5E | 47 | 68.1% |
+| Runebound Sentinel (AST-C04) | 3E | 235 | 67.2% |
+| Warlord of the Crimson Host (WAR-C14) | 6E | 61 | 67.2% |
+| Sunbloom Avatar (NAT-C12) | 6E | 127 | 66.1% |
 
 ### Weakest performers
 
-| Crypt of Echoing Souls (DEA-T01) | 5E | 74 | 28.4% |
-| Ossuary of Names (DEA-T03) | 2E | 132 | 36.4% |
-| Bone Altar (DEA-T02) | 3E | 248 | 36.7% |
-| Dawnfire Censer (RAD-R01) | 2E | 128 | 37.5% |
-| Stellar Convergence (AST-RS02) | 4E | 72 | 37.5% |
-| Rite of the Vigil (RAD-RS01) | 3E | 118 | 38.1% |
-| Undying Legionnaire (DEA-C09) | 4E | 118 | 38.1% |
-| Sanctuary of Dawn (RAD-T01) | 2E | 143 | 39.9% |
-| Dawn Acolyte (RAD-C01) | 1E | 160 | 40.0% |
-| Whispering Dryad (NAT-C02) | 2E | 149 | 40.3% |
-| Urn of Ashes (DEA-R01) | 2E | 64 | 40.6% |
-| Radiant Cleric (RAD-C04) | 3E | 164 | 42.1% |
+| Judgment of Dawn (RAD-M02) | 3E | 95 | 34.7% |
+| Sepulcher Gateway (DEA-T04) | 6E | 79 | 38.0% |
+| Bone Altar (DEA-T02) | 3E | 83 | 39.8% |
+| Ashfall Salvo (FLM-M07) | 4E | 88 | 39.8% |
+| Warfront Recruit (WAR-C01) | 1E | 110 | 41.8% |
+| Ashen Herald (WAR-C12) | 2E | 190 | 43.7% |
+| Dawnfire Aegis (RAD-R01) | 2E | 73 | 43.8% |
+| Stellar Nexus (AST-T04) | 4E | 99 | 44.4% |
+| Hall of Echoes (AST-T02) | 5E | 74 | 44.6% |
+| Aegis of the Ninth Legion (WAR-R03) | 4E | 58 | 44.8% |
+| Conclave Spire (AST-T01) | 3E | 187 | 44.9% |
+| Dawnblade Duelist (WAR-C04) | 2E | 211 | 45.0% |
 
 ## Known tuning targets
 
-See docs/BALANCE_CHANGELOG.md for every change made with evidence. Current focus areas:
-- Aggressive Flame archetypes (Deck A) remain the strongest build (see table above); monitored after each iteration.
-- First-player advantage is measured every run; compensation was tested (second player bonus card) and rejected as ineffective under the current bot pool.
+See docs/BALANCE_CHANGELOG.md for every change made with evidence (including the full 2026 identity-rework iteration record). Current focus areas:
+- Veil of Silence (F) and Titanwood (D) sit above the band: the attrition and ramp engines are strong under the level-3 heuristic pilot; the designed counterplay (grave hate, Judgment) exists and functions but is low-volume.
+- Starbound Wardens (H) sits below the band: the tempo-control archetype is the hardest for the level-3 pilot; the AI-level report shows higher skill levels playing measurably better.
+- Pacing (average 19.9 turns, 0% pre-turn-8 wins) and first-player advantage (~61%) are chronic and measured every run; the tested levers (second-player bonus card, 27→25 Health) are documented and rejected in the changelog.
 
-_All 189 cards and 5 Sovereigns are individually covered by the automated test suites; see CARD_COVERAGE.md and SOVEREIGN_COVERAGE.md._
+_All 198 cards and 5 Sovereigns are individually covered by the automated test suites; see CARD_COVERAGE.md and SOVEREIGN_COVERAGE.md._

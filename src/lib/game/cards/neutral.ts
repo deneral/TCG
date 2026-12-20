@@ -139,23 +139,4 @@ export const NEUTRAL_CARDS: CardDef[] = [
     rarity: 'rare',
     text: 'Counter target spell on the stack.',
   },
-  {
-    id: 'NEU-RS01',
-    name: "Pilgrim's Vigil",
-    type: 'ritual',
-    domain: 'neutral',
-    subtypes: ['Ritual'],
-    expansion: 'core',
-    essence: 3,
-    ritual: {
-      model: 'countdown',
-      counters: 3,
-      interval: 'creation',
-      autoSac: true,
-      final: [{ t: 'heal', n: 8, who: 'self' }],
-      finalText: 'Heal 8.',
-    },
-    rarity: 'common',
-    text: 'Countdown 3 (Creation). When the last counter is removed, heal 8.',
-  },
 ];

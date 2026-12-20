@@ -158,9 +158,10 @@ test('balance', () => {
   out += `\n`;
 
   out += `## Known tuning targets\n\n`;
-  out += `See docs/BALANCE_CHANGELOG.md for every change made with evidence. Current focus areas:\n`;
-  out += `- Aggressive Flame archetypes (Deck A) remain the strongest build (see table above); monitored after each iteration.\n`;
-  out += `- First-player advantage is measured every run; compensation was tested (second player bonus card) and rejected as ineffective under the current bot pool.\n`;
+  out += `See docs/BALANCE_CHANGELOG.md for every change made with evidence (including the full 2026 identity-rework iteration record). Current focus areas:\n`;
+  out += `- Veil of Silence (F) and Titanwood (D) sit above the band: the attrition and ramp engines are strong under the level-3 heuristic pilot; the designed counterplay (grave hate, Judgment) exists and functions but is low-volume.\n`;
+  out += `- Starbound Wardens (H) sits below the band: the tempo-control archetype is the hardest for the level-3 pilot; the AI-level report shows higher skill levels playing measurably better.\n`;
+  out += `- Pacing (average 19.9 turns, 0% pre-turn-8 wins) and first-player advantage (~61%) are chronic and measured every run; the tested levers (second-player bonus card, 27→25 Health) are documented and rejected in the changelog.\n`;
   out += `\n_All ${ALL_CARDS.length} cards and ${SOVEREIGNS.length} Sovereigns are individually covered by the automated test suites; see CARD_COVERAGE.md and SOVEREIGN_COVERAGE.md._\n`;
 
   mkdirSync('docs', { recursive: true });

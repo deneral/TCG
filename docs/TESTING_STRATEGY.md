@@ -105,3 +105,17 @@ board:
 
 `.github/workflows/pages.yml` runs `npm test` (all suites above) and
 `npm run build` on every push; deployment happens only if the whole suite passes.
+
+
+## 2026 identity-rework additions
+
+- The sovereign harness oracle now covers the Ascendant Power effect kinds added
+  by the rework (damageSovereign, damageAllCreatures, returnFromDiscard to the
+  battlefield) and fires both death causes (opponent-caused and sacrifice) for
+  ownCreatureDied passives — the Toll only pays on self-caused deaths.
+- The card harness seeds the opposing discard pile with two creature cards so
+  `exileDiscard` cards (Void Catalogue, Funeral Light) have a real oracle:
+  exactly N creature cards leave the pile and land in exile.
+- Engine tests gained the toll's separation from the universal Fallen Presence
+  rule, the Morning Watch's dual effect (heal + team buff), and the
+  symmetric-Deathtouch regression (blocking Deathtouch marks the attacker).

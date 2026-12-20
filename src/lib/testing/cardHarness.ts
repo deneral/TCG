@@ -60,6 +60,12 @@ function setup(def: CardDef, seedOffset = 0): Fixture {
   s.players[1].health = 19;
   s.players[0].hand = [];
   s.players[0].deck = Array.from({ length: 35 }, (_, i) => ({ uid: 7000 + i, cardId: VANILLA, owner: 0 as PlayerId }));
+  // seed the opposing discard pile with creatures so graveyard interaction
+  // (exileDiscard effects — Void Catalogue, Funeral Light) is observable
+  s.players[1].discard.push(
+    { uid: 8500, cardId: VANILLA, owner: 1 as PlayerId },
+    { uid: 8501, cardId: VANILLA, owner: 1 as PlayerId },
+  );
   const own = createPermFromId(s, 'TKN-FORGED', 0, 0, 'effect');
   own.baseAtk = 3;
   own.baseHp = 3;
@@ -71,6 +77,8 @@ function setup(def: CardDef, seedOffset = 0): Fixture {
   const oppTemple = createPermFromId(s, 'NEU-T01', 1, 1, 'effect');
   const cardUid = 5001;
   giveCard(s, 0, def.id, cardUid);
+  // cards with an Echo cost start with exactly the Echoes they need
+  if (def.echo) s.players[0].echoes = def.echo;
   return { s, own, opp, oppTemple, cardUid };
 }
 
@@ -322,6 +330,22 @@ function verifyEffect(
       }
       break;
     }
+    case 'exileDiscard': {
+      // the fixture seeds exactly 2 creature cards in the opposing discard pile
+      const pile = e.who === 'opp' ? s.players[1] : s.players[0];
+      const creatures = pile.discard.filter((c) => getCard(c.cardId).type === 'creature');
+      if (e.who === 'opp') {
+        assert(
+          creatures.length === Math.max(0, 2 - e.n),
+          `should exile up to ${e.n} creature cards (2 seeded, ${creatures.length} left)`,
+        );
+        assert(
+          pile.exile.length >= Math.min(e.n, 2),
+          'exiled cards should land in the exile pile',
+        );
+      }
+      break;
+    }
     case 'sacrifice': {
       if (target) {
         assert(!s.battlefield.find((p) => p.uid === target.uid), 'sacrifice target should leave the battlefield');
@@ -518,6 +542,16 @@ export function testCard(cardId: string): CardTestResult {
     });
   }
 
+  // S3b — rejection when Echoes are insufficient (Echo-cost cards)
+  if (def.echo) {
+    run('reject-insufficient-echoes', () => {
+      const f = setup(def, 2);
+      f.s.players[0].echoes = def.echo! - 1;
+      const out = applyAction(f.s, { t: 'playCard', cardUid: f.cardUid, targetUids: [], targetPlayer: undefined });
+      assert(out === f.s, 'play should be rejected without enough Echoes');
+    });
+  }
+
   // S4 — rejection without a required target
   if (castTargetRequirement(def)) {
     run('reject-missing-target', () => {
@@ -556,6 +590,7 @@ export function testCard(cardId: string): CardTestResult {
       f.s.players[1].hand = [];
       giveCard(f.s, 1, def.id, 6102);
       f.s.players[1].essence = 10;
+      f.s.players[1].echoes = def.echo ?? 0;
       // in a response window the only allowed reasons are target availability,
       // never timing
       const opt = canPlayCardNow(f.s, 1, 6102);

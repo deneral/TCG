@@ -13,10 +13,19 @@ import { powerIsUseful, wardCostFor } from '../game/effects';
 // the five-level ladder — see ai/profiles.ts.
 // ============================================================
 
-export function botAction(s: GameState): GameAction {
-  const p = s.pending;
+export function botAction(s0: GameState): GameAction {
+  const p = s0.pending;
   if (!p) return { t: 'pass' };
   const me = p.player;
+  // cards whose Echo cost is not payable are invisible to the heuristics
+  // (they only reason about Essence); a read-only view avoids proposing them
+  let s = s0;
+  const pl = s0.players[me];
+  if (p.kind === 'priority' && pl.hand.some((c) => (getCard(c.cardId).echo ?? 0) > pl.echoes)) {
+    const players = [...s0.players] as GameState['players'];
+    players[me] = { ...pl, hand: pl.hand.filter((c) => (getCard(c.cardId).echo ?? 0) <= pl.echoes) };
+    s = { ...s0, players };
+  }
   switch (p.kind) {
     case 'attackers':
       return { t: 'attackers', attacks: botAttackers(s, me) };
@@ -97,19 +106,26 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
   );
   if (ritual) return { t: 'playCard', cardUid: ritual.uid, targetUids: [] };
 
-  // 5) targeted removal on the biggest opposing creature
+  // 5) targeted removal on the biggest opposing creature — destroy/damage
+  // spells kill it, bounce spells reset it (tempo answer: a bounced threat
+  // costs the opponent a full turn of development). Miracles and Interventions
+  // are both castable during the active player's own Creation.
   const oppBig = biggestOpponentCreature(s, me);
   if (oppBig && eff(s, oppBig).atk >= 4) {
     const ward = wardCostFor(s, oppBig, me);
     const removal = hand.find((c) => {
       const def = getCard(c.cardId);
-      if (def.type !== 'miracle' || def.essence + ward > essence) return false;
-      return (def.effects ?? []).some(
-        (e) =>
-          (e.t === 'destroy' || e.t === 'damage') &&
-          e.target &&
-          ['chosen-creature', 'chosen-creature-or-sovereign'].includes(e.target.kind),
-      );
+      if ((def.type !== 'miracle' && def.type !== 'intervention') || def.essence + ward > essence) return false;
+      return (def.effects ?? []).some((e) => {
+        const spec = (e as { target?: TargetSpec }).target;
+        // 'damaged-only' removal (Sudden Reaping) needs a pre-damaged
+        // target, or the cast is rejected in an endless loop
+        if (spec?.damaged && oppBig.markedDamage <= 0) return false;
+        if (['chosen-creature', 'chosen-creature-or-sovereign'].includes(spec?.kind ?? '')) {
+          return e.t === 'destroy' || e.t === 'damage' || e.t === 'bounce';
+        }
+        return e.t === 'bounce' && spec?.kind === 'chosen-creature';
+      });
     });
     if (removal) {
       const def = getCard(removal.cardId);
@@ -120,9 +136,54 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
           e.t === 'destroy' &&
           (!e.target?.maxEssenceCost || getCard(oppBig.cardId).essence <= e.target.maxEssenceCost),
       );
-      if (kills || destroy) {
+      // bounce counts as an answer for expensive threats: the tempo swing is
+      // worth a card against bodies the hand cannot kill
+      const tempo = (def.effects ?? []).some(
+        (e) => e.t === 'bounce' && getCard(oppBig.cardId).essence >= 4,
+      );
+      if (kills || destroy || tempo) {
         return { t: 'playCard', cardUid: removal.uid, targetUids: [oppBig.uid] };
       }
+    }
+  }
+
+  // 5.5) graveyard hate: unwritten ledgers — when the opponent's discard pile
+  // has become a resource (recursion engines), remove the fuel
+  const oppDiscardCreatures = s.players[other(me)].discard.filter(
+    (c) => getCard(c.cardId).type === 'creature',
+  ).length;
+  if (oppDiscardCreatures >= 3) {
+    const hate = hand.find((c) => {
+      const def = getCard(c.cardId);
+      if (def.essence > essence) return false;
+      return (def.effects ?? []).some(
+        (e) => e.t === 'exileDiscard' && e.who === 'opp',
+      );
+    });
+    if (hate) {
+      return { t: 'playCard', cardUid: hate.uid, targetUids: [] };
+    }
+  }
+
+  // 5.6) pre-combat protection: cast Guard/Ward buffs on the best blocker when
+  // the opponent's board threatens (defense is an active decision)
+  const myBlockers = myCreatures(s, me);
+  if (myBlockers.length >= 2 && myCreatures(s, other(me)).length >= 2) {
+    const protect = hand.find((c) => {
+      const def = getCard(c.cardId);
+      if ((def.type !== 'miracle' && def.type !== 'intervention') || def.essence > essence) return false;
+      return (def.effects ?? []).some(
+        (e) =>
+          e.t === 'grantKw' &&
+          e.kw.some((k) => k.id === 'guard' || k.id === 'ward') &&
+          e.target?.kind === 'chosen-creature',
+      );
+    });
+    if (protect) {
+      const bestBlocker = [...myBlockers].sort(
+        (a, b) => eff(s, b).hp - eff(s, a).hp,
+      )[0];
+      return { t: 'playCard', cardUid: protect.uid, targetUids: [bestBlocker.uid] };
     }
   }
 
@@ -152,6 +213,12 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     return { t: 'playCard', cardUid: draw.uid, targetUids: [] };
   }
 
+  // 7.5) spare-mana spells: cheap burn, Sovereign damage, sacrifice outlets and
+  // single draws were previously never cast by this profile, which starved the
+  // decks built on them (Phase 1 content pass)
+  const spare = botSpareSpell(s, me);
+  if (spare) return spare;
+
   // 8) useful activated abilities on rituals
   const ab = botAbility(s, me);
   if (ab) return ab;
@@ -162,6 +229,61 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
   return { t: 'pass' };
 }
 
+function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
+  if (s.phase !== 'creation' || s.active !== me) return null;
+  const p = s.players[me];
+  const foe = other(me);
+  const opp = myCreatures(s, foe);
+  const mine = myCreatures(s, me);
+  const options: { score: number; action: GameAction }[] = [];
+  for (const c of p.hand) {
+    const def = getCard(c.cardId);
+    if (def.type !== 'miracle' && def.type !== 'intervention') continue;
+    if (def.essence > p.essence || (def.echo ?? 0) > p.echoes) continue;
+    const effs = def.effects ?? [];
+    if (effs.some((e) => e.t === 'counter' || e.t === 'bounce')) continue; // reactive tools stay in hand
+    const spec = castTargetRequirement(def);
+    // Sovereign damage (no target needed)
+    const sovDmg = effs.reduce((n, e) => n + (e.t === 'damageSovereign' && e.who === 'opp' ? e.n : 0), 0);
+    if (!spec && sovDmg > 0 && !effs.some((e) => e.t === 'sacrifice')) {
+      options.push({ score: 4 + sovDmg - def.essence * 0.3, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
+      continue;
+    }
+    // sacrifice outlets: only feed cheap fodder
+    if (effs.some((e) => e.t === 'sacrifice')) {
+      if (p.echoes >= 5) continue;
+      const fodder = mine
+        .filter((x) => {
+          const e = eff(s, x);
+          return (e.atk <= 2 && e.hp <= 2) || x.cardId.startsWith('TKN-') || x.markedDamage >= e.hp - 1;
+        })
+        .sort((a, b) => eff(s, a).atk + eff(s, a).hp - (eff(s, b).atk + eff(s, b).hp))[0];
+      if (fodder && spec) options.push({ score: 3, action: { t: 'playCard', cardUid: c.uid, targetUids: [fodder.uid] } });
+      continue;
+    }
+    // direct damage: kill the best creature it can, else face when spare
+    const dmg = effs.find((e) => e.t === 'damage');
+    if (dmg && dmg.t === 'damage' && spec) {
+      const killable = opp
+        .filter((x) => eff(s, x).hp - x.markedDamage <= dmg.n && getCard(x.cardId).essence >= def.essence - 1)
+        .filter((x) => def.essence + wardCostFor(s, x, me) <= p.essence)
+        .sort((a, b) => getCard(b.cardId).essence - getCard(a.cardId).essence)[0];
+      if (killable && validPermTargets(s, me, spec).includes(killable.uid)) {
+        options.push({ score: 6 + getCard(killable.cardId).essence * 0.3, action: { t: 'playCard', cardUid: c.uid, targetUids: [killable.uid] } });
+      } else if (spec.kind === 'chosen-creature-or-sovereign' && p.essence - def.essence >= 0 && (opp.length === 0 || s.players[foe].health <= dmg.n * 3)) {
+        options.push({ score: 3, action: { t: 'playCard', cardUid: c.uid, targetUids: [], targetPlayer: foe } });
+      }
+      continue;
+    }
+    // single draw
+    if (!spec && effs.length === 1 && effs[0].t === 'draw' && effs[0].n === 1 && p.hand.length <= 5) {
+      options.push({ score: 2, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
+    }
+  }
+  options.sort((a, b) => b.score - a.score);
+  return options[0]?.action ?? null;
+}
+
 function botAbility(s: GameState, me: PlayerId): GameAction | null {
   for (const perm of s.battlefield) {
     if (perm.controller !== me) continue;
@@ -169,12 +291,14 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
     const list = def.activated ?? [];
     for (let index = 0; index < list.length; index++) {
       const ab = list[index];
-      if (ab.timing !== 'creation') continue;
+      // 'any'-timing abilities are usable during the bot's own Creation too
+      // (the 2026 identity rework: response-speed engines like Bone Altar
+      // were previously unreachable — the AI never sacrificed, so the Umbral
+      // economy did not exist under AI play)
+      if (ab.timing === 'response') continue;
       if (ab.oncePerTurn && perm.usedThisTurn.includes(ab.name)) continue;
       if (ab.exhaust && (perm.exhausted || perm.sick)) continue;
       if ((ab.essence ?? 0) > s.players[me].essence) continue;
-      const isValue = ab.effects.some((e) => e.t === 'removeCounter' || e.t === 'addCounter');
-      if (!isValue) continue;
       if (ab.name === 'remember' && perm.counters > 0) {
         return { t: 'activate', sourceUid: perm.uid, index, targetUids: [] };
       }
@@ -182,6 +306,9 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
         return { t: 'activate', sourceUid: perm.uid, index, targetUids: [] };
       }
       // Ossuary wither: -2/-2 the biggest enemy creature before combat
+      // (BUG-2026-10 fix: the Ward surcharge of the target must be included in
+      // affordability — Stellar Nexus boards previously caused an infinite
+      // rejected-action loop, detected as a simulation stall)
       if (ab.name === 'wither' && ab.target) {
         const targets = validPermTargets(s, me, ab.target);
         const big = targets
@@ -189,7 +316,10 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
           .filter((x): x is Perm => !!x)
           .sort((x, y) => eff(s, y).atk - eff(s, x).atk)[0];
         if (big && eff(s, big).atk >= 4) {
-          return { t: 'activate', sourceUid: perm.uid, index, targetUids: [big.uid] };
+          const ward = wardCostFor(s, big, me);
+          if ((ab.essence ?? 0) + ward <= s.players[me].essence) {
+            return { t: 'activate', sourceUid: perm.uid, index, targetUids: [big.uid] };
+          }
         }
       }
       // Bone Altar offering: sacrifice fodder for Echoes (the value engine of
@@ -211,6 +341,22 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
         const spare = s.players[me].essence >= 4 || s.players[me].hand.length <= 1;
         if (spare) {
           return { t: 'activate', sourceUid: perm.uid, index, targetUids: [] };
+        }
+      }
+      // generic own-creature buff abilities (sparring, shelter, blessing,
+      // warden, bless): pump the strongest ready creature with spare Essence —
+      // the pre-combat trick cadence. Attach-only abilities (rearm) are skipped.
+      if (
+        ab.target?.kind === 'chosen-creature-own' &&
+        ab.effects.length > 0 &&
+        ab.effects.every((e) => e.t === 'buff' || e.t === 'grantKw')
+      ) {
+        const own = myCreatures(s, me)
+          .filter((c) => !c.exhausted)
+          .sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
+        const spare = s.players[me].essence - (ab.essence ?? 0) >= 1;
+        if (own && spare) {
+          return { t: 'activate', sourceUid: perm.uid, index, targetUids: [own.uid] };
         }
       }
     }
@@ -254,14 +400,40 @@ function maybeRemovalWindow(s: GameState, me: PlayerId): GameAction | null {
     .filter((x): x is Perm => !!x && x.controller !== me);
   if (attackers.length === 0) return null;
   const big = [...attackers].sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
-  if (!big || eff(s, big).atk < 5) return null;
+  if (!big) return null;
+  const bigEff = eff(s, big);
+  // destroy-attacker answers (Judgment of Dawn, Snapping Vines) fire on any
+  // meaningful attacker; damage answers only when they finish it. The Ward
+  // surcharge of the target must be affordable — an unaffordable answer loops
+  // as a rejected action (see the stall guard in simulate.ts).
+  const wardBig = wardCostFor(s, big, me);
+  for (const c of p.hand) {
+    const def = getCard(c.cardId);
+    if ((def.type !== 'intervention' && def.type !== 'miracle') || def.essence + wardBig > p.essence) continue;
+    const destroy = (def.effects ?? []).find(
+      (e) =>
+        e.t === 'destroy' &&
+        ['chosen-attacker', 'attacking-or-blocking'].includes(
+          (e as { target?: TargetSpec }).target?.kind ?? '',
+        ),
+    );
+    if (destroy) {
+      const destroySpec = (destroy as { target?: TargetSpec }).target;
+      const withinCost =
+        !destroySpec?.maxEssenceCost || getCard(big.cardId).essence <= destroySpec.maxEssenceCost;
+      if (withinCost && bigEff.atk >= 4) {
+        return { t: 'playCard', cardUid: c.uid, targetUids: [big.uid] };
+      }
+    }
+  }
+  if (bigEff.atk < 5) return null;
   const ward = wardCostFor(s, big, me);
   for (const c of p.hand) {
     const def = getCard(c.cardId);
     if ((def.type !== 'intervention' && def.type !== 'miracle') || def.essence + ward > p.essence) continue;
     const dmg = (def.effects ?? []).find((e) => e.t === 'damage');
-    if (!dmg || dmg.target?.kind !== 'attacking-or-blocking') continue;
-    if ('n' in dmg && dmg.n >= eff(s, big).hp - big.markedDamage) {
+    if (!dmg || (dmg.target?.kind !== 'attacking-or-blocking' && dmg.target?.kind !== 'chosen-attacker')) continue;
+    if ('n' in dmg && dmg.n >= bigEff.hp - big.markedDamage) {
       return { t: 'playCard', cardUid: c.uid, targetUids: [big.uid] };
     }
   }
@@ -304,7 +476,11 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
   if (ready.length === 0) return [];
   const oppCreatures = myCreatures(s, opp);
   const myAtk = ready.reduce((sum, c) => sum + eff(s, c).atk, 0);
-  const raceMode = s.players[opp].health <= myAtk || s.players[me].health <= 8;
+  // pressure mode: a clearly superior board in the late game must attack —
+  // mutual wall-passivity otherwise grinds stalled mirrors to the turn cap
+  const oppTotal = oppCreatures.reduce((sum, c) => sum + eff(s, c).hp, 0);
+  const pressure = s.turn >= 10 && myAtk > oppTotal + 5;
+  const raceMode = s.players[opp].health <= myAtk || s.players[me].health <= 8 || pressure;
   const guards = guardCreatures(s, opp);
 
   // Guard creatures must be attacked before other targets (keyword)
@@ -355,6 +531,12 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
 
   // no guards: send what likely survives or matters
   const assignments: CombatAssignment[] = [];
+  // outnumber logic: a defender can block only one attacker, so when the
+  // attacking board outnumbers the possible blockers, the excess attackers
+  // connect regardless — a cowardly hold-back loses the race (2026 identity
+  // rework: aggro decks stopped attacking into any blocker and games stalled)
+  const possibleBlockers = oppCreatures.filter((b) => !b.exhausted).length;
+  const outnumber = ready.length > possibleBlockers;
   for (const c of ready) {
     if (raceMode) {
       assignments.push({ uid: c.uid, target: 'sovereign' });
@@ -364,10 +546,15 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
     const danger = oppCreatures.some((b) => {
       if (!canBlock(s, b, c)) return false;
       const be = eff(s, b);
+      // Deathtouch blockers kill this attacker outright (BUG-2026-11 made
+      // blocking Deathtouch symmetric). A trade is still fine — attacking
+      // is only 'danger' when the blocker would survive our damage: a
+      // Deathtouch wall with more Health than our Attack is untradeable.
+      if (hasKw(be, 'deathtouch') && be.atk >= 1) return be.hp > e.atk;
       return be.atk >= e.hp && be.hp > e.atk;
     });
     const threat = e.atk >= 6 || hasKw(e, 'trample') || hasKw(e, 'flying') || oppCreatures.length === 0;
-    if (!danger || threat) assignments.push({ uid: c.uid, target: 'sovereign' });
+    if (!danger || threat || outnumber) assignments.push({ uid: c.uid, target: 'sovereign' });
   }
   return assignments;
 }

@@ -152,3 +152,211 @@ against Deck A's overshoot.
 3. Deck E (Umbral Mound, sacrifice) at ~33% remains the weakest archetype — its
    engine is the most bot-pilot-dependent; improving Level-3 sacrifice valuation is
    the identified fix (card values are not the evidence-backed problem).
+
+---
+
+# The Identity Rework (2026-12-15)
+
+Every change below was made with the same instrument as above — the full Sovereign
+matrix (`simulateSovereignMatrix`), level-3 AI both sides, fixed seeds — and
+recorded with the numbers that justified it. Baseline for this rework: the shipped
+state of the 2026 domain migration (Aureth 60.5%, Deck A 69.5%, Deck E 35.5%,
+average 20.8 turns, first-player 61.0%).
+
+## Redesign, not retuning
+
+The rework started from the design directive (docs/SOVEREIGN_DESIGN.md): five
+Sovereigns with distinct strategic identities, exactly three strengths and three
+weaknesses each, passives and Ascendant Powers that express *different halves* of
+those identities, and the card pool and ten decks rebuilt around them. The
+measured baseline had passives duplicating powers (both heals, both attack buffs,
+both draw effects), one engine deck without a payoff (Umbral Mound 35.5%), and one
+defensive deck without a win condition (Dawn Bastion 40.0%, winning by accident).
+
+## Iteration R1 — sovereign identities (design-level, then measured)
+
+**Changes:** Aureth's Bloodshed grows the killer permanently (was: temporary +1);
+the Wrath became the closing burn (3 to the Sovereign, sweep to their creatures —
+final: 2 damage each). Sylvara's Eternal Growth is +1/+1 (was +0/+1) on 3+ cost
+summons; the Verdant Awakening is the Overrun (two bodies + team +1/+1 and
+Trample until Dawn). Morvath's Toll of the Last Silence pays on deaths; Beyond the
+Veil returns a ≤4-cost creature **to the battlefield** (was: ≤2 to hand — the
+payoff the sacrifice archetype never had). Luminara's Morning Watch heals 2 and
+grants the garrison +1 Attack until Dawn; the Radiant Bastion adds Guard until
+Dawn. Zephyrion's passive and power were kept as the healthiest existing pair.
+
+**Result (first measurement):** Aureth 49.8, Sylvara 67.3 (!), Morvath 43.9,
+Zephyrion 45.2, Luminara 35.5; Umbral Mound's engine ran (9–22 Echoes generated,
+1–4 powers per game) but lost to Wilds boards; average 20.7 turns.
+
+## Iteration R2 — engine bugs found by the simulations
+
+The matrix refused to terminate cleanly, which exposed three real engine/AI bugs
+(fixed before any balance lever was pulled):
+
+1. **BUG-2026-10 (bot):** the Ossuary `wither` ability ignored the Ward surcharge
+   of its target — against Ward boards the bot proposed an unaffordable action
+   forever, detected as a 200-iteration stall. Fix: include `wardCostFor` in the
+   ability-affordability check.
+2. **BUG-2026-11 (engine):** Deathtouch was asymmetric — a blocking creature with
+   Deathtouch never marked the attacker as death-touched, so Deathtouch walls
+   never actually destroyed the bodies they damaged (while the bot's trade math
+   assumed they did). Fix: symmetric Deathtouch in both combat directions.
+   Measured effect: Morvath's deathtouch walls started trading; Morvath rose
+   43.9 → 59.8 — the identity finally functioning.
+3. **Bot dead code:** the `isValue` gate in `botAbility` made the named handlers
+   for `wither`/`offering`/`gaze`/`consult` unreachable, and `any`-timing
+   abilities were skipped entirely — the AI literally never sacrificed to Bone
+   Altar. Fix: gate removed, `any` timing allowed, plus a generic handler for
+   own-creature buff abilities (sparring/shelter/blessing/warden).
+
+## Iterations R3–R5 — the field's clock
+
+**Evidence:** 0% of games ended before turn 8 and the average ran 20+ turns in
+every measurement; aggro decks (A, J) simply stopped attacking once any
+unfavorable blocker existed, so engine decks (D Titanwood, F Veil of Silence)
+reached their unbounded late game every time — D peaked at 82.7%.
+
+**Changes:** bot attack logic — attackers that outnumber the possible blockers
+swing anyway (a defender can block only one attacker each); Deathtouch danger is
+trade-aware (only untradeable walls — more Health than the attacker's Attack —
+hold attackers back); a *pressure mode* makes a clearly superior late board attack
+instead of stalling mirrors to the 60-turn cap (Dawn Bastion mirrors were drawing
+18/20 games before this).
+
+**Result:** average 20.5 → 19.9, draws 37 → ~10, turn-caps halved, stalled mirrors
+resolved. Deck A climbed from the low 30s to 46–47% purely from its own clock
+functioning.
+
+## Iterations R6–R9 — the interaction gaps
+
+**Evidence (per-pair):** Dawn Bastion lost 0% of games to all three engine decks;
+its designed answer (Judgment of Dawn) was *never cast by the AI* — no bot branch
+handled destroy-attacker interventions. Starbound Wardens' five bounce spells were
+equally dead cards. The Umbral Mound lost 20% to Wilds because it had no
+interaction with fat boards.
+
+**Changes:** the bot now casts Judgment/Snapping Vines in the attackers-response
+window (with Ward-aware affordability); bounce is treated as removal for expensive
+threats; graveyard hate (Void Catalogue / Funeral Light) is cast when the
+opposing discard pile holds 3+ creatures; Umbral Mound's list gained Shadow Bolts
+and Sudden Reapings. Two more stall-shaped bugs surfaced and were fixed en route:
+the Ward surcharge in the new Judgment branch, and Sudden Reaping cast at
+undamaged targets in a loop.
+
+**Result:** Veil of Silence fell 72.7 → ~52 (its designed counterplay finally
+existed under AI), then rebounded as its own engine compensated — see R12.
+
+## Iterations R10–R12 — the engines' ceilings
+
+**Evidence:** after the field's clocks worked, the two late-game engines were left
+exposed at their full power: Titanwood 77% (a guard wall plus ramp blanked aggro
+entirely — Guard forcing means an aggro deck literally cannot attack the
+Sovereign while any Guard lives), Veil of Silence 74% (regenerating deathtouch
+walls: blockers die, pay the toll plus the universal rule, and return via the
+Veil).
+
+**Changes:** Titanwood's Guard density removed (aggro regained its window: the
+deck fell 77 → 65); Veil of Silence lost its Ossuary engine, one deathtouch wall
+and its bombs; and the design-level fix — **the Toll now pays only on deaths
+Morvath's own hand ends** (sacrifices and own effects). Opponent-caused deaths pay
+the universal Fallen Presence alone; the two rules no longer double-dip one death,
+and blocking walls cannot farm the toll by dying to attackers.
+
+**Result:** Morvath 58.2 → 54.8; Veil of Silence 73.6 (still the strongest deck —
+documented below); Beyond the Veil widened to ≤4 cost so the *sacrifice* archetype
+(which sacrifices willingly) gained more than the wall deck (which blocks).
+
+## Iteration R13 — Radiant's missing clock
+
+**Evidence:** Luminara sat at 35–37% with both decks below 42%: the Order could
+only not-lose. The pool had no mechanic that converted "the wall holds" into "the
+wall wins" under AI play.
+
+**Change (design-level):** Morning Watch — at her Creation with 3+ creatures,
+Luminara heals 2 **and her creatures get +1 Attack until Dawn**. The dawn cycle
+becomes a clock: every stable Radiant board attacks with the morning light.
+
+**Result:** Luminara 37.0 → 45.9 in one step; Dawn Bastion 32.7 → 45–49, where it
+stayed. This was the single largest measured lever of the rework.
+
+## Final state (2200-game matrix, 40 per matchup)
+
+| Metric | Shipped baseline | Final | Verdict |
+| --- | --- | --- | --- |
+| Aureth | 60.5% | 50.5% | OK |
+| Sylvara | 46.4% | 58.2% | OK |
+| Morvath | 41.4% | 57.4% | OK |
+| Zephyrion | 45.0% | 38.0% | near-out (see below) |
+| Luminara | 50.7% | 43.8% | OK |
+| Deck A | 69.5% | 47.3% | fixed — was the worst outlier |
+| Deck E | 35.5% | 43.2% | fixed — engine now functions |
+| Deck I | 40.0% | 46.1% | fixed — has a clock |
+| Draws | 2.5% | 0.9% | improved |
+| Stalls | 0 | 0 | held |
+| Average length | 20.8 | 19.9 | chronic (see below) |
+| First-player | 61.0% | 61.5% | chronic (see below) |
+
+Decks in the 45–55% band: A, B, C, I (four, versus three shipped). In the near
+band (40–45%): E, G, J.
+
+## Known tuning targets (shipped honestly, with hypotheses)
+
+- **F Veil of Silence 71.6%** — the attrition engine (removal + deathtouch +
+  recursion) is simply above the field under level-3 AI. Its designed counterplay
+  exists and functions (grave hate, Judgment), but two copies in two decks are
+  not enough volume to hold the line. Next lever: a third grave-hate card in the
+  neutral pool or a second `exileDiscard` effect on an existing Radiant/Astral
+  intervention.
+- **D Titanwood 66.6%** — the ramp ceiling. Every list-level trim moved it by
+  single digits; the structural driver is that 20-turn games always reach the
+  titan endgame. Pacing is the real lever (below).
+- **H Starbound Wardens 32.7% / Zephyrion 39.9%** — the tempo-control deck is
+  the hardest for the level-3 heuristic bot to pilot (holding interaction open
+  costs board presence it cannot rebuild). The AI-level report shows the higher
+  skill levels play measurably better; under a stronger pilot this deck is
+  expected to rise. Not balanced by card buffs, per the directive: do not balance
+  around an AI that cannot use the cards properly.
+- **Pacing (19.9 avg, 0% pre-turn-8 wins)** — structural to the rules set: Essence
+  1→10, one draw per turn, 27 Health, and near-optimal blocking mean chip damage
+  rarely accumulates before blockers stabilize. The second-player bonus was tested
+  and rejected in the 2026 rework; the 27→25 Health lever was tested during this
+  rework and rejected too (it accelerated the dominant board decks more than the
+  aggro decks — measured, reverted).
+- **First-player advantage 61–62%** — unchanged from baseline; measured every
+  run; the known compensation levers remain rejected as ineffective or harmful.
+
+## Phase 1 content pass (2026-12-19)
+Measured with `npm run quick` (level-3 AI, 2 seeds x 2200 games). Baseline -> now.
+- First-player win rate 62.8% -> 48.7–49.0%. Cause was tempo (Essence), not cards: a bonus card and +Health barely moved it. Fix: **Latecomer's Advantage**, +1 max Essence for the non-starting player through their first 3 Dawns (`CFG.secondPlayerEssenceBonus/Turns`). Deliberate deviation from "preserve Essence progression"; set bonus to 0 to revert.
+- Sovereign win rates: Aureth 53.9–54.7, Sylvara 48.0–50.3, Morvath 45.8–46.3, Zephyrion 45.1–46.3, Luminara 54.0–54.7 (was 38.0–58.2).
+- Decks outside 45–55%: B 57–58, E 37–41, I 59–60, G 44 (was D 67, F 72, H 33).
+- Average length 19.9 -> 18.2 engine turns (the engine counts each player's turn: ~9 rounds each). Matches <=14 turns: 24.5%. Pacing target NOT met.
+- New cards (14): FLM-C18/C19/C20/M07, WLD-C19/C20, UMB-C17/C18/C19/C20/M06, AST-C17/C18, RAD-C13/C14/C15. Reworked: WAR-T02, WAR-M04, AST-RS02, AST-T04, RAD-M02, NAT-C08/C14, DEA-C10/C16, DEA-M04, UMB-I05, AST-C07/C11/C14.
+- Sovereigns: Sylvara passive threshold 3 -> 5 Essence, power makes 1 Spirit (was 2). Zephyrion power: draw 2 and 1 damage to each opposing creature (was draw 2, gain 1 Echo).
+- AI: bot ignored cheap burn, Sovereign-damage spells, sacrifice outlets and single draws; added `botSpareSpell`. Bot no longer proposes Echo-cost cards it cannot pay.
+- Harness: card harness grants Echoes for Echo-cost cards and tests Echo rejection; Sovereign harness picks a creature meeting the passive's cost threshold.
+- Tests: pool-size assertions relaxed to ">= 189" / ">= 36 per domain".
+
+### Phase 1 final status (2026-12-19)
+Latecomer's Advantage approved and kept. Final tuning: Morvath power now returns creatures costing 5 or less; decks B, E, I retuned.
+`docs/BALANCE_REPORT.md` (1100 games, seeds 50000+): first-player 49.9%; Sovereigns 47.5–52.0%; decks 39.1–56.4%; draws 0.3%; stalls 0; average length 18.2 engine turns (~9 rounds each).
+Outside 45–55%: E Umbral Mound 39.1% (sacrifice engine still underperforms), G 42.3%, F 55.9%, I 56.4%.
+Pacing (8–14 turns) is NOT met if measured in engine turns: 24.7% of matches end by turn 14, none before turn 8. Met if measured in rounds.
+Full suite 314/314, tsc, eslint, build pass. `docs/CARD_COVERAGE.md`: 205/205 cards pass. AI ladder (`docs/AI_LEVELS.md`) regenerated; Lv5 beats Lv3 10/10.
+
+### Phase 1 card review and final tuning
+- Review: 40 of 205 cards were in no deck. Deleted 7 redundant fillers (NEU-RS01, RAD-RS02, AST-RS01, AST-C05, NAT-RS04, NAT-T02, DEA-RS04). Reworked into real effects: RAD-C01, RAD-C08, RAD-T01, RAD-T03, RAD-T04, DEA-T01, DEA-T02, WAR-T03 (Haste temple), WAR-R01, WAR-T02, NAT-RS02. Pool is now 198 cards, 198/198 pass the harness.
+- Tuned: Warlord 5/5, Thane 7/7, Radiant bodies trimmed (RAD-C09/C10/C11/C12/C16, NAT-C09), Seraph 4/5, Aureth power 2 Sovereign damage, Blood Tithe 2 damage, Ashfall Salvo 3 Sovereign damage, several Astral/Wilds/Umbral bodies.
+- Morvath passive kept at self-caused deaths only (design tests require it).
+- Harness: Sovereign harness recognises buffOwn passives.
+- Level 3 (`docs/BALANCE_REPORT.md`, 440 games per Sovereign): Sovereigns 46.4–52.5%. Decks: E 40.9% and A 41.8% low; F, J 57.3% high; others 47–53%.
+- Level 4 (one-step lookahead, not a skilled bot): Radiant ~60%+, Morvath ~35%; first-player win rate ~42%, i.e. Latecomer's Advantage over-corrects there. Kept at 3 Dawns as approved.
+- Level 5: see docs/L5_SPOTCHECK.md. E is weak at level 5; D looks strong. NOT resolved.
+
+### Phase 1 close-out
+- Found and fixed a sampling flaw in the level-5 script (same four seeds for every pairing); discarded results taken with it.
+- Deck E redesigned as sturdier midrange: level 3 about 45–50%, level 5 about 50%. Reaper of Tithes now deals 2. Soulgorge Revenant is a 4/5 lifelinker (no deathtouch). Ashen Retribution costs 2. Elder Treant 6/8, Worldseed Colossus 7/8. Deck A given more burn reach.
+- Level 3, 1100 games: Sovereigns 48.2–53.2%; decks 45.5–55.0%; draws 0.2%; stalls 0; average 17.9 engine turns (about 9 rounds each, accepted). 307/307 tests, tsc, eslint, build pass; 198/198 cards covered.
+- Test change: ward-surcharge test reads Ashen Retribution's cost from the card data instead of hard-coding 3.
+- Open: Deck D (and J, mildly) look strong at level 5; level 5 samples are small. Latecomer's Advantage remains at 3 Dawns as approved, though level 4 suggests 2 would be closer to parity at higher skill.

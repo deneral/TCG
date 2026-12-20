@@ -171,6 +171,13 @@ export function resolveDamageStep(
           attacker.lastDamager = defender;
           attacker.lastDamageCombat = true;
           attacker.lastCombatSource = blocker.uid;
+          // BUG-2026-11 fix: Deathtouch is symmetric — a blocking creature with
+          // Deathtouch marks the attacker as death-touched, exactly as an
+          // attacking one marks its blocker. Previously a Deathtouch blocker
+          // could never actually destroy the attacker it damaged, which made
+          // the Umbral deathtouch walls (and the bot's trade math built on
+          // them) systematically wrong.
+          if (hasKw(bEff, 'deathtouch')) attacker.deathTouched = true;
           log(
             s,
             `${getCard(blocker.cardId).name} deals ${bEff.atk} combat damage to ${getCard(attacker.cardId).name}.`,
@@ -205,6 +212,9 @@ export function resolveDamageStep(
           attacker.lastDamager = target.controller;
           attacker.lastDamageCombat = true;
           attacker.lastCombatSource = target.uid;
+          // BUG-2026-11 (cont.): symmetric Deathtouch for Guard creatures
+          // fighting back against a direct attack
+          if (hasKw(tEff, 'deathtouch')) attacker.deathTouched = true;
           log(
             s,
             `${getCard(target.cardId).name} deals ${tEff.atk} combat damage to ${getCard(attacker.cardId).name}.`,

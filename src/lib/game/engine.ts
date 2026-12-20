@@ -456,7 +456,7 @@ function beginTurn(s: GameState): void {
   }
   const p = s.players[s.active];
   p.dawns++;
-  p.maxEssence = Math.min(CFG.maxEssence, p.dawns);
+  p.maxEssence = Math.min(CFG.maxEssence, p.dawns + (s.active !== s.config.startingPlayer && p.dawns <= CFG.secondPlayerEssenceTurns ? CFG.secondPlayerEssenceBonus : 0));
   p.essence = p.maxEssence;
   p.tempEssence = 0;
   s.stats.stats[s.active].essenceTotal += p.maxEssence;

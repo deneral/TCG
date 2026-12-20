@@ -43,6 +43,8 @@ Generated documentation lives in `docs/`:
 | Document | Content |
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture |
+| [docs/IDENTITY_AUDIT.md](docs/IDENTITY_AUDIT.md) | The 2026 identity audit (baseline, gaps, opportunities) |
+| [docs/SOVEREIGN_DESIGN.md](docs/SOVEREIGN_DESIGN.md) | The 2026 identity rework design bible (Sovereigns, domains, decks, cards) |
 | [docs/REWORK_AUDIT.md](docs/REWORK_AUDIT.md) | The 2026 rework audit (baseline, bugs, decisions) |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | What was executed, in order |
 | [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) | The 12 test suites and harness contracts |

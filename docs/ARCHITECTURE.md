@@ -49,9 +49,11 @@ both players pass → resolveTop → summonPerm (permanents) or runEffects (spel
 
 Cards describe **what** happens; `effects.ts` defines **how**. The current vocabulary:
 damage, damageSovereign, damageAllCreatures, buff, buffOwn (incl. keyword grants),
-grantKw, destroy, destroyPerm, bounce, exile, sacrifice, draw, discardRandom,
-discardWorst, heal, token (explicit identity), echo, essence (temporary/permanent),
-counter, returnFromDiscard, selfToHand, attach, addCounter, removeCounter.
+grantKw, destroy, destroyPerm, bounce, exile, exileDiscard (graveyard interaction —
+exile up to N creature cards from a discard pile; the counterplay to recursion),
+sacrifice, draw, discardRandom, discardWorst, heal, token (explicit identity), echo,
+essence (temporary/permanent), counter, returnFromDiscard, selfToHand, attach,
+addCounter, removeCounter.
 
 A new card = data entry + existing effects (or one new reusable effect kind) + test
 expectations. The per-card harness (`testing/cardHarness.ts`) verifies every registered

@@ -1,5 +1,5 @@
 import type { GameState, PlayerId, SovereignDef } from '../game/types';
-import { SOVEREIGNS } from '../game/registry';
+import { SOVEREIGNS, ALL_CARDS } from '../game/registry';
 import { applyAction, MAX_TURNS } from '../game/engine';
 import { createPermFromId, fireSummonedTriggers, powerIsUseful } from '../game/effects';
 import { destroyPerm, fireSovereignPassive } from '../game/core';
@@ -40,6 +40,9 @@ function setup(sovereignId: string, seedOffset = 0): GameState {
   // a fixture creature so buffOwn powers and conditions are observable
   const own = createPermFromId(s, 'TKN-FORGED', 0, 0, 'effect');
   own.sick = false;
+  // an opposing fixture creature so damageAllCreatures powers are observable
+  const opp = createPermFromId(s, 'TKN-FORGED', 1, 1, 'effect');
+  opp.sick = false;
   return s;
 }
 
@@ -66,8 +69,12 @@ function firePassiveEvent(
       break;
     }
     case 'ownCreatureDied': {
+      // both death causes fire the event: one opponent-caused (universal rule
+      // territory), one sacrifice (self-caused — the Toll's trigger)
       const victim = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
       destroyPerm(s, victim, { by: opp });
+      const sacrifice = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
+      destroyPerm(s, sacrifice, { by: me, sacrifice: true });
       break;
     }
     case 'creation':
@@ -99,6 +106,7 @@ function passiveEffectApplied(
   for (const e of sov.passive.effects) {
     switch (e.t) {
       case 'buff':
+      case 'buffOwn':
         if (after.buffs > before.buffs) return true;
         break;
       case 'draw':
@@ -124,13 +132,16 @@ function cheapCard(): string {
   return 'NEU-C01'; // 2 Essence
 }
 
-function expensiveCard(): string {
-  return 'NEU-C02'; // 4 Essence
+function expensiveCard(min = 4): string {
+  // plainest registered creature that meets the Essence threshold
+  const c = ALL_CARDS.filter((d) => d.type === 'creature' && d.essence >= min && !d.triggers?.length)
+    .sort((a, b) => a.essence - b.essence || (a.keywords?.length ?? 0) - (b.keywords?.length ?? 0))[0];
+  return c.id;
 }
 
 function ownSummonCtx(sov: SovereignDef): { cardId: string } | undefined {
   if (sov.passive.event !== 'ownSummon') return undefined;
-  return { cardId: sov.passive.cond?.minEssenceCost ? expensiveCard() : cheapCard() };
+  return { cardId: sov.passive.cond?.minEssenceCost ? expensiveCard(sov.passive.cond.minEssenceCost) : cheapCard() };
 }
 
 export function testSovereign(sov: SovereignDef): SovereignTestResult {
@@ -204,7 +215,7 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
         s.players[0].passiveUsed.length === 0,
         `summoning a cheap creature must not consume ${sov.passive.name}`,
       );
-      firePassiveEvent(s, 'ownSummon', { cardId: expensiveCard() });
+      firePassiveEvent(s, 'ownSummon', { cardId: expensiveCard(sov.passive.cond?.minEssenceCost) });
       assert(
         s.players[0].passiveUsed.includes(sov.passive.id),
         `summoning a ${sov.passive.cond?.minEssenceCost}+ Essence creature should trigger ${sov.passive.name}`,
@@ -266,6 +277,8 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
       s2.players[0].discard.push({ uid: 9501, cardId: 'NEU-C01', owner: 0 });
     }
     const before = snap(s2);
+    const oppHealthBefore = s2.players[1].health;
+    const oppPerms = s2.battlefield.filter((p) => p.controller === 1 && p.type === 'creature');
     const after0 = applyAction(s2, { t: 'power' });
     assert(after0 !== s2, 'power should activate legally');
     assert(after0.players[0].echoes === before.echoes - 4, 'power must cost exactly 4 Echoes');
@@ -290,8 +303,10 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
           break;
         case 'returnFromDiscard':
           assert(
-            resolved.players[0].hand.some((c) => c.cardId === 'NEU-C01'),
-            'power should return a creature from the discard pile',
+            e.to === 'battlefield'
+              ? resolved.battlefield.some((p) => p.cardId === 'NEU-C01' && p.controller === 0)
+              : resolved.players[0].hand.some((c) => c.cardId === 'NEU-C01'),
+            `power should return a creature from the discard pile (to ${e.to})`,
           );
           break;
         case 'draw':
@@ -305,6 +320,25 @@ export function testSovereign(sov: SovereignDef): SovereignTestResult {
             resolved.players[0].health === Math.min(25, before.health + e.n),
             'power should heal',
           );
+          break;
+        case 'damageSovereign':
+          if (e.who === 'opp') {
+            assert(
+              resolved.players[1].health === oppHealthBefore - e.n,
+              `power should deal ${e.n} damage to the opposing Sovereign`,
+            );
+          }
+          break;
+        case 'damageAllCreatures':
+          if (e.who === 'opp') {
+            for (const perm of oppPerms) {
+              const still = resolved.battlefield.find((p) => p.uid === perm.uid);
+              assert(
+                !still || still.markedDamage >= e.n,
+                `opposing creatures should take ${e.n} damage (or die)`,
+              );
+            }
+          }
           break;
         default:
           break;

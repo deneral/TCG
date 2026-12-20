@@ -360,7 +360,7 @@ export function fireSovereignPassive(
   s: GameState,
   player: PlayerId,
   event: SovereignPassiveEvent,
-  ctx?: { permUid?: number; cardId?: string },
+  ctx?: { permUid?: number; cardId?: string; selfCaused?: boolean },
 ): void {
   const p = s.players[player];
   const sov = SOVEREIGN_MAP[p.sovereignId];
@@ -370,6 +370,7 @@ export function fireSovereignPassive(
   if (passive.oncePerTurn && p.passiveUsed.includes(passive.id)) return;
   // firing conditions
   if (passive.cond) {
+    if (passive.cond.selfCaused && !ctx?.selfCaused) return;
     if (passive.cond.minEssenceCost !== undefined) {
       let cost = -1;
       if (ctx?.cardId) cost = getCard(ctx.cardId).essence;
@@ -447,8 +448,13 @@ export function destroyPerm(s: GameState, perm: Perm, cause: DeathCause): void {
       p.echoFallenUsed = true;
       gainEcho(s, owner, 1, 'Fallen Presence');
     }
-    // Sovereign passive of the owner (e.g. Endless Remembrance)
-    fireSovereignPassive(s, owner, 'ownCreatureDied', { permUid: perm.uid });
+    // Sovereign passive of the owner (e.g. Toll of the Last Silence) — the
+    // toll only pays on deaths the player's own hand caused (sacrifices and
+    // own effects); opponent-caused deaths pay the universal rule instead
+    fireSovereignPassive(s, owner, 'ownCreatureDied', {
+      permUid: perm.uid,
+      selfCaused: (cause.by !== undefined && cause.by === owner) || !!cause.sacrifice,
+    });
     // 'died' triggers of the destroyed perm itself
     pushDiedTrigger(s, perm);
     // other permanents' triggers

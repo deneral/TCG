@@ -200,6 +200,29 @@ function applyEffect(
       }
       break;
     }
+    case 'exileDiscard': {
+      // Graveyard interaction: exile up to n creature cards from the target
+      // player's discard pile (highest Essence cost first — deterministic,
+      // transparent in the log). Counterplay to recursion engines.
+      const target = effect.who === 'opp' ? opp : controller;
+      const p = s.players[target];
+      const picks: { idx: number; cardId: string }[] = [];
+      p.discard.forEach((c, idx) => {
+        const def = getCard(c.cardId);
+        if (def.type === 'creature') picks.push({ idx, cardId: c.cardId });
+      });
+      picks.sort((a, b) => getCard(b.cardId).essence - getCard(a.cardId).essence);
+      const chosen = picks.slice(0, effect.n);
+      for (const pick of [...chosen].sort((a, b) => b.idx - a.idx)) {
+        const card = p.discard.splice(pick.idx, 1)[0];
+        p.exile.push(card);
+        log(s, `${getCard(card.cardId).name} is unwritten from ${sName(s, target)}'s discard pile.`, 'effect', controller);
+      }
+      if (chosen.length === 0) {
+        log(s, `${item.name}: no creature cards to exile from ${sName(s, target)}'s discard pile.`, 'effect', controller);
+      }
+      break;
+    }
     case 'sacrifice': {
       const perms = targetPerms(s, item, effect.target, controller);
       for (const perm of perms) {
@@ -491,6 +514,10 @@ export function powerIsUseful(s: GameState, player: PlayerId): boolean {
         break;
       case 'token':
         return true;
+      case 'damageSovereign':
+        return true; // burn is always live: reach over walls
+      case 'damageAllCreatures':
+        return true; // sweep clears the path or punishes a wide board
       case 'returnFromDiscard':
         if (bestDiscardCreature(s, player, e.maxEssence) !== null) return true;
         break;

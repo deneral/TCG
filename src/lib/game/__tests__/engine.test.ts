@@ -147,13 +147,40 @@ describe('card pool integrity', () => {
 });
 
 describe('deck construction rules', () => {
-  it('validates all ten test decks', () => {
+  it('validates all twenty-five test decks (15 archetype + 10 dual-domain)', () => {
     for (const deck of TEST_DECKS) {
-      const v = validateDeck(expandDeck(deck), deck.sovereign);
-      expect(v.errors).toEqual([]);
+      const v = validateDeck(expandDeck(deck), deck.sovereign, deck.secondary);
+      expect(v.errors, `${deck.id} ${deck.name}`).toEqual([]);
       expect(v.ok).toBe(true);
       expect(v.counts.total).toBe(40);
+      expect(v.counts.primary).toBeGreaterThanOrEqual(24);
+      expect(v.counts.secondary).toBeLessThanOrEqual(12);
+      expect(v.counts.neutral).toBeLessThanOrEqual(16);
+      if (deck.secondary) expect(v.counts.hybrid).toBeGreaterThan(0);
+      else expect(v.counts.hybrid).toBe(0);
     }
+  });
+
+  it('rejects third-domain cards, unselected hybrids and quota violations (two-domain rules)', () => {
+    const flameBase = expandDeck(TEST_DECKS[0]); // mono-flame deck A
+    // a mono-flame deck cannot include Wilds cards
+    const withWilds = [...flameBase.slice(0, 39), 'NAT-C08'];
+    expect(validateDeck(withWilds, 'aureth').ok).toBe(false);
+    // a hybrid requires BOTH of its domains as the deck's pair
+    expect(validateDeck([...flameBase.slice(0, 39), 'HYB-C01'], 'aureth').ok).toBe(false); // missing umbral
+    expect(validateDeck([...flameBase.slice(0, 39), 'HYB-C01'], 'aureth', 'wilds').ok).toBe(false); // wrong secondary
+    // correct pair is legal
+    const v = validateDeck([...flameBase.slice(0, 39), 'HYB-C01'], 'aureth', 'umbral');
+    expect(v.ok).toBe(true);
+    expect(v.counts.hybrid).toBe(1);
+    // secondary quota: 12 distinct Umbral cards is the cap; 13 violates it
+    const umbral12 = ['DEA-C01','DEA-C02','DEA-C03','DEA-C04','DEA-C05','DEA-C06','DEA-C07','DEA-C08','DEA-C09','DEA-C10','DEA-C11','DEA-C12'];
+    const ok12 = validateDeck([...flameBase.slice(0, 28), ...umbral12], 'aureth', 'umbral');
+    expect(ok12.ok, ok12.errors.join('; ')).toBe(true);
+    const bad13 = validateDeck([...flameBase.slice(0, 27), ...umbral12, 'DEA-C13'], 'aureth', 'umbral');
+    expect(bad13.ok).toBe(false);
+    // secondary must differ from primary
+    expect(validateDeck(flameBase, 'aureth', 'flame').ok).toBe(false);
   });
 
   it('rejects wrong size, extra copies, legendary copies and foreign domain cards', () => {

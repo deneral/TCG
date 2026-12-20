@@ -65,8 +65,13 @@ function value(s: GameState, me: PlayerId): number {
   if (s.winner !== null) return s.winner === me ? 1 : s.winner === 'draw' ? 0.5 : 0;
   const side = (p: PlayerId) =>
     s.players[p].health + 1.5 * s.players[p].hand.length + 0.7 * s.players[p].echoes +
-    myCreatures(s, p).reduce((n, c) => n + 1.5 * eff(s, c).atk + eff(s, c).hp - c.markedDamage, 0) +
-    2.5 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length;
+    myCreatures(s, p).reduce(
+      (n, c) => n + 1.5 * eff(s, c).atk + eff(s, c).hp - c.markedDamage + 0.5 * c.shield + c.counters,
+      0,
+    ) +
+    2.5 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length +
+    0.7 * s.scheduled.filter((it) => it.byPlayer === p).length -
+    0.7 * s.scheduled.filter((it) => it.byPlayer !== p).length;
   return 1 / (1 + Math.exp((side(other(me)) - side(me)) / 12));
 }
 

@@ -6,7 +6,7 @@
 export const CFG = {
   deckSize: 40,
   startingHand: 5,
-  startingHealth: 27,
+  startingHealth: 25,
   startingEssence: 1,
   maxEssence: 10,
   maxEchoes: 6,
@@ -15,6 +15,7 @@ export const CFG = {
   handLimit: 7,
   maxCopiesPerCard: 3,
   minDomainCards: 24,
+  maxSecondaryCards: 12,
   maxNeutralCards: 16,
   powerEchoCost: 4,
   powerOncePerTurn: true,

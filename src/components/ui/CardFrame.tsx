@@ -102,6 +102,9 @@ export function CardFrame({
   tabIndex?: number;
 }) {
   const tint = FRAME_TINTS[def.domain];
+  // Hybrid cards carry two domains: the frame blends both domain tints so the
+  // two-domain identity is readable at a glance without extra chrome
+  const tint2 = def.secondaryDomain ? FRAME_TINTS[def.secondaryDomain] : null;
   const width = SIZE_WIDTH[size];
   const cw = `var(--cw-${size}, ${width}px)`;
   const isBattle = variant === 'battle';
@@ -125,7 +128,12 @@ export function CardFrame({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ ['--cw' as string]: cw, ['--frame-a' as string]: tint.a, ['--frame-b' as string]: tint.b, ...style }}
+      style={{
+        ['--cw' as string]: cw,
+        ['--frame-a' as string]: tint2 ? `color-mix(in srgb, ${tint.a} 55%, ${tint2.a} 45%)` : tint.a,
+        ['--frame-b' as string]: tint2 ? `color-mix(in srgb, ${tint.b} 55%, ${tint2.b} 45%)` : tint.b,
+        ...style,
+      }}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerMove={onPointerMove}
@@ -166,7 +174,16 @@ export function CardFrame({
 
         {/* type bar (full variant only) */}
         {!isBattle ? (
-          <div className="tcg-typebar" title={`${TYPE_LABEL[def.type]}${def.subtypes.length ? ` — ${def.subtypes.join(' ')}` : ''}`}>
+          <div
+            className="tcg-typebar"
+            title={`${TYPE_LABEL[def.type]}${def.subtypes.length ? ` — ${def.subtypes.join(' ')}` : ''}${def.secondaryDomain ? ` · Hybrid: ${def.domain} + ${def.secondaryDomain}` : ''}`}
+          >
+            {def.secondaryDomain ? (
+              <span className="tcg-hybrid" title={`Hybrid — requires ${def.domain} and ${def.secondaryDomain}`}>
+                <span className={`sigil-mini sigil-${def.domain}`} aria-hidden="true" />
+                <span className={`sigil-mini sigil-${def.secondaryDomain}`} aria-hidden="true" />
+              </span>
+            ) : null}
             <span>{TYPE_LABEL[def.type]}</span>
             {(() => {
               const shown = def.subtypes.filter((s) => s.toLowerCase() !== TYPE_LABEL[def.type].toLowerCase());

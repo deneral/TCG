@@ -28,7 +28,8 @@ export type KeywordId =
   | 'lifelink'
   | 'deathtouch'
   | 'guard'
-  | 'ward';
+  | 'ward'
+  | 'challenge';
 
 /** Ward X carries a value; others are flags. */
 export interface Keyword {
@@ -47,6 +48,7 @@ export const KEYWORD_TEXT: Record<KeywordId, string> = {
   deathtouch: 'Deathtouch — any positive combat damage dealt to a creature destroys it.',
   guard: 'Guard — opponents must attack this creature if able, before other legal targets.',
   ward: 'Ward — opponents must pay X Essence when targeting this permanent with a spell or ability.',
+  challenge: 'Challenge — this creature must be blocked if the defender controls a creature that can block it.',
 };
 
 // ------------------------------------------------------------
@@ -99,6 +101,8 @@ export interface TargetSpec {
   minEssenceCost?: number;
   /** Restrict to permanents with at least some marked damage etc. */
   damaged?: boolean;
+  /** exclude the ability's source permanent (for "another creature you control") */
+  notSelf?: boolean;
 }
 
 // ------------------------------------------------------------
@@ -132,11 +136,25 @@ export type Effect =
   | { t: 'selfToHand' } // return this card (it is in the discard pile) to its owner's hand
   | { t: 'attach' } // attach this equipment to the ability's chosen creature
   | { t: 'addCounter'; n: number } // put n counters on this ritual
-  | { t: 'removeCounter'; n: number }; // remove n counters from this ritual
+  | { t: 'removeCounter'; n: number } // remove n counters from this ritual
+  | { t: 'scry'; n: number } // Foresee: look at the top n cards of your deck, keep the castable-soonest on top, send the rest to the bottom
+  | { t: 'copySpell' } // Reflection: put a copy of the top spell on the stack (same targets) above this
+  | { t: 'shield'; n: number; target: TargetSpec } // Aegis: target creature's next n damage is prevented (persists until consumed)
+  | { t: 'schedule'; at: ScheduleAt; effects: Effect[]; text: string }; // Delay/Debt: resolve effects at a future turn boundary
 
 // ------------------------------------------------------------
 // Triggers / activated abilities / statics / rituals
 // ------------------------------------------------------------
+
+export type ScheduleAt = 'nextCreation' | 'nextDawn' | 'oppNextCreation' | 'oppNextDawn';
+
+export interface ScheduledItem {
+  uid: number;
+  byPlayer: PlayerId;
+  at: ScheduleAt;
+  name: string;
+  effects: Effect[];
+}
 
 export type TriggerEvent =
   | 'summoned' // this permanent entered the battlefield
@@ -153,7 +171,10 @@ export type TriggerEvent =
   | 'miracleCast' // you cast a Miracle
   | 'creation' // at the start of your Creation (turn beginning)
   | 'dawn' // at your Dawn (turn ending)
-  | 'attackDeclared2'; // you declared an attack with 2+ creatures
+  | 'attackDeclared2' // you declared an attack with 2+ creatures
+  | 'attackDeclared3' // you declared an attack with 3+ creatures (Momentum)
+  | 'oppCastSpell' // the opposing player cast a Miracle or Intervention (Judgment)
+  | 'oppAttacked'; // the opposing player declared one or more attackers (Judgment)
 
 export interface TriggerSpec {
   event: TriggerEvent;
@@ -162,8 +183,10 @@ export interface TriggerSpec {
   /** optional additional cost; engine pays automatically when affordable (auto-yes) */
   costEssence?: number;
   costEcho?: number;
+  /** optional life payment as part of the cost (cannot be lethal) */
+  costHealth?: number;
   /** firing condition, checked against game state */
-  cond?: 'creatureDestroyedThisTurn' | 'control3Creatures' | 'discardHasCreature' | 'none';
+  cond?: 'creatureDestroyedThisTurn' | 'control3Creatures' | 'control4Creatures' | 'control5Creatures' | 'discardHasCreature' | 'none';
   text: string;
 }
 
@@ -171,6 +194,8 @@ export interface ActivatedSpec {
   name: string;
   essence?: number;
   echo?: number;
+  /** pay n Health as an additional cost (cannot be paid if it would be lethal) */
+  costHealth?: number;
   exhaust?: boolean; // requires exhausting the source (not usable while sick)
   sacrifice?: boolean; // sacrifice the source as an additional cost
   oncePerTurn?: boolean;
@@ -202,6 +227,13 @@ export interface RitualSpec {
   finalText: string;
 }
 
+/** Edict: a rule imposed on opponents while this permanent is controlled. */
+export interface EdictSpec {
+  /** opposing creatures with Essence cost below this cannot be declared as attackers */
+  oppMinAttackerCost: number;
+  text: string;
+}
+
 // ------------------------------------------------------------
 // Card definitions (the database)
 // ------------------------------------------------------------
@@ -213,6 +245,9 @@ export interface CardDef {
   name: string;
   type: CardType;
   domain: DomainId;
+  /** second required domain: when set, this card is a HYBRID and is legal only
+   *  in decks whose primary+secondary domain pair matches {domain, secondaryDomain} */
+  secondaryDomain?: DomainId;
   subtypes: string[];
   /** expansion the card belongs to (registry-driven, data-defined sets) */
   expansion: string;
@@ -230,10 +265,20 @@ export interface CardDef {
   triggers?: TriggerSpec[];
   activated?: ActivatedSpec[];
   static?: StaticSpec;
+  /** Edict static: restricts opponent attacks while this permanent is controlled */
+  edict?: EdictSpec;
   ritual?: RitualSpec;
   rarity: Rarity;
   text: string;
   flavor?: string;
+  // ---- optional lore metadata (merged from src/lib/game/lore.ts) ----
+  plane?: string;
+  region?: string;
+  faction?: string;
+  species?: string;
+  character?: string;
+  /** illustration direction brief for the art pipeline */
+  art?: string;
 }
 
 // ------------------------------------------------------------
@@ -325,6 +370,8 @@ export interface Perm {
   baseKw: Keyword[];
   buffs: TempBuff[]; // temp + permanent buffs
   counters: number;
+  /** Aegis: remaining damage this creature will prevent (consumed first) */
+  shield: number;
   exhausted: boolean;
   sick: boolean; // summoning sickness: cannot attack or use exhaustion abilities
   usedThisTurn: string[]; // once-per-turn trackers
@@ -451,6 +498,8 @@ export interface GameState {
   log: LogEntry[];
   rngSeed: number;
   uidCounter: number;
+  /** Delayed effects (Delay / Debt) queued to resolve at turn boundaries */
+  scheduled: ScheduledItem[];
   pending: Pending | null;
   priority: PlayerId | null;
   winner: PlayerId | 'draw' | null;

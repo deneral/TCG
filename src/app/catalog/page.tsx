@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { useMemo, useState } from 'react';
 import { ALL_CARDS, SOVEREIGNS, DOMAIN_MAP, EXPANSIONS, TYPE_LABEL, DOMAIN_OF_SOVEREIGN } from '@/lib/game/registry';
+import { ARCHETYPES, TEST_DECKS } from '@/lib/game/archetypes';
 import { CardView, DomainSigil, kwLabel } from '@/components/CardView';
 import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
 import type { CardDef, DomainId, KeywordId } from '@/lib/game/types';
@@ -10,8 +11,9 @@ import type { CardDef, DomainId, KeywordId } from '@/lib/game/types';
 const DOMAINS: DomainId[] = ['flame', 'wilds', 'umbral', 'astral', 'radiant', 'neutral'];
 const TYPES = ['creature', 'temple', 'relic', 'miracle', 'intervention', 'ritual'] as const;
 const KEYWORDS: KeywordId[] = [
-  'trample', 'flying', 'reach', 'vigilance', 'haste', 'firstStrike', 'lifelink', 'deathtouch', 'guard', 'ward',
+  'trample', 'flying', 'reach', 'vigilance', 'haste', 'firstStrike', 'lifelink', 'deathtouch', 'guard', 'ward', 'challenge',
 ];
+const RARITIES = ['common', 'uncommon', 'rare'] as const;
 const SORTS = [
   { id: 'domain', label: 'Domain · cost' },
   { id: 'cost', label: 'Cost' },
@@ -31,6 +33,9 @@ export default function Catalog() {
   const [sovereignFilter, setSovereignFilter] = useState<string>('all');
   const [costFilter, setCostFilter] = useState<string>('all');
   const [keywordFilter, setKeywordFilter] = useState<KeywordId | 'all'>('all');
+  const [rarityFilter, setRarityFilter] = useState<string>('all');
+  const [hybridFilter, setHybridFilter] = useState<string>('all');
+  const [archetypeFilter, setArchetypeFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortId>('domain');
   const [showFilters, setShowFilters] = useState(true);
@@ -50,6 +55,17 @@ export default function Catalog() {
     }
     if (keywordFilter !== 'all') {
       list = list.filter((c) => (c.keywords ?? []).some((k) => k.id === keywordFilter));
+    }
+    if (rarityFilter !== 'all') list = list.filter((c) => c.rarity === rarityFilter);
+    if (hybridFilter === 'hybrid') list = list.filter((c) => !!c.secondaryDomain);
+    else if (hybridFilter === 'mono') list = list.filter((c) => !c.secondaryDomain);
+    if (archetypeFilter !== 'all') {
+      // cards used by the selected archetype's representative deck
+      const deck = TEST_DECKS.find((d) => d.id === archetypeFilter);
+      if (deck) {
+        const ids = new Set(deck.list.map(([id]) => id));
+        list = list.filter((c) => ids.has(c.id));
+      }
     }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -80,7 +96,7 @@ export default function Catalog() {
         );
     }
     return out;
-  }, [domainFilter, typeFilter, expansionFilter, sovereignFilter, costFilter, keywordFilter, search, sort]);
+  }, [domainFilter, typeFilter, expansionFilter, sovereignFilter, costFilter, keywordFilter, rarityFilter, hybridFilter, archetypeFilter, search, sort]);
 
   const activeFilters =
     (domainFilter !== 'all' ? 1 : 0) +
@@ -89,6 +105,9 @@ export default function Catalog() {
     (sovereignFilter !== 'all' ? 1 : 0) +
     (costFilter !== 'all' ? 1 : 0) +
     (keywordFilter !== 'all' ? 1 : 0) +
+    (rarityFilter !== 'all' ? 1 : 0) +
+    (hybridFilter !== 'all' ? 1 : 0) +
+    (archetypeFilter !== 'all' ? 1 : 0) +
     (search.trim() ? 1 : 0);
 
   const clearAll = () => {
@@ -98,6 +117,9 @@ export default function Catalog() {
     setSovereignFilter('all');
     setCostFilter('all');
     setKeywordFilter('all');
+    setRarityFilter('all');
+    setHybridFilter('all');
+    setArchetypeFilter('all');
     setSearch('');
   };
 
@@ -120,6 +142,9 @@ export default function Catalog() {
           >
             ⚙ Filters{activeFilters ? ` (${activeFilters})` : ''}
           </button>
+          <Link className="btn btn-ghost" href="/deckbuilder">
+            ⚒ Deckbuilder
+          </Link>
           <Link className="btn btn-ghost" href="/">
             ◂ Back to the table
           </Link>
@@ -142,6 +167,9 @@ export default function Catalog() {
                 <span className="gold num">{ALL_CARDS.filter((c) => c.domain === d).length}</span>
               </button>
             ))}
+            <span className="text-[11px] ml-3" style={{ color: 'var(--ink-dim)' }}>
+              ⧉ {ALL_CARDS.filter((c) => !!c.secondaryDomain).length} hybrid cards require both of their domains in your deck
+            </span>
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Type:</span>
@@ -193,6 +221,31 @@ export default function Catalog() {
             {KEYWORDS.map((k) => (
               <button key={k} className={btn(keywordFilter === k)} onClick={() => setKeywordFilter(k)}>
                 {kwLabel({ id: k })}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Rarity:</span>
+            <button className={btn(rarityFilter === 'all')} onClick={() => setRarityFilter('all')}>all</button>
+            {RARITIES.map((r) => (
+              <button key={r} className={btn(rarityFilter === r)} onClick={() => setRarityFilter(r)}>{r}</button>
+            ))}
+            <span className="text-[11px] ml-3" style={{ color: 'var(--ink-dim)' }}>Hybrid:</span>
+            <button className={btn(hybridFilter === 'all')} onClick={() => setHybridFilter('all')}>all</button>
+            <button className={btn(hybridFilter === 'hybrid')} onClick={() => setHybridFilter('hybrid')}>⧉ hybrids only</button>
+            <button className={btn(hybridFilter === 'mono')} onClick={() => setHybridFilter('mono')}>single-domain</button>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Archetype:</span>
+            <button className={btn(archetypeFilter === 'all')} onClick={() => setArchetypeFilter('all')}>all</button>
+            {ARCHETYPES.map((a) => (
+              <button
+                key={a.id}
+                className={btn(archetypeFilter === a.deckId)}
+                onClick={() => setArchetypeFilter(a.deckId)}
+                title={`${a.name} — ${a.objective}`}
+              >
+                {a.name}
               </button>
             ))}
           </div>

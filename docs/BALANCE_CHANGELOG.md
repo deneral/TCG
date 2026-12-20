@@ -360,3 +360,6 @@ Full suite 314/314, tsc, eslint, build pass. `docs/CARD_COVERAGE.md`: 205/205 ca
 - Level 3, 1100 games: Sovereigns 48.2–53.2%; decks 45.5–55.0%; draws 0.2%; stalls 0; average 17.9 engine turns (about 9 rounds each, accepted). 307/307 tests, tsc, eslint, build pass; 198/198 cards covered.
 - Test change: ward-surcharge test reads Ashen Retribution's cost from the card data instead of hard-coding 3.
 - Open: Deck D (and J, mildly) look strong at level 5; level 5 samples are small. Latecomer's Advantage remains at 3 Dawns as approved, though level 4 suggests 2 would be closer to parity at higher skill.
+
+## Phase 2 (world and visual identity) — no balance changes
+Added lore database, world bible, style guide, design tokens, art manifest and illustration loader. Full suite 319/319; build passes with and without PAGES_BASE_PATH.

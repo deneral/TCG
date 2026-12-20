@@ -8,13 +8,28 @@ import {
   damageSovereign,
   healSovereign,
   sName,
+  markPermDamage,
 } from './core';
 import { getCard } from './registry';
 
 // ============================================================
 // Combat — attack declaration, blocking, First Strike steps,
-// damage assignment, trample, lifelink, guard forcing.
+// damage assignment, trample, lifelink, guard forcing, edicts,
+// Challenge and Aegis shields.
 // ============================================================
+
+/** The most restrictive opposing Edict a player's attackers must satisfy.
+ *  An Edict reads: opposing creatures with Essence cost < N cannot attack. */
+export function maxOppEdictCost(s: GameState, attacker: PlayerId): number {
+  const defender = other(attacker);
+  let max = 0;
+  for (const p of s.battlefield) {
+    if (p.controller !== defender) continue;
+    const edict = getCard(p.cardId).edict;
+    if (edict) max = Math.max(max, edict.oppMinAttackerCost);
+  }
+  return max;
+}
 
 /** Can this creature be declared as an attacker right now? */
 export function canAttack(s: GameState, perm: Perm): boolean {
@@ -23,6 +38,9 @@ export function canAttack(s: GameState, perm: Perm): boolean {
   if (perm.exhausted) return false;
   const e = eff(s, perm);
   if (perm.sick && !hasKw(e, 'haste')) return false;
+  // Edicts: opposing permanents may forbid cheap attackers
+  const edictFloor = maxOppEdictCost(s, perm.controller);
+  if (edictFloor > 0 && getCard(perm.cardId).essence < edictFloor) return false;
   return true;
 }
 
@@ -134,16 +152,21 @@ export function resolveDamageStep(
           const blocker = getPerm(s, bUid);
           if (!blocker) continue;
           const bEff = eff(s, blocker);
+          // lethal damage must chew through the Aegis shield first: the
+          // blocker can absorb (shield) damage before any of it is marked
           const lethal = hasKw(aEff, 'deathtouch')
             ? 1
-            : Math.max(0, bEff.hp - blocker.markedDamage);
+            : Math.max(0, bEff.hp - blocker.markedDamage + blocker.shield);
           const assigned = Math.min(remaining, lethal);
           if (assigned > 0) {
-            blocker.markedDamage += assigned;
+            const through = markPermDamage(blocker, assigned);
+            if (through < assigned) {
+              log(s, `${getCard(blocker.cardId).name}'s Aegis absorbs ${assigned - through} combat damage.`, 'combat', active);
+            }
             blocker.lastDamager = active;
             blocker.lastDamageCombat = true;
             blocker.lastCombatSource = attacker.uid;
-            if (hasKw(aEff, 'deathtouch')) blocker.deathTouched = true;
+            if (hasKw(aEff, 'deathtouch') && through > 0) blocker.deathTouched = true;
             dealt += assigned;
             remaining -= assigned;
           }
@@ -167,7 +190,10 @@ export function resolveDamageStep(
           if (!dealsInStep(blocker)) continue;
           const bEff = eff(s, blocker);
           if (bEff.atk <= 0) continue;
-          attacker.markedDamage += bEff.atk;
+          const through = markPermDamage(attacker, bEff.atk);
+          if (through < bEff.atk) {
+            log(s, `${getCard(attacker.cardId).name}'s Aegis absorbs ${bEff.atk - through} combat damage.`, 'combat', defender);
+          }
           attacker.lastDamager = defender;
           attacker.lastDamageCombat = true;
           attacker.lastCombatSource = blocker.uid;
@@ -177,7 +203,7 @@ export function resolveDamageStep(
           // could never actually destroy the attacker it damaged, which made
           // the Umbral deathtouch walls (and the bot's trade math built on
           // them) systematically wrong.
-          if (hasKw(bEff, 'deathtouch')) attacker.deathTouched = true;
+          if (hasKw(bEff, 'deathtouch') && through > 0) attacker.deathTouched = true;
           log(
             s,
             `${getCard(blocker.cardId).name} deals ${bEff.atk} combat damage to ${getCard(attacker.cardId).name}.`,
@@ -192,11 +218,14 @@ export function resolveDamageStep(
       const target = getPerm(s, attack.target);
       if (!target) continue;
       if (attackerDeals) {
-        target.markedDamage += aEff.atk;
+        const through = markPermDamage(target, aEff.atk);
+        if (through < aEff.atk) {
+          log(s, `${getCard(target.cardId).name}'s Aegis absorbs ${aEff.atk - through} combat damage.`, 'combat', active);
+        }
         target.lastDamager = active;
         target.lastDamageCombat = true;
         target.lastCombatSource = attacker.uid;
-        if (hasKw(aEff, 'deathtouch')) target.deathTouched = true;
+        if (hasKw(aEff, 'deathtouch') && through > 0) target.deathTouched = true;
         log(
           s,
           `${getCard(attacker.cardId).name} deals ${aEff.atk} combat damage to ${getCard(target.cardId).name}.`,
@@ -208,13 +237,16 @@ export function resolveDamageStep(
       if (dealsInStep(target)) {
         const tEff = eff(s, target);
         if (tEff.atk > 0) {
-          attacker.markedDamage += tEff.atk;
+          const through = markPermDamage(attacker, tEff.atk);
+          if (through < tEff.atk) {
+            log(s, `${getCard(attacker.cardId).name}'s Aegis absorbs ${tEff.atk - through} combat damage.`, 'combat', target.controller);
+          }
           attacker.lastDamager = target.controller;
           attacker.lastDamageCombat = true;
           attacker.lastCombatSource = target.uid;
           // BUG-2026-11 (cont.): symmetric Deathtouch for Guard creatures
           // fighting back against a direct attack
-          if (hasKw(tEff, 'deathtouch')) attacker.deathTouched = true;
+          if (hasKw(tEff, 'deathtouch') && through > 0) attacker.deathTouched = true;
           log(
             s,
             `${getCard(target.cardId).name} deals ${tEff.atk} combat damage to ${getCard(attacker.cardId).name}.`,
@@ -226,6 +258,57 @@ export function resolveDamageStep(
       }
     }
   }
+}
+
+/** Challenge check used by the engine at block declaration: every attacker
+ *  with Challenge must be blocked if the defender controls an *unused*
+ *  creature that can legally block it. Returns the first violation, if any. */
+export function challengeViolation(
+  s: GameState,
+  defender: PlayerId,
+  assignedBlockerUids: Set<number>,
+): Perm | null {
+  if (!s.combat) return null;
+  const blocked = new Set(Object.values(s.combat.blocks));
+  for (const atk of s.combat.attackers) {
+    if (blocked.has(atk.uid)) continue;
+    const attacker = getPerm(s, atk.uid);
+    if (!attacker || !hasKw(eff(s, attacker), 'challenge')) continue;
+    for (const b of s.battlefield) {
+      if (b.controller !== defender || b.type !== 'creature') continue;
+      if (assignedBlockerUids.has(b.uid)) continue;
+      if (canBlock(s, b, attacker)) return attacker;
+    }
+  }
+  return null;
+}
+
+/** Repair a block declaration so it satisfies Challenge: assign the cheapest
+ *  unused legal blocker to every unblocked Challenge attacker, in turn.
+ *  Used by the AI (whose heuristics predate Challenge) and as the beginner
+ *  profile's fallback so it can always produce a legal declaration. */
+export function ensureChallengeBlocks(
+  s: GameState,
+  defender: PlayerId,
+  blocks: { blockerUid: number; attackerUid: number }[],
+): { blockerUid: number; attackerUid: number }[] {
+  if (!s.combat) return blocks;
+  const out = [...blocks];
+  const used = new Set(out.map((b) => b.blockerUid));
+  const blocked = new Set(out.map((b) => b.attackerUid));
+  for (const atk of s.combat.attackers) {
+    if (blocked.has(atk.uid)) continue;
+    const attacker = getPerm(s, atk.uid);
+    if (!attacker || !hasKw(eff(s, attacker), 'challenge')) continue;
+    const candidates = s.battlefield
+      .filter((b) => b.controller === defender && b.type === 'creature' && !used.has(b.uid) && canBlock(s, b, attacker))
+      .sort((x, y) => eff(s, x).hp - eff(s, y).hp || getCard(x.cardId).essence - getCard(y.cardId).essence);
+    if (candidates.length === 0) continue;
+    used.add(candidates[0].uid);
+    blocked.add(atk.uid);
+    out.push({ blockerUid: candidates[0].uid, attackerUid: atk.uid });
+  }
+  return out;
 }
 
 /** Utility for the UI / bot: potential damage an unblocked attack would deal. */

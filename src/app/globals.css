@@ -1302,3 +1302,23 @@ table.labo th:first-child {
   background: radial-gradient(ellipse at 50% 50%, rgba(212, 175, 55, 0.22), transparent 70%);
   pointer-events: none;
 }
+
+/* ---- Phase 3 hybrid cards: dual-domain badge on the type bar ---- */
+.tcg-hybrid {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--frame-a) 70%, #000 30%);
+  border: 1px solid color-mix(in srgb, var(--gold, #d4af37) 45%, transparent);
+  vertical-align: middle;
+}
+.sigil-mini {
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  border-radius: 50%;
+  background-size: cover;
+}

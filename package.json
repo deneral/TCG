@@ -12,6 +12,7 @@
     "test:sovereigns": "vitest run sovereigns",
     "simulate": "vitest run -c vitest.sim.config.ts balance",
     "report:coverage": "vitest run -c vitest.sim.config.ts coverage",
+    "report:art": "vitest run -c vitest.sim.config.ts art",
     "quick": "vitest run -c vitest.sim.config.ts quick",
     "report:ai": "vitest run -c vitest.sim.config.ts ai-levels"
   },

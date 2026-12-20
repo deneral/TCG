@@ -126,6 +126,7 @@ export const KEYWORD_GLYPH: Record<KeywordId, string> = {
   deathtouch: 'DT',
   guard: 'GU',
   ward: 'WA',
+  challenge: 'CH',
 };
 
 /** Type icons drawn in SVG (path data on a 24×24 grid). */

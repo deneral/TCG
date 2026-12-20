@@ -29,7 +29,7 @@ export const SOVEREIGNS: SovereignDef[] = [
     name: 'Aureth, the Ashen Crown',
     title: 'Sovereign of the Dominion of Flame',
     domain: 'flame',
-    health: 27,
+    health: 25,
     passive: {
       id: 'aureth-bloodshed',
       name: 'Bloodshed',
@@ -54,23 +54,23 @@ export const SOVEREIGNS: SovereignDef[] = [
     name: 'Sylvara, the Evergrowing',
     title: 'Sovereign of the Wilds of the Eternal',
     domain: 'wilds',
-    health: 27,
+    health: 25,
     passive: {
       id: 'sylvara-growth',
       name: 'Eternal Growth',
-      text: 'The first time each turn you summon a creature costing 5 or more Essence, it gets +1/+1 permanently.',
+      text: 'The first time each turn you summon a creature costing 5 or more Essence, it gets +1 Attack permanently.',
       event: 'ownSummon',
       oncePerTurn: true,
       cond: { minEssenceCost: 5 },
-      effects: [{ t: 'buff', atk: 1, hp: 1, target: { kind: 'event' }, dur: 'perm' }],
+      effects: [{ t: 'buff', atk: 1, target: { kind: 'event' }, dur: 'perm' }],
     },
     power: {
       name: 'Verdant Awakening',
       echoCost: 4,
-      text: 'Pay 4 Echoes: create a 1/1 Spirit creature, then your creatures get +1/+1 and Trample until Dawn.',
+      text: 'Pay 4 Echoes: create a 1/1 Spirit creature, then your creatures get +1 Attack and Trample until Dawn.',
       effects: [
         { t: 'token', n: 1, atk: 1, hp: 1, subtypes: ['Spirit'], name: 'Spirit', token: 'TKN-SPIRIT' },
-        { t: 'buffOwn', atk: 1, hp: 1, grantKw: [{ id: 'trample' }], dur: 'dawn' },
+        { t: 'buffOwn', atk: 1, grantKw: [{ id: 'trample' }], dur: 'dawn' },
       ],
     },
     flavor: 'What is planted in patience is harvested in wrath.',
@@ -80,7 +80,7 @@ export const SOVEREIGNS: SovereignDef[] = [
     name: 'Morvath, the Last Silence',
     title: 'Sovereign of the Umbral Court',
     domain: 'umbral',
-    health: 27,
+    health: 25,
     passive: {
       id: 'morvath-toll',
       name: 'Toll of the Last Silence',
@@ -103,7 +103,7 @@ export const SOVEREIGNS: SovereignDef[] = [
     name: 'Zephyrion, the Starbound Sage',
     title: 'Sovereign of the Astral Conclave',
     domain: 'astral',
-    health: 27,
+    health: 25,
     passive: {
       id: 'zephyrion-attunement',
       name: 'Astral Attunement',
@@ -115,10 +115,10 @@ export const SOVEREIGNS: SovereignDef[] = [
     power: {
       name: "Conclave's Insight",
       echoCost: 4,
-      text: 'Pay 4 Echoes: draw 2 cards, then deal 1 damage to each opposing creature.',
+      text: 'Pay 4 Echoes: draw 2 cards, then deal 2 damage to each opposing creature.',
       effects: [
         { t: 'draw', n: 2, who: 'self' },
-        { t: 'damageAllCreatures', n: 1, who: 'opp' },
+        { t: 'damageAllCreatures', n: 2, who: 'opp' },
       ],
     },
     flavor: 'I have read the sky until the sky started reading back.',
@@ -128,7 +128,7 @@ export const SOVEREIGNS: SovereignDef[] = [
     name: 'Luminara, the Dawnkeeper',
     title: 'Sovereign of the Radiant Order',
     domain: 'radiant',
-    health: 27,
+    health: 25,
     passive: {
       id: 'luminara-vigil',
       name: 'Morning Watch',

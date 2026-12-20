@@ -1,11 +1,13 @@
 import type { CardDef } from '../types';
 
 // ============================================================
-// DOMINION OF FLAME — 36 cards (Core Set: The Shattered Realms)
-// 16 creatures / 4 temples / 3 relics / 5 miracles / 4 interventions / 4 rituals
-// Migrated from the former War domain (IDs kept stable; WAR-C11,
-// WAR-I01 and WAR-M04 moved to the Radiant Order during the
-// domain migration — see docs/REWORK_AUDIT.md).
+// DOMINION OF FLAME — 45 cards (Core Set: The Shattered Realms)
+// 22 creatures / 5 temples / 3 relics / 6 miracles / 5 interventions / 4 rituals
+// Phase 3: +Bloodshed/Momentum/Overcommit/Champion designs
+// (Cinderclaw Duelist, Bloodshrine Zealot, Momentum Champion,
+// Blood Rite, Triumph Terrace); Sudden Fury reworked into an
+// Overcommit combat trick; Cinder Storm rebalanced.
+// Migrated from the former War domain (IDs kept stable).
 // ============================================================
 
 export const FLAME_CARDS: CardDef[] = [
@@ -472,10 +474,26 @@ export const FLAME_CARDS: CardDef[] = [
     subtypes: ['Miracle'],
     expansion: 'core',
     essence: 3,
-    effects: [{ t: 'damageAllCreatures', n: 1, who: 'all' }],
+    effects: [{ t: 'damageAllCreatures', n: 1, who: 'opp' }],
     rarity: 'common',
-    text: 'Deal 1 damage to all creatures.',
+    text: 'Deal 1 damage to each opposing creature.',
     flavor: 'The sky forgets nothing it has burned.',
+  },
+  {
+    id: 'FLM-M08',
+    name: 'Blood Rite',
+    type: 'miracle',
+    domain: 'flame',
+    subtypes: ['Miracle'],
+    expansion: 'core',
+    essence: 2,
+    effects: [
+      { t: 'sacrifice', target: { kind: 'chosen-creature-own' } },
+      { t: 'damageSovereign', n: 3, who: 'opp' },
+    ],
+    rarity: 'uncommon',
+    text: 'Sacrifice a creature you control: deal 3 damage to the opposing Sovereign.',
+    flavor: 'Power is demonstrated through action. Sometimes the action is a throat.',
   },
 
   // ---------- Interventions (4) ----------
@@ -527,11 +545,14 @@ export const FLAME_CARDS: CardDef[] = [
     domain: 'flame',
     subtypes: ['Intervention'],
     expansion: 'core',
-    essence: 2,
-    effects: [{ t: 'buff', atk: 3, target: { kind: 'chosen-creature' }, dur: 'dawn' }],
+    essence: 1,
+    effects: [
+      { t: 'sacrifice', target: { kind: 'chosen-creature-own' } },
+      { t: 'buffOwn', atk: 2, dur: 'dawn' },
+    ],
     rarity: 'uncommon',
-    text: 'Target creature gets +3 Attack until Dawn.',
-    flavor: 'Anger, weaponized.',
+    text: 'Sacrifice a creature you control: your creatures get +2 Attack until Dawn.',
+    flavor: 'Anger, weaponized — and paid for in full.',
   },
 
   // ---------- Rituals (4) ----------
@@ -693,5 +714,94 @@ export const FLAME_CARDS: CardDef[] = [
     rarity: 'rare',
     text: 'Deal 2 damage to each opposing creature and 3 damage to the opposing Sovereign.',
     flavor: 'The forge-cities answer with weather.',
+  },
+
+  // ---------- Phase 3 additions ----------
+  {
+    id: 'FLM-C21',
+    name: 'Cinderclaw Duelist',
+    type: 'creature',
+    domain: 'flame',
+    subtypes: ['Mortal', 'Duelist'],
+    expansion: 'core',
+    essence: 2,
+    atk: 3,
+    hp: 2,
+    keywords: [{ id: 'challenge' }],
+    rarity: 'common',
+    text: 'Challenge — this creature must be blocked if the defender controls a creature that can block it.',
+    flavor: 'Step forward. The duel selects you.',
+  },
+  {
+    id: 'FLM-C22',
+    name: 'Bloodshrine Zealot',
+    type: 'creature',
+    domain: 'flame',
+    subtypes: ['Mortal', 'Zealot'],
+    expansion: 'core',
+    essence: 3,
+    atk: 2,
+    hp: 3,
+    activated: [
+      {
+        name: 'Blood Offering',
+        essence: 1,
+        exhaust: true,
+        timing: 'any',
+        target: { kind: 'chosen-creature-own', notSelf: true },
+        effects: [
+          { t: 'sacrifice', target: { kind: 'chosen' } },
+          { t: 'buff', atk: 2, hp: 2, target: { kind: 'self' }, dur: 'perm' },
+        ],
+        text: '1 Essence, exhaust: sacrifice another creature you control: this creature gets +2/+2 permanently.',
+      },
+    ],
+    rarity: 'uncommon',
+    text: '1 Essence, exhaust: sacrifice another creature you control: this creature gets +2/+2 permanently.',
+    flavor: 'The shrine drinks first. The zealot drinks second.',
+  },
+  {
+    id: 'FLM-C23',
+    name: 'Momentum Champion',
+    type: 'creature',
+    domain: 'flame',
+    subtypes: ['Mortal', 'Champion'],
+    expansion: 'core',
+    essence: 4,
+    atk: 3,
+    hp: 4,
+    triggers: [
+      {
+        event: 'attackDeclared3',
+        effects: [{ t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'perm' }],
+        text: 'When you declare an attack with 3 or more creatures, this creature gets +1/+1 permanently.',
+      },
+    ],
+    rarity: 'rare',
+    text: 'When you declare an attack with 3 or more creatures, this creature gets +1/+1 permanently.',
+    flavor: 'Alone he is a soldier. In the charge he is a legend.',
+  },
+  {
+    id: 'FLM-T05',
+    name: 'Triumph Terrace',
+    type: 'temple',
+    domain: 'flame',
+    subtypes: ['Temple'],
+    expansion: 'core',
+    essence: 4,
+    triggers: [
+      {
+        event: 'attackDeclared3',
+        oncePerTurn: true,
+        effects: [
+          { t: 'buffOwn', atk: 1, hp: 1, dur: 'dawn' },
+          { t: 'damageSovereign', n: 1, who: 'opp' },
+        ],
+        text: 'Once per turn, when you declare an attack with 3 or more creatures, your creatures get +1/+1 until Dawn and the opposing Sovereign takes 1 damage.',
+      },
+    ],
+    rarity: 'rare',
+    text: 'Once per turn, when you declare an attack with 3 or more creatures, your creatures get +1/+1 until Dawn and the opposing Sovereign takes 1 damage.',
+    flavor: 'The crowd decides who is winning, and the crowd is never wrong twice.',
   },
 ];

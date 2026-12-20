@@ -1,0 +1,15 @@
+/* Domain tokens — mirrors src/lib/design/tokens.ts (kept in sync by a test). */
+:root {
+  --flame-base: #1a0a08; --flame-surface: #2b110d; --flame-frame: #8a2f1f; --flame-accent: #e2543e; --flame-material: #6e5a50; --flame-glow: #ff9a3c; --flame-text: #f5e6d6;
+  --wilds-base: #0a140c; --wilds-surface: #12261a; --wilds-frame: #3b6b3f; --wilds-accent: #58b368; --wilds-material: #7a5c3a; --wilds-glow: #b6e07a; --wilds-text: #e6efdb;
+  --umbral-base: #0d0a14; --umbral-surface: #1a1426; --umbral-frame: #5d5282; --umbral-accent: #9b8ec4; --umbral-material: #b9bcc8; --umbral-glow: #7fe0c8; --umbral-text: #e8e4f0;
+  --astral-base: #070d1a; --astral-surface: #0f1b32; --astral-frame: #3a5a8a; --astral-accent: #7fc4c9; --astral-material: #c8d4e0; --astral-glow: #9fe8ff; --astral-text: #e0ecf5;
+  --radiant-base: #14100a; --radiant-surface: #251c0f; --radiant-frame: #a8873a; --radiant-accent: #f0d48a; --radiant-material: #f4ecd8; --radiant-glow: #ffe9a8; --radiant-text: #f8f1de;
+  --neutral-base: #141110; --neutral-surface: #1e1a16; --neutral-frame: #7a6340; --neutral-accent: #b0a58c; --neutral-material: #a8773e; --neutral-glow: #d8c9a0; --neutral-text: #e8dcc0;
+  --rarity-common: #b8b09a; --rarity-uncommon: #6fb7c4; --rarity-rare: #d4af37; --rarity-legendary: #f1d98a;
+  --motion-fast: 120ms; --motion-base: 220ms; --motion-slow: 420ms; --motion-cinematic: 900ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; --motion-cinematic: 0ms; }
+}

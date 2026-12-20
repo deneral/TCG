@@ -2,7 +2,7 @@ import type { CombatAssignment, GameAction, GameState, PlayerId } from '../game/
 import { eff, myCreatures, other, getPerm } from '../game/core';
 import { getCard } from '../game/registry';
 import { applyAction } from '../game/engine';
-import { canAttack, canBlock } from '../game/combat';
+import { canAttack, canBlock, ensureChallengeBlocks } from '../game/combat';
 import { castTargetRequirement, counterTargetNeeded } from '../game/engine';
 import { validPermTargets, canPowerNow, canPlayCardNow } from '../game/legality';
 import { botAction } from './bot';
@@ -92,8 +92,9 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
       if (ab.exhaust && (perm.exhausted || perm.sick)) return;
       if ((ab.essence ?? 0) > s.players[me].essence) return;
       if ((ab.echo ?? 0) > s.players[me].echoes) return;
+      if ((ab.costHealth ?? 0) > 0 && s.players[me].health <= (ab.costHealth ?? 0)) return;
       if (ab.target) {
-        for (const uid of validPermTargets(s, me, ab.target)) {
+        for (const uid of validPermTargets(s, me, ab.target, perm.uid)) {
           out.push({ t: 'activate', sourceUid: perm.uid, index, targetUids: [uid] });
         }
       } else {
@@ -146,10 +147,11 @@ function beginnerAction(s: GameState, me: PlayerId, rand: () => number): GameAct
             blocks.push({ blockerUid: b.uid, attackerUid: pick.uid });
           }
         }
-        const test = applyAction(s, { t: 'blockers', blocks });
-        if (test !== s) return { t: 'blockers', blocks };
+        const repaired = ensureChallengeBlocks(s, me, blocks);
+        const test = applyAction(s, { t: 'blockers', blocks: repaired });
+        if (test !== s) return { t: 'blockers', blocks: repaired };
       }
-      return { t: 'blockers', blocks: [] };
+      return { t: 'blockers', blocks: ensureChallengeBlocks(s, me, []) };
     }
     case 'discard-dawn': {
       const excess = s.players[me].hand.length - 7;
@@ -186,9 +188,9 @@ function casualAction(s: GameState, me: PlayerId, rand: () => number): GameActio
     }
     return { t: 'attackers', attacks: [] };
   }
-  // sometimes misses a block
+  // sometimes misses a block (Challenge attackers still get blocked — rules are rules)
   if (p.kind === 'blockers' && rand() < 0.2) {
-    return { t: 'blockers', blocks: [] };
+    return { t: 'blockers', blocks: ensureChallengeBlocks(s, me, []) };
   }
   return base;
 }
@@ -251,8 +253,17 @@ function sideScore(s: GameState, p: PlayerId): number {
     s.players[p].health +
     2 * s.players[p].hand.length +
     s.players[p].echoes +
-    myCreatures(s, p).reduce((n, c) => n + 1.5 * eff(s, c).atk + eff(s, c).hp - c.markedDamage, 0) +
-    3 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length
+    // creatures: stats + shields + accumulated growth (investment protection)
+    myCreatures(s, p).reduce(
+      (n, c) =>
+        n + 1.5 * eff(s, c).atk + eff(s, c).hp - c.markedDamage + 0.6 * c.shield + 1.2 * c.counters,
+      0,
+    ) +
+    3 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length +
+    // Edicts deny the opponent's cheap offense; scheduled effects are pending value
+    1.5 * s.battlefield.filter((x) => x.controller === p && getCard(x.cardId).edict).length +
+    0.8 * s.scheduled.filter((it) => it.byPlayer === p).length -
+    0.8 * s.scheduled.filter((it) => it.byPlayer !== p).length
   );
 }
 

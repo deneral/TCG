@@ -19,6 +19,7 @@ import {
   fireEvent,
   fireSovereignPassive,
   kwVal,
+  markPermDamage,
 } from './core';
 import { getCard, SOVEREIGN_MAP } from './registry';
 import { CFG } from './constants';
@@ -89,7 +90,10 @@ function applyEffect(
       const perms = targetPerms(s, item, effect.target, controller);
       for (const perm of perms) {
         if (perm.type !== 'creature') continue;
-        perm.markedDamage += effect.n;
+        const through = markPermDamage(perm, effect.n);
+        if (through < effect.n) {
+          log(s, `${getCard(perm.cardId).name}'s Aegis absorbs ${effect.n - through} damage.`, 'effect', controller);
+        }
         perm.lastDamager = controller;
         perm.lastDamageCombat = false;
         log(
@@ -113,7 +117,10 @@ function applyEffect(
     case 'damageAllCreatures': {
       const victims = effect.who === 'opp' ? myCreatures(s, opp) : [...s.battlefield].filter((p) => p.type === 'creature');
       for (const perm of victims) {
-        perm.markedDamage += effect.n;
+        const through = markPermDamage(perm, effect.n);
+        if (through < effect.n) {
+          log(s, `${getCard(perm.cardId).name}'s Aegis absorbs ${effect.n - through} damage.`, 'effect', controller);
+        }
         perm.lastDamager = controller;
         perm.lastDamageCombat = false;
       }
@@ -317,6 +324,87 @@ function applyEffect(
       }
       break;
     }
+    case 'scry': {
+      // Foresee: deterministic policy — keep the castable-soonest card on top,
+      // send the rest to the bottom (most expensive first). Fully logged.
+      const p = s.players[controller];
+      const n = Math.min(effect.n, p.deck.length);
+      if (n === 0) {
+        log(s, `${item.name}: the deck is empty, nothing to Foresee.`, 'effect', controller);
+        break;
+      }
+      const seen = p.deck.slice(0, n);
+      log(s, `${sName(s, controller)} foresees: ${seen.map((c) => getCard(c.cardId).name).join(', ')}.`, 'effect', controller);
+      const sorted = [...seen].sort((a, b) => {
+        const da = getCard(a.cardId);
+        const db = getCard(b.cardId);
+        return da.essence - db.essence || da.name.localeCompare(db.name);
+      });
+      const keep = sorted[0];
+      const toBottom = sorted.slice(1).reverse(); // most expensive hits the bottom first
+      p.deck = [...p.deck.slice(n)];
+      p.deck.unshift(keep);
+      for (const c of toBottom) p.deck.push(c);
+      log(
+        s,
+        `${sName(s, controller)} keeps ${getCard(keep.cardId).name} on top; ${toBottom.map((c) => getCard(c.cardId).name).join(', ') || 'nothing'} goes to the bottom.`,
+        'effect',
+        controller,
+      );
+      break;
+    }
+    case 'copySpell': {
+      // Reflection: copy the top spell still on the stack (below this one).
+      // The copy is pushed on top: it resolves before the original.
+      const target = [...s.stack].reverse().find((st) => st.kind === 'spell');
+      if (!target) {
+        log(s, `${item.name}: no spell to reflect.`, 'effect', controller);
+        break;
+      }
+      const copy: StackItem = {
+        uid: newUid(s),
+        kind: 'spell',
+        name: `${target.name} (reflected)`,
+        controller,
+        cardId: target.cardId,
+        targetUids: [...target.targetUids],
+        targetPlayer: target.targetPlayer,
+        effects: [...target.effects],
+        isSpellType: target.isSpellType,
+      };
+      // a reflected creature/temple/... spell re-summons from nothing would be
+      // dupable: only reflect spells whose cast card is not needed (miracles /
+      // interventions carry their effects; permanents summon from castCard)
+      if (copy.isSpellType && copy.isSpellType !== 'miracle' && copy.isSpellType !== 'intervention') {
+        log(s, `${item.name} cannot reflect a permanent spell.`, 'effect', controller);
+        break;
+      }
+      s.stack.push(copy);
+      log(s, `${sName(s, controller)} reflects ${target.name} — the copy resolves first.`, 'effect', controller);
+      break;
+    }
+    case 'shield': {
+      const perms = targetPerms(s, item, effect.target, controller);
+      for (const perm of perms) {
+        if (perm.type !== 'creature') continue;
+        perm.shield += effect.n;
+        log(s, `${getCard(perm.cardId).name} gains an Aegis shield preventing the next ${effect.n} damage.`, 'effect', controller);
+      }
+      break;
+    }
+    case 'schedule': {
+      // Delay / Debt: queue the effects for a future turn boundary (visible in
+      // state, logged when it resolves — see runScheduled in engine.ts)
+      s.scheduled.push({
+        uid: newUid(s),
+        byPlayer: controller,
+        at: effect.at,
+        name: effect.text || item.name,
+        effects: effect.effects,
+      });
+      log(s, `${sName(s, controller)} schedules: ${effect.text}.`, 'effect', controller);
+      break;
+    }
   }
 }
 
@@ -398,6 +486,7 @@ export function createPermFromId(
     baseKw: def.keywords ? [...def.keywords] : [],
     buffs: [],
     counters: def.ritual?.counters ?? 0,
+    shield: 0,
     exhausted: false,
     sick: def.type === 'creature' && !def.keywords?.some((k) => k.id === 'haste'),
     usedThisTurn: [],

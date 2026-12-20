@@ -69,10 +69,12 @@ describe('content validation (suite A)', () => {
       ['WAR-M04', 'radiant'], // Benediction (was Second Wind)
       ['WAR-I01', 'radiant'], // Aegis of Light (was Shield of Faith)
       ['WAR-C11', 'radiant'], // Dawnguard Paladin (was Bloodsworn Paladin)
-      ['NAT-M05', 'radiant'], // Wellspring of Dawn
       ['NAT-C09', 'radiant'], // Luminous Warden (was Spirit of Renewal)
       ['NAT-C03', 'radiant'], // Bulwark of Thorns (was Thornwall Bramble)
     ];
+    // retired in Phase 3 (docs/PHASE3_CARD_AUDIT.md): pure-heal redundancy
+    expect(CARD_MAP['NAT-M05'], 'NAT-M05 retired in Phase 3').toBeUndefined();
+    expect(CARD_MAP['WLD-M06'], 'WLD-M06 retired in Phase 3').toBeUndefined();
     for (const [id, domain] of sameIdMigrations) {
       const card = CARD_MAP[id];
       expect(card, `${id} should exist`).toBeTruthy();

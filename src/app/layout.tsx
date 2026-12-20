@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import './tokens.css';
 
 export const metadata: Metadata = {
   title: 'Echoes of Eternity — The Shattered Realms',

@@ -6,7 +6,9 @@ import { UMBRAL_CARDS } from './cards/umbral';
 import { ASTRAL_CARDS } from './cards/astral';
 import { RADIANT_CARDS } from './cards/radiant';
 import { NEUTRAL_CARDS } from './cards/neutral';
+import { HYBRID_CARDS } from './cards/hybrids';
 import { SOVEREIGNS, SOVEREIGN_MAP } from './cards/sovereigns';
+import { CARD_LORE, REGION_MAP, FACTION_MAP, SPECIES_MAP, CHARACTER_MAP, PLANE, speciesFromSubtypes } from './lore';
 
 export { SOVEREIGNS, SOVEREIGN_MAP };
 
@@ -23,7 +25,14 @@ export const ALL_CARDS: CardDef[] = [
   ...ASTRAL_CARDS,
   ...RADIANT_CARDS,
   ...NEUTRAL_CARDS,
+  ...HYBRID_CARDS,
 ];
+
+// merge optional lore metadata onto each card (data only; the engine ignores it)
+for (const c of ALL_CARDS) {
+  const lore = CARD_LORE[c.id];
+  if (lore) Object.assign(c, lore, { species: speciesFromSubtypes(c.subtypes) });
+}
 
 /** Token pseudo-cards (not part of the deckbuilding pool). */
 export const TOKEN_CARDS: CardDef[] = [
@@ -190,6 +199,17 @@ export function countByType(domain: DomainId): Record<CardType, number> {
 export function contentErrors(): string[] {
   const errs: string[] = [];
   const ids = new Set<string>();
+  const CHOSEN_TARGET_KINDS = new Set([
+    'chosen',
+    'chosen-creature',
+    'chosen-creature-opp',
+    'chosen-creature-own',
+    'chosen-creature-or-sovereign',
+    'chosen-permanent',
+    'chosen-permanent-opp',
+    'attacking-or-blocking',
+    'chosen-attacker',
+  ]);
 
   // --- cards ---
   for (const c of ALL_CARDS) {
@@ -200,6 +220,13 @@ export function contentErrors(): string[] {
     if (!EXPANSION_MAP[c.expansion]) errs.push(`${tag}: unknown expansion '${c.expansion}'`);
     if (!TYPE_LABEL[c.type]) errs.push(`${tag}: unknown type '${c.type}'`);
     if (!c.name) errs.push(`${tag}: empty name`);
+    // lore metadata: every card has a plane, region, faction and art brief; references must resolve
+    if (c.plane !== PLANE.id) errs.push(`${tag}: missing or wrong plane '${c.plane}'`);
+    if (!c.region || !REGION_MAP[c.region]) errs.push(`${tag}: unknown region '${c.region}'`);
+    if (!c.faction || !FACTION_MAP[c.faction]) errs.push(`${tag}: unknown faction '${c.faction}'`);
+    if (c.species && !SPECIES_MAP[c.species]) errs.push(`${tag}: unknown species '${c.species}'`);
+    if (c.character && !CHARACTER_MAP[c.character]) errs.push(`${tag}: unknown character '${c.character}'`);
+    if (!c.art || c.art.length < 30) errs.push(`${tag}: missing illustration brief`);
     if (c.essence < 0 || c.essence > 10) errs.push(`${tag}: Essence cost ${c.essence} out of band`);
     if (c.type === 'creature') {
       if (!c.atk || c.atk <= 0) errs.push(`${tag}: creature must have positive Attack`);
@@ -213,6 +240,63 @@ export function contentErrors(): string[] {
       if (c.essence < 1) errs.push(`${tag}: permanent must cost at least 1 Essence`);
     }
     if (c.equipment && c.type !== 'relic') errs.push(`${tag}: equipment must be a Relic`);
+    // Phase 3 — hybrid cards
+    if (c.secondaryDomain) {
+      if (!PRIMARY_DOMAINS.includes(c.secondaryDomain)) {
+        errs.push(`${tag}: hybrid secondaryDomain '${c.secondaryDomain}' is not a primary domain`);
+      }
+      if (c.secondaryDomain === c.domain) errs.push(`${tag}: hybrid secondaryDomain equals its domain`);
+      if (c.domain === 'neutral') errs.push(`${tag}: neutral cards cannot be hybrids`);
+    }
+    // Phase 3 — edicts (Radiant)
+    if (c.edict) {
+      if (c.type !== 'temple' && c.type !== 'relic') {
+        errs.push(`${tag}: edicts must live on Temples or Relics`);
+      }
+      if (c.edict.oppMinAttackerCost < 1 || c.edict.oppMinAttackerCost > 8) {
+        errs.push(`${tag}: edict oppMinAttackerCost out of band (1-8)`);
+      }
+      if (!c.edict.text) errs.push(`${tag}: edict without text`);
+    }
+    // Phase 3 — new effect vocabulary bounds
+    const allCardEffects: { t: string }[] = [...(c.effects ?? [])];
+    for (const tr of c.triggers ?? []) {
+      for (const e of tr.effects) allCardEffects.push(e);
+      if (tr.costHealth !== undefined && (tr.costHealth < 1 || tr.costHealth > 5)) {
+        errs.push(`${tag}: costHealth ${tr.costHealth} out of band (1-5)`);
+      }
+    }
+    for (const ab of c.activated ?? []) {
+      for (const e of ab.effects) allCardEffects.push(e);
+      if (ab.costHealth !== undefined && (ab.costHealth < 1 || ab.costHealth > 5)) {
+        errs.push(`${tag}: costHealth ${ab.costHealth} out of band (1-5)`);
+      }
+    }
+    if (c.ritual?.final) for (const e of c.ritual.final) allCardEffects.push(e);
+    for (const e of allCardEffects) {
+      if (e.t === 'scry') {
+        const n = (e as unknown as { n: number }).n;
+        if (n < 1 || n > 4) errs.push(`${tag}: scry n out of band (1-4)`);
+      }
+      if (e.t === 'shield') {
+        const n = (e as unknown as { n: number }).n;
+        if (n < 1 || n > 6) errs.push(`${tag}: shield n out of band (1-6)`);
+      }
+      if (e.t === 'schedule') {
+        const sch = e as unknown as { at: string; effects: { t: string; target?: { kind: string } }[]; text: string };
+        if (!['nextCreation', 'nextDawn', 'oppNextCreation', 'oppNextDawn'].includes(sch.at)) {
+          errs.push(`${tag}: schedule at '${sch.at}' is invalid`);
+        }
+        if (!sch.effects || sch.effects.length === 0) errs.push(`${tag}: schedule without effects`);
+        if (!sch.text) errs.push(`${tag}: schedule without text`);
+        for (const inner of sch.effects ?? []) {
+          if (inner.target && CHOSEN_TARGET_KINDS.has(inner.target.kind)) {
+            errs.push(`${tag}: scheduled effects cannot use chosen targets (targets are captured later)`);
+          }
+          if (inner.t === 'schedule') errs.push(`${tag}: scheduled effects cannot nest schedules`);
+        }
+      }
+    }
     if (c.type === 'ritual' && !c.ritual) errs.push(`${tag}: ritual card without ritual spec`);
     if (c.ritual && c.type !== 'ritual' && !c.triggers) {
       errs.push(`${tag}: ritual spec on a non-ritual card without triggers`);

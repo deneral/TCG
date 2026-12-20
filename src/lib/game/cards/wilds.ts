@@ -1,11 +1,12 @@
 import type { CardDef } from '../types';
 
 // ============================================================
-// WILDS OF THE ETERNAL — 36 cards (Core Set: The Shattered Realms)
-// 16 creatures / 4 temples / 3 relics / 5 miracles / 4 interventions / 4 rituals
-// Migrated from the former Nature domain (IDs kept stable; NAT-C03
-// and NAT-C09 moved to the Radiant Order, NAT-M04 and NAT-I04 to
-// the Astral Conclave — see docs/REWORK_AUDIT.md).
+// WILDS OF THE ETERNAL — 40 cards (Core Set: The Shattered Realms)
+// 21 creatures / 4 temples / 3 relics / 5 miracles / 4 interventions / 3 rituals
+// Migrated from the former Nature domain (IDs kept stable). Phase 3:
+// +Bloom/Migration/Overgrowth/Symbiosis designs (Everbloom Sapling,
+// Wandering Grove, Chameleon Colossus, Symbiotic Surge, Elder Grove
+// Council); WLD-M06 Overgrowth retired (redundant with NAT-M01).
 // ============================================================
 
 export const WILDS_CARDS: CardDef[] = [
@@ -151,9 +152,9 @@ export const WILDS_CARDS: CardDef[] = [
     essence: 7,
     atk: 6,
     hp: 8,
-    keywords: [{ id: 'guard' }, { id: 'reach' }],
+    keywords: [{ id: 'reach' }],
     rarity: 'rare',
-    text: 'Guard. Reach.',
+    text: 'Reach.',
   },
   {
     id: 'NAT-C12',
@@ -177,7 +178,7 @@ export const WILDS_CARDS: CardDef[] = [
     subtypes: ['Plant', 'Titan'],
     expansion: 'core',
     essence: 8,
-    atk: 7,
+    atk: 6,
     hp: 8,
     keywords: [{ id: 'trample' }],
     triggers: [
@@ -260,8 +261,8 @@ export const WILDS_CARDS: CardDef[] = [
     subtypes: ['Beast'],
     expansion: 'core',
     essence: 2,
-    atk: 3,
-    hp: 2,
+    atk: 2,
+    hp: 3,
     rarity: 'common',
     text: '',
     flavor: 'It sleeps standing, and grows while it sleeps.',
@@ -353,9 +354,9 @@ export const WILDS_CARDS: CardDef[] = [
     subtypes: ['Relic'],
     expansion: 'core',
     essence: 3,
-    static: { atk: 1, hp: 1, subtypes: ['Beast'], text: 'Beasts you control get +1/+1.' },
+    static: { atk: 1, subtypes: ['Beast'], text: 'Beasts you control get +1 Attack.' },
     rarity: 'uncommon',
-    text: 'Beasts you control get +1/+1.',
+    text: 'Beasts you control get +1 Attack.',
   },
   {
     id: 'NAT-R02',
@@ -440,19 +441,6 @@ export const WILDS_CARDS: CardDef[] = [
     effects: [{ t: 'destroy', target: { kind: 'chosen-creature' } }],
     rarity: 'uncommon',
     text: 'Destroy target creature.',
-  },
-  {
-    id: 'WLD-M06',
-    name: 'Overgrowth',
-    type: 'miracle',
-    domain: 'wilds',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 2,
-    effects: [{ t: 'buff', hp: 4, target: { kind: 'chosen-creature' }, dur: 'perm' }],
-    rarity: 'common',
-    text: 'Target creature gets +4 Health permanently.',
-    flavor: 'Patience, then canopy.',
   },
   {
     id: 'WLD-M07',
@@ -633,5 +621,117 @@ export const WILDS_CARDS: CardDef[] = [
     rarity: 'rare',
     text: 'When you declare an attack with 2 or more creatures, your creatures get +1 Attack until Dawn.',
     flavor: 'One horn. Every throat answers.',
+  },
+
+  // ---------- Phase 3 additions ----------
+  {
+    id: 'WLD-C21',
+    name: 'Everbloom Sapling',
+    type: 'creature',
+    domain: 'wilds',
+    subtypes: ['Plant', 'Spirit'],
+    expansion: 'core',
+    essence: 1,
+    atk: 1,
+    hp: 3,
+    triggers: [
+      {
+        event: 'creation',
+        effects: [{ t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'perm' }],
+        text: 'At your Creation, this creature gains +1/+1 permanently.',
+      },
+    ],
+    rarity: 'common',
+    text: 'At your Creation, this creature gains +1/+1 permanently.',
+    flavor: 'Cut it, burn it, salt the earth — it remembers being a forest.',
+  },
+  {
+    id: 'WLD-C22',
+    name: 'Wandering Grove',
+    type: 'creature',
+    domain: 'wilds',
+    subtypes: ['Plant', 'Titan'],
+    expansion: 'core',
+    essence: 3,
+    atk: 2,
+    hp: 4,
+    triggers: [
+      {
+        event: 'summoned',
+        effects: [{ t: 'essence', n: 1, temp: true }],
+        text: 'When summoned, gain 1 temporary Essence.',
+      },
+    ],
+    activated: [
+      {
+        name: 'Migrate',
+        essence: 1,
+        exhaust: true,
+        timing: 'creation',
+        effects: [{ t: 'bounce', target: { kind: 'self' } }],
+        text: '1 Essence, exhaust: return this creature to its owner\u2019s hand.',
+      },
+    ],
+    rarity: 'uncommon',
+    text: 'When summoned, gain 1 temporary Essence. 1 Essence, exhaust: return this creature to its owner\u2019s hand.',
+    flavor: 'The grove was here before the road, and will be here after.',
+  },
+  {
+    id: 'WLD-C23',
+    name: 'Chameleon Colossus',
+    type: 'creature',
+    domain: 'wilds',
+    subtypes: ['Beast', 'Titan'],
+    expansion: 'core',
+    essence: 5,
+    atk: 3,
+    hp: 5,
+    keywords: [{ id: 'guard' }],
+    triggers: [
+      {
+        event: 'creation',
+        effects: [{ t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'perm' }],
+        text: 'At your Creation, this creature gains +1/+1 permanently.',
+      },
+    ],
+    rarity: 'rare',
+    text: 'Guard. At your Creation, this creature gains +1/+1 permanently.',
+    flavor: 'You have been walking on its back for an hour.',
+  },
+  {
+    id: 'WLD-M08',
+    name: 'Symbiotic Surge',
+    type: 'miracle',
+    domain: 'wilds',
+    subtypes: ['Miracle'],
+    expansion: 'core',
+    essence: 3,
+    effects: [
+      { t: 'buffOwn', atk: 2, hp: 2, dur: 'dawn', subtypes: ['Beast', 'Plant', 'Spirit'] },
+    ],
+    rarity: 'uncommon',
+    text: 'Your Beasts, Plants and Spirits get +2/+2 until Dawn.',
+    flavor: 'The forest lends itself to itself.',
+  },
+  {
+    id: 'WLD-T05',
+    name: 'Elder Grove Council',
+    type: 'temple',
+    domain: 'wilds',
+    subtypes: ['Temple'],
+    expansion: 'core',
+    essence: 4,
+    triggers: [
+      {
+        event: 'creation',
+        oncePerTurn: true,
+        cond: 'control4Creatures',
+        effects: [{ t: 'draw', n: 1, who: 'self' }],
+        text: 'At your Creation, if you control 4 or more creatures, draw a card.',
+      },
+    ],
+    rarity: 'rare',
+    text: 'At your Creation, if you control 4 or more creatures, draw a card.',
+    flavor: 'Four voices or more, and the forest votes.',
   },
 ];

@@ -1,7 +1,7 @@
 import type { CardDef } from '../types';
 
 // ============================================================
-// NEUTRAL cards (9): playable in any domain deck
+// NEUTRAL cards (13): playable in any domain deck
 // 3 creatures / 1 temple / 2 relics / 1 miracle / 1 intervention / 1 ritual
 // ============================================================
 
@@ -138,5 +138,100 @@ export const NEUTRAL_CARDS: CardDef[] = [
     counterRestriction: 'any',
     rarity: 'rare',
     text: 'Counter target spell on the stack.',
+  },
+
+  // ---------- Phase 3 additions ----------
+  {
+    id: 'NEU-C04',
+    name: 'Road Watchman',
+    type: 'creature',
+    domain: 'neutral',
+    subtypes: ['Mortal'],
+    expansion: 'core',
+    essence: 2,
+    atk: 2,
+    hp: 3,
+    rarity: 'common',
+    text: '',
+    flavor: 'He watches the road. The road watches back.',
+  },
+  {
+    id: 'NEU-C05',
+    name: 'Cairn Broker',
+    type: 'creature',
+    domain: 'neutral',
+    subtypes: ['Mortal', 'Merchant'],
+    expansion: 'core',
+    essence: 3,
+    atk: 2,
+    hp: 3,
+    triggers: [
+      {
+        event: 'summoned',
+        effects: [
+          { t: 'draw', n: 1, who: 'self' },
+          { t: 'draw', n: 1, who: 'opp' },
+        ],
+        text: 'When summoned, each player draws a card.',
+      },
+    ],
+    rarity: 'uncommon',
+    text: 'When summoned, each player draws a card.',
+    flavor: 'Fair to a fault. The fault is priced in.',
+  },
+  {
+    id: 'NEU-M02',
+    name: 'Fresh Supplies',
+    type: 'miracle',
+    domain: 'neutral',
+    subtypes: ['Miracle'],
+    expansion: 'core',
+    essence: 2,
+    effects: [
+      { t: 'draw', n: 1, who: 'self' },
+      { t: 'discardWorst', n: 1 },
+    ],
+    rarity: 'common',
+    text: 'Draw a card, then discard the most expensive card in your hand.',
+    flavor: 'New stock means the old stock is someone else\u2019s problem.',
+  },
+  {
+    id: 'NEU-T02',
+    name: 'Waystation Camp',
+    type: 'temple',
+    domain: 'neutral',
+    subtypes: ['Temple'],
+    expansion: 'core',
+    essence: 3,
+    triggers: [
+      {
+        event: 'creation',
+        oncePerTurn: true,
+        effects: [{ t: 'essence', n: 1, temp: true }],
+        text: 'At your Creation, gain 1 temporary Essence.',
+      },
+    ],
+    rarity: 'common',
+    text: 'At your Creation, gain 1 temporary Essence.',
+    flavor: 'Everyone is welcome at the fire. Everyone pays at the fire.',
+  },
+  {
+    id: 'NEU-R03',
+    name: 'Signal Horn',
+    type: 'relic',
+    domain: 'neutral',
+    subtypes: ['Relic'],
+    expansion: 'core',
+    essence: 2,
+    triggers: [
+      {
+        event: 'attackDeclared2',
+        effects: [{ t: 'buffOwn', atk: 1, dur: 'dawn' }],
+        text: 'When you declare an attack with 2 or more creatures, your creatures get +1 Attack until Dawn.',
+      },
+    ],
+    rarity: 'uncommon',
+    text: 'When you declare an attack with 2 or more creatures, your creatures get +1 Attack until Dawn.',
+    flavor: 'One note, and every banner on the road remembers its orders.',
   },
 ];

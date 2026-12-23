@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { GameState, PlayerId } from '@/lib/game/types';
-import { SOVEREIGN_MAP } from '@/lib/game/registry';
+import { getCard } from '@/lib/game/registry';
 import { DOMAIN_THEMES } from '@/components/ui/tokens';
 import { SovereignPortrait } from '@/components/ui/CardArtwork';
 
@@ -22,9 +22,7 @@ export function MatchReport({
 }) {
   const [showLog, setShowLog] = useState(false);
   const report = s.stats;
-  const sov0 = SOVEREIGN_MAP[s.players[0].sovereignId]!;
-  const sov1 = SOVEREIGN_MAP[s.players[1].sovereignId]!;
-  const sovs = [sov0, sov1];
+  const sovs = [getCard(s.players[0].sovereign.cardId), getCard(s.players[1].sovereign.cardId)];
   const iWon = report.winner === 0;
   const draw = report.winner === 'draw';
 
@@ -34,14 +32,12 @@ export function MatchReport({
     ['Final Health', ...report.finalHealth.map((h) => String(Math.max(0, h)))],
     ['Essence spent', ...report.stats.map((st) => String(st.essenceSpent))],
     ['Essence available (total)', ...report.stats.map((st) => String(st.essenceTotal))],
-    ['Echoes generated', ...report.stats.map((st) => String(st.echoesGenerated))],
-    ['Echoes spent', ...report.stats.map((st) => String(st.echoesSpent))],
     ['Cards drawn', ...report.stats.map((st) => String(st.cardsDrawn))],
     ['Creatures lost', ...report.stats.map((st) => String(st.creaturesLost))],
     ['Creatures destroyed (enemy)', ...report.stats.map((st) => String(st.creaturesKilled))],
     ['Spells cast', ...report.stats.map((st) => String(st.spellsCast))],
     ['Interventions cast', ...report.stats.map((st) => String(st.interventionsCast))],
-    ['Ascendant Powers', ...report.stats.map((st) => String(st.powers))],
+    ['Sovereign abilities', ...report.stats.map((st) => String(st.sovereignAbilities))],
     ['Damage dealt to Sovereign', ...report.stats.map((st) => String(st.damageDealtToSovereign))],
   ];
 
@@ -91,7 +87,7 @@ export function MatchReport({
                     opacity: report.winner === null || report.winner === i || draw ? 1 : 0.5,
                   }}
                 >
-                  <SovereignPortrait domain={sov.domain} seedKey={sov.id} />
+                  <SovereignPortrait domain={sov.domain} seedKey={`sov-${sov.id}`} />
                 </div>
                 <span className="text-xs font-semibold" style={{ color: theme.soft }}>
                   {sov.name.split(',')[0]}

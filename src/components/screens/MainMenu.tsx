@@ -26,7 +26,7 @@ export function MainMenu({ go }: { go: (r: Route) => void }) {
         <div className="menu-kicker">The Shattered Realms</div>
         <h1 className="display menu-logo">Echoes of Eternity</h1>
         <div className="glow-line" style={{ width: 240, margin: '14px 0' }} />
-        <p className="menu-tag">Five domains contend for what remains of a broken world. <span className="gold">Essence is given — Echoes are earned.</span></p>
+        <p className="menu-tag">Five domains contend for what remains of a broken world. <span className="gold">One resource — Essence. One commander — your Sovereign.</span></p>
         {history.length ? (
           <div className="menu-stat" aria-label="Your record">
             Record <b>{wins}</b>–<b>{history.length - wins}</b> in your last {history.length} duel{history.length === 1 ? '' : 's'}

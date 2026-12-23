@@ -2,7 +2,8 @@
 import Link from 'next/link';
 
 import { useMemo, useState } from 'react';
-import { ALL_CARDS, SOVEREIGNS, DOMAIN_MAP, EXPANSIONS, TYPE_LABEL, DOMAIN_OF_SOVEREIGN } from '@/lib/game/registry';
+import { ALL_CARDS, DOMAIN_MAP, EXPANSIONS, TYPE_LABEL } from '@/lib/game/registry';
+import { colorsOfCard, COLOR_IDS, COLOR_META } from '@/lib/game/colors';
 import { CardView, DomainSigil, kwLabel } from '@/components/CardView';
 import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
 import type { CardDef, DomainId, KeywordId } from '@/lib/game/types';
@@ -28,7 +29,7 @@ export default function Catalog() {
   const [domainFilter, setDomainFilter] = useState<DomainId | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [expansionFilter, setExpansionFilter] = useState<string>('all');
-  const [sovereignFilter, setSovereignFilter] = useState<string>('all');
+  const [colorFilter, setColorFilter] = useState<string>('all');
   const [costFilter, setCostFilter] = useState<string>('all');
   const [keywordFilter, setKeywordFilter] = useState<KeywordId | 'all'>('all');
   const [search, setSearch] = useState('');
@@ -41,9 +42,13 @@ export default function Catalog() {
     if (domainFilter !== 'all') list = list.filter((c) => c.domain === domainFilter);
     if (typeFilter !== 'all') list = list.filter((c) => c.type === typeFilter);
     if (expansionFilter !== 'all') list = list.filter((c) => c.expansion === expansionFilter);
-    if (sovereignFilter !== 'all') {
-      const dom = DOMAIN_OF_SOVEREIGN[sovereignFilter];
-      list = list.filter((c) => c.domain === dom || c.domain === 'neutral');
+    if (colorFilter !== 'all') {
+      // color-identity legality (Phase 5): a card matches when it shares at
+      // least one color with the selected color (or is Neutral/colorless)
+      list = list.filter((c) => {
+        const ids = colorsOfCard(c);
+        return ids.length === 0 || ids.includes(colorFilter as never);
+      });
     }
     if (costFilter !== 'all') {
       list = list.filter((c) => (costFilter === '6+' ? c.essence >= 6 : String(c.essence) === costFilter));
@@ -80,13 +85,13 @@ export default function Catalog() {
         );
     }
     return out;
-  }, [domainFilter, typeFilter, expansionFilter, sovereignFilter, costFilter, keywordFilter, search, sort]);
+  }, [domainFilter, typeFilter, expansionFilter, colorFilter, costFilter, keywordFilter, search, sort]);
 
   const activeFilters =
     (domainFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'all' ? 1 : 0) +
     (expansionFilter !== 'all' ? 1 : 0) +
-    (sovereignFilter !== 'all' ? 1 : 0) +
+    (colorFilter !== 'all' ? 1 : 0) +
     (costFilter !== 'all' ? 1 : 0) +
     (keywordFilter !== 'all' ? 1 : 0) +
     (search.trim() ? 1 : 0);
@@ -95,7 +100,7 @@ export default function Catalog() {
     setDomainFilter('all');
     setTypeFilter('all');
     setExpansionFilter('all');
-    setSovereignFilter('all');
+    setColorFilter('all');
     setCostFilter('all');
     setKeywordFilter('all');
     setSearch('');
@@ -112,7 +117,7 @@ export default function Catalog() {
         <div className="screen-title">
           <div className="display">Collection</div>
           <div className="screen-sub">
-            {ALL_CARDS.length} cards · {SOVEREIGNS.length} Sovereigns · The Shattered Realms
+            {ALL_CARDS.length} cards · every creature can be a Sovereign · The Shattered Realms
           </div>
         </div>
         <div className="screen-actions">
@@ -166,17 +171,23 @@ export default function Catalog() {
             ))}
           </div>
           <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Sovereign:</span>
-            <button className={btn(sovereignFilter === 'all')} onClick={() => setSovereignFilter('all')}>all</button>
-            {SOVEREIGNS.map((sv) => (
+            <span className="text-[11px] w-16" style={{ color: 'var(--ink-dim)' }}>Color:</span>
+            <button className={btn(colorFilter === 'all')} onClick={() => setColorFilter('all')} title="Every card">all</button>
+            {COLOR_IDS.map((cid) => (
               <button
-                key={sv.id}
-                className={btn(sovereignFilter === sv.id)}
-                onClick={() => setSovereignFilter(sv.id)}
-                title={`Cards legal in ${sv.name}'s deck`}
+                key={cid}
+                className={btn(colorFilter === cid)}
+                onClick={() => setColorFilter(cid)}
+                title={`Cards sharing the ${COLOR_META[cid].name} color (legal with a ${COLOR_META[cid].name} Sovereign)`}
               >
-                <DomainSigil domain={sv.domain} size={12} />
-                {sv.name.split(',')[0]}
+                <span
+                  style={{
+                    display: 'inline-block', width: 9, height: 9, borderRadius: '50%', marginRight: 4,
+                    background: `linear-gradient(135deg, ${COLOR_META[cid].soft}, ${COLOR_META[cid].color})`,
+                    boxShadow: `0 0 4px ${COLOR_META[cid].color}aa`,
+                  }}
+                />
+                {COLOR_META[cid].name}
               </button>
             ))}
           </div>

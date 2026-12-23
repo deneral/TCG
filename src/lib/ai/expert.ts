@@ -64,7 +64,7 @@ function determinize(s: GameState, me: PlayerId, rand: () => number): GameState 
 function value(s: GameState, me: PlayerId): number {
   if (s.winner !== null) return s.winner === me ? 1 : s.winner === 'draw' ? 0.5 : 0;
   const side = (p: PlayerId) =>
-    s.players[p].health + 1.5 * s.players[p].hand.length + 0.7 * s.players[p].echoes +
+    s.players[p].health + 1.5 * s.players[p].hand.length + 0.4 * s.players[p].essence +
     myCreatures(s, p).reduce((n, c) => n + 1.5 * eff(s, c).atk + eff(s, c).hp - c.markedDamage, 0) +
     2.5 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length;
   return 1 / (1 + Math.exp((side(other(me)) - side(me)) / 12));

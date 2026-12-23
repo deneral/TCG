@@ -246,8 +246,21 @@ export const RADIANT_CARDS: CardDef[] = [
         text: 'When summoned, heal 5.',
       },
     ],
+    activated: [
+      {
+        name: 'Light of Dawn',
+        essence: 2,
+        oncePerTurn: true,
+        timing: 'any',
+        effects: [
+          { t: 'heal', n: 2, who: 'self' },
+          { t: 'buffOwn', hp: 1, dur: 'dawn' },
+        ],
+        text: '2 Essence, once per turn: heal 2 and your creatures get +0/+1 until Dawn.',
+      },
+    ],
     rarity: 'rare',
-    text: 'Vigilance. When summoned, heal 5.',
+    text: 'Vigilance. When summoned, heal 5. Light of Dawn — 2 Essence, once per turn: heal 2 and your creatures get +0/+1 until Dawn.',
     flavor: 'The Order does not pray for dawn. It schedules one.',
   },
   // --- migrated from Flame (domain migration 2026) ---

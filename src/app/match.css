@@ -4,6 +4,16 @@
   padding: calc(env(safe-area-inset-top) + 4px) var(--edge-r) 4px var(--edge-l); }
 .match-field { padding: 8px var(--edge-r) 4px var(--edge-l); }
 .match-rift { flex: 0 0 auto; min-height: 44px; }
+/* Phase 4: the rift grows to host the graphical card stack while spells wait */
+.match-rift.rift-open { min-height: 136px; align-items: stretch; }
+.match-rift.rift-open .panel { min-height: 128px; align-items: stretch; transition: min-height 220ms var(--ease-out, ease); }
+@media (orientation: portrait), (max-width: 860px) {
+  .match-rift.rift-open { min-height: 112px; }
+  .match-rift.rift-open .panel { min-height: 104px; }
+  .stack-slot-card { --cw: 64px; }
+  .stack-ghost { --cw: 64px; }
+  .stack-depth-edge { height: 78px; }
+}
 .match-bottom { border-top: 1px solid rgba(212,175,55,0.16); padding: 2px var(--edge-r) max(8px, env(safe-area-inset-bottom)) var(--edge-l); }
 .match-hand { height: 206px; }
 .match-menu { width: 420px; max-width: 94vw; padding: 18px; display: flex; flex-direction: column; gap: 8px; }

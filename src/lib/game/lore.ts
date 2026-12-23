@@ -330,6 +330,15 @@ const ROWS: Record<string, Row> = {
   'NEU-R02': ['fault-roads', 'faultroad-guilds', 'Traveler’s talisman hanging from a pack, small charms from many lands'],
   'NEU-M01': ['cairnmarket', 'old-concordance', 'Purge the Profane: a white ritual blade slicing a temple, relic and rite into pieces'],
   'NEU-I01': ['cairnmarket', 'old-concordance', 'Unraveling: a spell unthreading into loose light as a bronze rune-key turns'],
+
+  // ---- Prismatic (multicolor, Phase 5) ----
+  'MUL-C01': ['the-drift', 'celestial-host', 'Vesperion gliding through a night sky cracked with starlight, scales catching constellations, ember-trail behind'],
+  'MUL-C02': ['ashen-marches', 'last-silence', 'Morrigane in funeral armor walking a burned battlefield, censer of grave-smoke and sparks at her hip'],
+  'MUL-C03': ['lantern-bridges', 'order-of-dawn', 'Aurvane, an antlered hart of dawnlight standing on a bridge at first light, dew turning to gold around it'],
+  'MUL-C04': ['mirewood', 'gravekeepers', 'Vessaly tending a garden of grave-mounds in bloom, bone-white flowers, spade resting against a marker'],
+  'MUL-C05': ['suspended-ruins', 'seraphic-host', 'Seraphel hovering in a fracture of ruined sky, wings of charted starlight, a shield of constellation-lines'],
+  'MUL-C06': ['verdant-deep', 'moss-circle', 'The Nightbloom Heart: one enormous flower open in dark grove light, three colors of pollen drifting'],
+  'MUL-C07': ['fault-roads', 'old-concordance', 'Ilyara at the crossing of all five roads, cloak of five colors, sky mending itself above her'],
 };
 
 /** flavor text for cards that do not define their own; never overrides an existing flavor */

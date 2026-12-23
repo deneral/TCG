@@ -1,5 +1,15 @@
 # Browser verification (Phase 3)
 
+> **Phase 4 addendum**: `scripts/e2e/phase4.py` extends this infrastructure with
+> interactive verification of the colored Echo display, the identity selector
+> (single/two/five color), the graphical card stack (empty / spell card /
+> trigger plaque / deep stack / inspection), and the combat arrows — including
+> geometry inspection of the rendered SVG paths (attack edge-to-edge, AI arrows
+> targeting the human Sovereign, provisional and confirmed block arrows).
+> All Phase 4 checks passed on iPad landscape 1194x834, iPad portrait 834x1194
+> and desktop 1440x900 with zero console errors; screenshots live in
+> `scripts/e2e/p4-shots/` and results in `docs/PHASE4_IMPLEMENTATION_REPORT.md`.
+
 Method: Playwright + Chromium against the static export (`out/`), touch input enabled. **No physical iPad was available**; every result below is from tablet viewport emulation (iPad CSS sizes), not real hardware. Safari-specific behavior (safe-area insets on notched devices, momentum scrolling, on-screen browser chrome) is therefore unverified.
 
 Reproduce: `npm run build`, then `scripts/e2e/serve-and-run.sh scripts/e2e/sweep.py` (serves `out/` on :8123 for the duration). Other scripts: `tour.py` (screens), `builder.py` (build, save, reload), `touch.py` (tap-to-arm, tap-to-play, long-press), `result.py` (concede, result, history), `sub.py` + `fonts.py` (GitHub Pages sub-path; serve a copy of `out/` under `/echoes-of-eternity/` on :8124).

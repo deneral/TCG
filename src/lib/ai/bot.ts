@@ -1,10 +1,10 @@
-import type { CombatAssignment, GameAction, GameState, Perm, PlayerId, TargetSpec } from '../game/types';
-import { eff, hasKw, other, getPerm, myCreatures } from '../game/core';
+import type { CombatAssignment, GameAction, GameState, ActivatedSpec, Perm, PlayerId, TargetSpec } from '../game/types';
+import { eff, hasKw, other, getPerm, myCreatures, sovereignOf } from '../game/core';
 import { getCard } from '../game/registry';
 import { castTargetRequirement, counterTargetNeeded } from '../game/engine';
 import { validPermTargets } from '../game/legality';
 import { canAttack, canBlock, guardCreatures } from '../game/combat';
-import { powerIsUseful, wardCostFor } from '../game/effects';
+import { bestDiscardCreature, wardCostFor } from '../game/effects';
 
 // ============================================================
 // Heuristic AI opponent ("Astral Echo"). Fully deterministic:
@@ -17,15 +17,7 @@ export function botAction(s0: GameState): GameAction {
   const p = s0.pending;
   if (!p) return { t: 'pass' };
   const me = p.player;
-  // cards whose Echo cost is not payable are invisible to the heuristics
-  // (they only reason about Essence); a read-only view avoids proposing them
-  let s = s0;
-  const pl = s0.players[me];
-  if (p.kind === 'priority' && pl.hand.some((c) => (getCard(c.cardId).echo ?? 0) > pl.echoes)) {
-    const players = [...s0.players] as GameState['players'];
-    players[me] = { ...pl, hand: pl.hand.filter((c) => (getCard(c.cardId).echo ?? 0) <= pl.echoes) };
-    s = { ...s0, players };
-  }
+  const s = s0;
   switch (p.kind) {
     case 'attackers':
       return { t: 'attackers', attacks: botAttackers(s, me) };
@@ -42,6 +34,23 @@ export function botAction(s0: GameState): GameAction {
 // ------------------------------------------------------------
 // Main phase + response windows
 // ------------------------------------------------------------
+
+/** Propose a cast with a legal target when the card requires one (the
+ *  historical stall class BUG-2026-09: a targeted spell proposed with no
+ *  target is rejected by the engine and the bot loops forever). */
+function withTarget(s: GameState, me: PlayerId, cardUid: number): GameAction | null {
+  const def = getCard(s.players[me].hand.find((c) => c.uid === cardUid)!.cardId);
+  const spec = castTargetRequirement(def);
+  if (!spec) return { t: 'playCard', cardUid, targetUids: [] };
+  if (spec.kind === 'chosen-creature-or-sovereign') {
+    const uids = validPermTargets(s, me, spec);
+    if (uids.length > 0) return { t: 'playCard', cardUid, targetUids: [uids[0]] };
+    return { t: 'playCard', cardUid, targetUids: [], targetPlayer: other(me) };
+  }
+  const uids = validPermTargets(s, me, spec);
+  if (uids.length === 0) return null; // no legal target: never propose
+  return { t: 'playCard', cardUid, targetUids: [uids[0]] };
+}
 
 function botPriority(s: GameState, me: PlayerId): GameAction {
   const isMyTurn = s.active === me;
@@ -197,7 +206,8 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     );
   });
   if (heal && s.players[me].health <= 12) {
-    return { t: 'playCard', cardUid: heal.uid, targetUids: [] };
+    const act = withTarget(s, me, heal.uid);
+    if (act) return act;
   }
 
   // 7) draw when out of cards
@@ -210,7 +220,8 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     );
   });
   if (draw && hand.length <= 2) {
-    return { t: 'playCard', cardUid: draw.uid, targetUids: [] };
+    const act = withTarget(s, me, draw.uid);
+    if (act) return act;
   }
 
   // 7.5) spare-mana spells: cheap burn, Sovereign damage, sacrifice outlets and
@@ -223,8 +234,9 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
   const ab = botAbility(s, me);
   if (ab) return ab;
 
-  // 9) Ascendant Power
-  if (canBotPower(s, me)) return { t: 'power' };
+  // 9) Sovereign ability from the command zone (Phase 5)
+  const sovAbility = botSovereignAbility(s, me);
+  if (sovAbility) return sovAbility;
 
   return { t: 'pass' };
 }
@@ -239,7 +251,7 @@ function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
   for (const c of p.hand) {
     const def = getCard(c.cardId);
     if (def.type !== 'miracle' && def.type !== 'intervention') continue;
-    if (def.essence > p.essence || (def.echo ?? 0) > p.echoes) continue;
+    if (def.essence > p.essence) continue;
     const effs = def.effects ?? [];
     if (effs.some((e) => e.t === 'counter' || e.t === 'bounce')) continue; // reactive tools stay in hand
     const spec = castTargetRequirement(def);
@@ -251,7 +263,6 @@ function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
     }
     // sacrifice outlets: only feed cheap fodder
     if (effs.some((e) => e.t === 'sacrifice')) {
-      if (p.echoes >= 5) continue;
       const fodder = mine
         .filter((x) => {
           const e = eff(s, x);
@@ -322,7 +333,7 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
           }
         }
       }
-      // Bone Altar offering: sacrifice fodder for Echoes (the value engine of
+      // Bone Altar offering: sacrifice fodder to draw (the value engine of
       // the Umbral sacrifice archetype)
       if (ab.name === 'offering' && ab.target) {
         const fodder = validPermTargets(s, me, ab.target)
@@ -332,7 +343,7 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
             const e = eff(s, x);
             return (e.atk <= 2 && e.hp <= 2) || x.cardId.startsWith('TKN-');
           });
-        if (fodder && s.players[me].echoes < 5) {
+        if (fodder) {
           return { t: 'activate', sourceUid: perm.uid, index, targetUids: [fodder.uid] };
         }
       }
@@ -364,11 +375,102 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
   return null;
 }
 
-function canBotPower(s: GameState, me: PlayerId): boolean {
+// ------------------------------------------------------------
+// Sovereign abilities (Phase 5): use the Sovereign's activated
+// abilities from the command zone with sensible targeting.
+// ------------------------------------------------------------
+
+function sovereignAbilityUseful(s: GameState, me: PlayerId, ab: ActivatedSpec): boolean {
   const p = s.players[me];
-  if (p.powerUsed || p.echoes < 4) return false;
-  if (s.phase !== 'creation' || s.active !== me) return false;
-  return powerIsUseful(s, me);
+  for (const e of ab.effects) {
+    switch (e.t) {
+      case 'damage':
+        return true; // pings/removal are live with any target
+      case 'damageSovereign':
+        return true; // burn is always live: reach over walls
+      case 'token':
+        return true;
+      case 'draw':
+        return p.hand.length <= 5 || p.essence > (ab.essence ?? 0) + 2;
+      case 'heal':
+        if (p.health < 24) return true;
+        break;
+      case 'buffOwn':
+        if (myCreatures(s, me).length >= 2) return true;
+        break;
+      case 'damageAllCreatures':
+        return true; // sweep clears the path or punishes a wide board
+      case 'returnFromDiscard':
+        if (bestDiscardCreature(s, me, e.maxEssence) !== null) return true;
+        break;
+      case 'discardRandom':
+        if (e.who === 'opp') return s.players[other(me)].hand.length > 0;
+        return false;
+      case 'essence':
+        return true;
+      default:
+        break;
+    }
+  }
+  return false;
+}
+
+function botSovereignAbility(s: GameState, me: PlayerId): GameAction | null {
+  if (s.phase !== 'creation' || s.active !== me) return null;
+  const sov = sovereignOf(s, me);
+  const def = getCard(sov.cardId);
+  const list = def.activated ?? [];
+  for (let index = 0; index < list.length; index++) {
+    const ab = list[index];
+    if (ab.timing === 'response') continue;
+    if (ab.sacrifice) continue; // sacrifice-cost abilities never work from the Sovereign zone
+    if (ab.oncePerTurn && sov.usedThisTurn.includes(ab.name)) continue;
+    if (ab.exhaust && sov.exhausted) continue;
+    const cost = ab.essence ?? 0;
+    const p = s.players[me];
+    if (cost > p.essence) continue;
+    // prefer developing the board first: hold the ability when a castable
+    // creature or spell remains in hand and Essence is tight
+    if (cost > 0 && p.essence - cost < 2) {
+      const pendingPlay = p.hand.some((c) => {
+        const d = getCard(c.cardId);
+        return d.essence <= p.essence - cost && d.type !== 'miracle' && d.type !== 'intervention';
+      });
+      if (pendingPlay) continue;
+    }
+    if (!sovereignAbilityUseful(s, me, ab)) continue;
+    // targeted abilities: pick sensible targets
+    if (ab.target) {
+      if (ab.target.kind === 'chosen-creature-own') {
+        const candidates = validPermTargets(s, me, ab.target)
+          .map((uid) => getPerm(s, uid))
+          .filter((x): x is Perm => !!x);
+        if (candidates.length === 0) continue;
+        const sacrifices = ab.effects.some((e) => e.t === 'sacrifice');
+        const pick = sacrifices
+          ? candidates.find((x) => {
+              const e = eff(s, x);
+              return (e.atk <= 2 && e.hp <= 2) || x.cardId.startsWith('TKN-') || x.markedDamage >= e.hp - 1;
+            })
+          : [...candidates].sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
+        if (pick) return { t: 'activate', sourceUid: sov.uid, index, targetUids: [pick.uid] };
+        continue;
+      }
+      if (ab.target.kind === 'chosen-creature-or-sovereign') {
+        const targets = validPermTargets(s, me, ab.target)
+          .map((uid) => getPerm(s, uid))
+          .filter((x): x is Perm => !!x);
+        const ping = ab.effects.find((e) => e.t === 'damage');
+        const n = ping && 'n' in ping ? ping.n : 1;
+        const killable = targets.find((x) => eff(s, x).hp - x.markedDamage <= n && eff(s, x).atk >= 2);
+        if (killable) return { t: 'activate', sourceUid: sov.uid, index, targetUids: [killable.uid] };
+        return { t: 'activate', sourceUid: sov.uid, index, targetUids: [], targetPlayer: other(me) };
+      }
+      if (validPermTargets(s, me, ab.target).length === 0) continue;
+    }
+    return { t: 'activate', sourceUid: sov.uid, index, targetUids: [] };
+  }
+  return null;
 }
 
 function findCounter(

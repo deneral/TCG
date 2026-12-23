@@ -70,12 +70,12 @@ export const ASTRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'summoned',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When summoned, gain 1 Echo.',
+        effects: [{ t: 'essence', n: 1, temp: true }],
+        text: 'When summoned, gain 1 temporary Essence.',
       },
     ],
     rarity: 'common',
-    text: 'When summoned, gain 1 Echo.',
+    text: 'When summoned, gain 1 temporary Essence.',
   },
   {
     id: 'AST-C04',
@@ -92,12 +92,12 @@ export const ASTRAL_CARDS: CardDef[] = [
       {
         event: 'blocked',
         oncePerTurn: true,
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When this creature blocks, gain 1 Echo. Once per turn.',
+        effects: [{ t: 'grantKw', kw: [{ id: 'ward', x: 1 }], target: { kind: 'self' }, dur: 'dawn' }],
+        text: 'When this creature blocks, it gains Ward 1 until Dawn. Once per turn.',
       },
     ],
     rarity: 'uncommon',
-    text: 'Guard. When this creature blocks, gain 1 Echo. Once per turn.',
+    text: 'Guard. When this creature blocks, it gains Ward 1 until Dawn. Once per turn.',
   },
   {
     id: 'AST-C06',
@@ -169,15 +169,15 @@ export const ASTRAL_CARDS: CardDef[] = [
     hp: 4,
     triggers: [
       {
-        event: 'echoGained',
+        event: 'miracleCast',
         effects: [
           { t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'perm' },
         ],
-        text: 'Whenever you gain an Echo, this creature gets +1/+1 permanently.',
+        text: 'Whenever you cast a Miracle, this creature gets +1/+1 permanently.',
       },
     ],
     rarity: 'rare',
-    text: 'Whenever you gain an Echo, this creature gets +1/+1 permanently.',
+    text: 'Whenever you cast a Miracle, this creature gets +1/+1 permanently.',
     flavor: 'Its coils redraw the map each night.',
   },
   {
@@ -234,12 +234,22 @@ export const ASTRAL_CARDS: CardDef[] = [
       },
       {
         event: 'dawn',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'At your Dawn, gain 1 Echo.',
+        effects: [{ t: 'heal', n: 1, who: 'self' }],
+        text: 'At your Dawn, heal 1.',
+      },
+    ],
+    activated: [
+      {
+        name: 'Astral Insight',
+        essence: 3,
+        oncePerTurn: true,
+        timing: 'any',
+        effects: [{ t: 'draw', n: 1, who: 'self' }],
+        text: '3 Essence, once per turn: draw a card.',
       },
     ],
     rarity: 'rare',
-    text: 'Flying. At your Creation, draw a card. At your Dawn, gain 1 Echo.',
+    text: 'Flying. At your Creation, draw a card. Astral Insight — 3 Essence, once per turn: draw a card.',
     flavor: 'The cataclysm left one word in the air. It has not finished saying it.',
   },
   {
@@ -255,8 +265,8 @@ export const ASTRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'summoned',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When summoned, gain 1 Echo.',
+        effects: [{ t: 'draw', n: 1, who: 'self' }],
+        text: 'When summoned, draw a card.',
       },
       {
         event: 'creation',
@@ -265,7 +275,7 @@ export const ASTRAL_CARDS: CardDef[] = [
       },
     ],
     rarity: 'uncommon',
-    text: 'When summoned, gain 1 Echo. At your Creation, gain 1 temporary Essence.',
+    text: 'When summoned, draw a card. At your Creation, gain 1 temporary Essence.',
   },
   {
     id: 'AST-C14',
@@ -294,12 +304,15 @@ export const ASTRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'summoned',
-        effects: [{ t: 'echo', n: 2 }],
-        text: 'When summoned, gain 2 Echoes.',
+        effects: [
+          { t: 'draw', n: 1, who: 'self' },
+          { t: 'essence', n: 1, temp: true },
+        ],
+        text: 'When summoned, draw a card and gain 1 temporary Essence.',
       },
     ],
     rarity: 'rare',
-    text: 'When summoned, gain 2 Echoes.',
+    text: 'When summoned, draw a card and gain 1 temporary Essence.',
   },
   {
     id: 'AST-C16',
@@ -316,13 +329,13 @@ export const ASTRAL_CARDS: CardDef[] = [
         event: 'summoned',
         effects: [
           { t: 'draw', n: 1, who: 'self' },
-          { t: 'echo', n: 1 },
+          { t: 'essence', n: 1, temp: true },
         ],
-        text: 'When summoned, draw a card and gain 1 Echo.',
+        text: 'When summoned, draw a card and gain 1 temporary Essence.',
       },
     ],
     rarity: 'rare',
-    text: 'When summoned, draw a card and gain 1 Echo.',
+    text: 'When summoned, draw a card and gain 1 temporary Essence.',
     flavor: 'It was assembled from every library that burned.',
   },
 
@@ -358,12 +371,12 @@ export const ASTRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'creation',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'At your Creation, gain 1 Echo.',
+        effects: [{ t: 'essence', n: 1, temp: true }],
+        text: 'At your Creation, gain 1 temporary Essence.',
       },
     ],
     rarity: 'rare',
-    text: 'At your Creation, gain 1 Echo.',
+    text: 'At your Creation, gain 1 temporary Essence.',
     flavor: 'Every word ever spoken here is still being spoken.',
   },
   {
@@ -603,12 +616,12 @@ export const ASTRAL_CARDS: CardDef[] = [
       autoSac: true,
       final: [
         { t: 'draw', n: 1, who: 'self' },
-        { t: 'echo', n: 2 },
+        { t: 'essence', n: 2, temp: true },
       ],
-      finalText: 'Draw a card and gain 2 Echoes.',
+      finalText: 'Draw a card and gain 2 temporary Essence.',
     },
     rarity: 'rare',
-    text: 'Countdown 2 (Creation). When the last counter is removed, draw a card and gain 2 Echoes.',
+    text: 'Countdown 2 (Creation). When the last counter is removed, draw a card and gain 2 temporary Essence.',
     flavor: 'The stars keep appointments.',
   },
   {

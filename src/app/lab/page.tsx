@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { TEST_DECKS } from '@/lib/game/decks';
 import { simulateSeries, simulateRoundRobin, simulateSovereignMatrix, type SeriesResult } from '@/lib/sim/simulate';
 import { DomainSigil } from '@/components/CardView';
-import { SOVEREIGN_MAP, DOMAIN_OF_SOVEREIGN } from '@/lib/game/registry';
+import { getCard } from '@/lib/game/registry';
+import { colorLabel, colorsOfCard } from '@/lib/game/colors';
 import { DOMAIN_THEMES } from '@/components/ui/tokens';
 import type { AiLevel } from '@/lib/ai/profiles';
 
@@ -183,7 +184,7 @@ export default function Lab() {
                   <th>&lt;5 turns</th>
                   <th>≥10 turns</th>
                   <th>Powers A/B</th>
-                  <th>Echoes A/B</th>
+                  <th>Essence spent A/B</th>
                   <th>Starter wins</th>
                 </tr>
               </thead>
@@ -221,10 +222,10 @@ export default function Lab() {
                       <td className="num">{r.gamesBeforeTurn5}</td>
                       <td className="num">{r.gamesTurn10Plus}</td>
                       <td className="num">
-                        {r.avgPowersA.toFixed(1)} / {r.avgPowersB.toFixed(1)}
+                        {r.avgSovereignAbilitiesA.toFixed(1)} / {r.avgSovereignAbilitiesB.toFixed(1)}
                       </td>
                       <td className="num">
-                        {r.avgEchoesGenA.toFixed(1)} / {r.avgEchoesGenB.toFixed(1)}
+                        {r.avgEssenceSpentA.toFixed(0)} / {r.avgEssenceSpentB.toFixed(0)}
                       </td>
                       <td className="num">{(r.startAdvantageA * 100).toFixed(0)}%</td>
                     </tr>
@@ -252,8 +253,8 @@ export default function Lab() {
                     <th>Wins</th>
                     <th>Win rate</th>
                     <th>Win-rate bar</th>
-                    <th>Avg echoes</th>
-                    <th>Avg powers</th>
+                    <th>Sovereign colors</th>
+                    <th>Avg sovereign abilities</th>
                     <th>Avg Essence spent</th>
                   </tr>
                 </thead>
@@ -261,29 +262,26 @@ export default function Lab() {
                   {TEST_DECKS.map((d) => {
                     let wins = 0;
                     let played = 0;
-                    let echoes = 0;
-                    let man = 0;
+                    let sovAb = 0;
                     let ess = 0;
                     for (const r of results) {
                       if (r.deckA === d.id) {
                         wins += r.winsA;
                         played += r.games;
-                        echoes += r.avgEchoesGenA * r.games;
-                        man += r.avgPowersA * r.games;
+                        sovAb += r.avgSovereignAbilitiesA * r.games;
                         ess += r.avgEssenceSpentA * r.games;
                       }
                       if (r.deckB === d.id) {
                         wins += r.winsB;
                         played += r.games;
-                        echoes += r.avgEchoesGenB * r.games;
-                        man += r.avgPowersB * r.games;
+                        sovAb += r.avgSovereignAbilitiesB * r.games;
                         ess += r.avgEssenceSpentB * r.games;
                       }
                     }
                     if (played === 0) return null;
                     const wr = wins / played;
                     const band = wr >= 0.45 && wr <= 0.55;
-                    const sov = SOVEREIGN_MAP[d.sovereign]!;
+                    const sov = getCard(d.sovereign);
                     const theme = DOMAIN_THEMES[sov.domain];
                     return (
                       <tr key={d.id}>
@@ -296,7 +294,7 @@ export default function Lab() {
                             <span style={{ color: theme.soft }}>{sov.name.split(',')[0]}</span>
                           </span>
                         </td>
-                        <td>{DOMAIN_OF_SOVEREIGN[d.sovereign]}</td>
+                        <td>{colorLabel(colorsOfCard(getCard(d.sovereign)))}</td>
                         <td className="num">{played}</td>
                         <td className="num">{wins}</td>
                         <td style={{ color: band ? 'var(--wilds)' : 'var(--flame)', fontWeight: 700 }} className="num">
@@ -314,8 +312,7 @@ export default function Lab() {
                             />
                           </div>
                         </td>
-                        <td className="num">{(echoes / played).toFixed(1)}</td>
-                        <td className="num">{(man / played).toFixed(1)}</td>
+                        <td className="num">{(sovAb / played).toFixed(1)}</td>
                         <td className="num">{(ess / played).toFixed(0)}</td>
                       </tr>
                     );
@@ -373,7 +370,7 @@ function MetricCard({ label, value, hint }: { label: string; value: string; hint
 
 function DeckPicker({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   const d = TEST_DECKS.find((x) => x.id === value)!;
-  const sov = SOVEREIGN_MAP[d.sovereign]!;
+  const sov = getCard(d.sovereign);
   return (
     <label className="flex items-center gap-2 text-xs">
       <span style={{ color: 'var(--ink-dim)' }}>{label}</span>
@@ -399,10 +396,8 @@ function LastMatchLog({ result }: { result: SeriesResult }) {
     ['Termination', last.termination],
     ['Final health', `${last.finalHealth[0]} / ${last.finalHealth[1]}`],
     ['Essence spent', `${last.stats[0].essenceSpent} / ${last.stats[1].essenceSpent}`],
-    ['Echoes generated', `${last.stats[0].echoesGenerated} / ${last.stats[1].echoesGenerated}`],
-    ['Echoes spent', `${last.stats[0].echoesSpent} / ${last.stats[1].echoesSpent}`],
     ['Cards drawn', `${last.stats[0].cardsDrawn} / ${last.stats[1].cardsDrawn}`],
-    ['Ascendant Powers', `${last.stats[0].powers} / ${last.stats[1].powers}`],
+    ['Sovereign abilities', `${last.stats[0].sovereignAbilities} / ${last.stats[1].sovereignAbilities}`],
     ['Creatures lost', `${last.stats[0].creaturesLost} / ${last.stats[1].creaturesLost}`],
     ['Damage to Sovereign', `${last.stats[0].damageDealtToSovereign} / ${last.stats[1].damageDealtToSovereign}`],
   ];

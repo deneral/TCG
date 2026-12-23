@@ -1,6 +1,6 @@
 import type { CardDef, GameState, PlayerId, TargetSpec } from './types';
 import { getCard } from './registry';
-import { myTemples, getPerm, myCreatures, kwVal, eff } from './core';
+import { myTemples, getPerm, myCreatures, kwVal, eff, sovereignOf } from './core';
 import { wardCostFor } from './effects';
 import { castTargetRequirement, counterTargetNeeded } from './engine';
 import { canAttack, canBlock } from './combat';
@@ -9,6 +9,8 @@ import { CFG } from './constants';
 // ============================================================
 // Legal-action enumeration for the UI (highlighting) and the bot.
 // Mirrors the engine's validation in doPlayCard / doActivate.
+// Phase 5: Sovereign abilities are legal actions from the command
+// zone (costs, timing and restrictions as though on the battlefield).
 // ============================================================
 
 export interface CardPlayOption {
@@ -32,7 +34,8 @@ export interface AbilityPlayOption {
   targetSpec?: TargetSpec | null;
   wardCost: number;
   costEssence: number;
-  costEcho: number;
+  /** true when the source is the player's Sovereign in the command zone */
+  fromSovereign?: boolean;
 }
 
 export function canPlayCardNow(
@@ -60,11 +63,9 @@ export function canPlayCardNow(
   const targetSpec = castTargetRequirement(def);
   const needStack = counterTargetNeeded(def);
 
-  // affordability
+  // affordability (Essence is the only resource)
   const essenceNeeded = def.essence;
-  const echoNeeded = def.echo ?? 0;
   if (!reason && p.essence < essenceNeeded) reason = `needs ${essenceNeeded} Essence`;
-  if (!reason && p.echoes < echoNeeded) reason = `needs ${echoNeeded} Echoes`;
 
   // target availability (a targeted card with no legal target is not playable)
   if (!reason && targetSpec && !needStack) {
@@ -101,50 +102,66 @@ export function abilityOptions(s: GameState, player: PlayerId): AbilityPlayOptio
   const inWindow = s.pending?.kind === 'priority' && s.pending.player === player;
   if (!inWindow) return out;
   const isCreation = player === s.active && s.phase === 'creation';
+  const push = (
+    sourceUid: number,
+    index: number,
+    def: CardDef,
+    ab: NonNullable<CardDef['activated']>[number],
+    opts: { onceUsed: boolean; sourceReady: boolean; fromSovereign: boolean },
+  ) => {
+    let reason: string | undefined;
+    if (ab.timing === 'creation' && !isCreation) reason = 'own Creation only';
+    if (opts.onceUsed) reason = 'already used this turn';
+    if (ab.exhaust && !opts.sourceReady) reason = 'source is exhausted';
+    if (opts.fromSovereign && ab.sacrifice) reason = 'Sovereigns cannot be sacrificed';
+    const essenceNeeded = ab.essence ?? 0;
+    if (!reason && s.players[player].essence < essenceNeeded) reason = `needs ${essenceNeeded} Essence`;
+    if (!reason && ab.target && validPermTargets(s, player, ab.target).length === 0 && ab.target.kind !== 'chosen-creature-or-sovereign') {
+      reason = 'no legal target';
+    }
+    if (!reason && ab.target?.kind === 'chosen-creature-or-sovereign') {
+      const anyCreature = validPermTargets(s, player, ab.target).length > 0;
+      if (!anyCreature) reason = 'no legal target';
+    }
+    out.push({
+      sourceUid,
+      index,
+      name: ab.name,
+      cardName: def.name,
+      playable: !reason,
+      reason,
+      targetSpec: ab.target ?? null,
+      wardCost: 0,
+      costEssence: essenceNeeded,
+      fromSovereign: opts.fromSovereign || undefined,
+    });
+  };
+
+  // battlefield permanent abilities
   for (const perm of s.battlefield) {
     if (perm.controller !== player) continue;
     const def = getCard(perm.cardId);
     (def.activated ?? []).forEach((ab, index) => {
-      let reason: string | undefined;
-      if (ab.timing === 'creation' && !isCreation) reason = 'own Creation only';
-      if (ab.oncePerTurn && perm.usedThisTurn.includes(ab.name)) reason = 'already used this turn';
-      if (ab.exhaust && (perm.exhausted || perm.sick)) reason = 'source is exhausted';
-      const essenceNeeded = ab.essence ?? 0;
-      const echoNeeded = ab.echo ?? 0;
-      if (!reason && s.players[player].essence < essenceNeeded) reason = `needs ${essenceNeeded} Essence`;
-      if (!reason && s.players[player].echoes < echoNeeded) reason = `needs ${echoNeeded} Echoes`;
-      if (!reason && ab.target && validPermTargets(s, player, ab.target).length === 0) {
-        reason = 'no legal target';
-      }
-      out.push({
-        sourceUid: perm.uid,
-        index,
-        name: ab.name,
-        cardName: def.name,
-        playable: !reason,
-        reason,
-        targetSpec: ab.target ?? null,
-        wardCost: 0,
-        costEssence: essenceNeeded,
-        costEcho: echoNeeded,
+      push(perm.uid, index, def, ab, {
+        onceUsed: !!ab.oncePerTurn && perm.usedThisTurn.includes(ab.name),
+        sourceReady: !(perm.exhausted || perm.sick),
+        fromSovereign: false,
       });
     });
   }
-  return out;
-}
 
-export function canPowerNow(s: GameState, player: PlayerId): { ok: boolean; reason?: string } {
-  const p = s.players[player];
-  if (s.pending?.kind !== 'priority' || s.pending.player !== player) {
-    return { ok: false, reason: 'no priority window' };
-  }
-  if (player !== s.active) return { ok: false, reason: 'your own turn' };
-  if (s.phase !== 'creation') return { ok: false, reason: 'Creation phase only' };
-  if (p.powerUsed) return { ok: false, reason: 'already used this turn' };
-  if (p.echoes < CFG.powerEchoCost) {
-    return { ok: false, reason: `needs ${CFG.powerEchoCost} Echoes` };
-  }
-  return { ok: true };
+  // Phase 5: Sovereign-zone abilities — the Sovereign's activated abilities
+  // are usable as though the creature were on the battlefield.
+  const sovereign = sovereignOf(s, player);
+  const sovDef = getCard(sovereign.cardId);
+  (sovDef.activated ?? []).forEach((ab, index) => {
+    push(sovereign.uid, index, sovDef, ab, {
+      onceUsed: !!ab.oncePerTurn && sovereign.usedThisTurn.includes(ab.name),
+      sourceReady: !sovereign.exhausted,
+      fromSovereign: true,
+    });
+  });
+  return out;
 }
 
 /** All battlefield creature targets valid for a target spec. */

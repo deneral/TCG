@@ -1,15 +1,13 @@
 import type { CardDef, CardType, DomainDef, DomainId, ExpansionDef } from './types';
-import { CFG } from './constants';
+import { COLOR_IDS } from './types';
 import { FLAME_CARDS } from './cards/flame';
 import { WILDS_CARDS } from './cards/wilds';
 import { UMBRAL_CARDS } from './cards/umbral';
 import { ASTRAL_CARDS } from './cards/astral';
 import { RADIANT_CARDS } from './cards/radiant';
 import { NEUTRAL_CARDS } from './cards/neutral';
-import { SOVEREIGNS, SOVEREIGN_MAP } from './cards/sovereigns';
+import { MULTICOLOR_CARDS } from './cards/multicolor';
 import { CARD_LORE, FLAVOR, REGION_MAP, FACTION_MAP, SPECIES_MAP, CHARACTER_MAP, PLANE, speciesFromSubtypes } from './lore';
-
-export { SOVEREIGNS, SOVEREIGN_MAP };
 
 // ============================================================
 // Content registry — cards, Sovereigns, domains and expansions
@@ -24,7 +22,21 @@ export const ALL_CARDS: CardDef[] = [
   ...ASTRAL_CARDS,
   ...RADIANT_CARDS,
   ...NEUTRAL_CARDS,
+  ...MULTICOLOR_CARDS,
 ];
+
+// ------------------------------------------------------------
+// Sovereigns (Phase 5) — any creature card may be selected as a
+// deck's Sovereign. This registry exposes the eligible pool.
+// ------------------------------------------------------------
+
+/** Every creature card eligible for selection as a Sovereign. */
+export const SOVEREIGN_CANDIDATES: CardDef[] = ALL_CARDS.filter((c) => c.type === 'creature');
+
+export function isSovereignCandidate(cardId: string): boolean {
+  const c = CARD_MAP[cardId];
+  return !!c && c.type === 'creature';
+}
 
 // merge optional lore metadata onto each card (data only; the engine ignores it)
 for (const c of ALL_CARDS) {
@@ -116,10 +128,6 @@ export const DOMAIN_LABEL: Record<DomainId, string> = Object.fromEntries(
   DOMAINS.map((d) => [d.id, d.name]),
 ) as Record<DomainId, string>;
 
-export const DOMAIN_OF_SOVEREIGN: Record<string, DomainId> = Object.fromEntries(
-  SOVEREIGNS.map((sv) => [sv.id, sv.domain]),
-);
-
 // ------------------------------------------------------------
 // Expansions (worldbuilding structure — no engine dependency)
 // ------------------------------------------------------------
@@ -208,6 +216,20 @@ export function contentErrors(): string[] {
     if (!EXPANSION_MAP[c.expansion]) errs.push(`${tag}: unknown expansion '${c.expansion}'`);
     if (!TYPE_LABEL[c.type]) errs.push(`${tag}: unknown type '${c.type}'`);
     if (!c.name) errs.push(`${tag}: empty name`);
+    // colors (Phase 5): optional multicolor declaration; every id must be a
+    // valid color, duplicates are rejected, and Neutral cards stay colorless
+    if (c.colors) {
+      if (c.colors.length === 0) errs.push(`${tag}: colors must not be empty when present`);
+      for (const id of c.colors) {
+        if (!(COLOR_IDS as readonly string[]).includes(id)) {
+          errs.push(`${tag}: unknown color '${id}'`);
+        }
+      }
+      if (new Set(c.colors).size !== c.colors.length) errs.push(`${tag}: duplicate colors`);
+      if (c.domain === 'neutral' && c.colors.length > 0) {
+        errs.push(`${tag}: Neutral cards cannot declare colors`);
+      }
+    }
     // lore metadata: every card has a plane, region, faction and art brief; references must resolve
     if (c.plane !== PLANE.id) errs.push(`${tag}: missing or wrong plane '${c.plane}'`);
     if (!c.region || !REGION_MAP[c.region]) errs.push(`${tag}: unknown region '${c.region}'`);
@@ -261,37 +283,12 @@ export function contentErrors(): string[] {
     if (t.essence !== 0) errs.push(`Token ${t.id} must have zero Essence cost`);
   }
 
-  // --- sovereigns ---
-  const sovIds = new Set<string>();
-  const passiveIds = new Set<string>();
-  for (const sv of SOVEREIGNS) {
-    const tag = `Sovereign ${sv.id} (${sv.name})`;
-    if (sovIds.has(sv.id)) errs.push(`Duplicate Sovereign id: ${sv.id}`);
-    sovIds.add(sv.id);
-    if (!DOMAIN_MAP[sv.domain]) errs.push(`${tag}: unknown domain '${sv.domain}'`);
-    if (sv.domain === 'neutral') errs.push(`${tag}: Sovereign cannot be Neutral`);
-    if (sv.health !== CFG.startingHealth) errs.push(`${tag}: Health must match CFG.startingHealth`);
-    if (passiveIds.has(sv.passive.id)) errs.push(`Duplicate passive id: ${sv.passive.id}`);
-    passiveIds.add(sv.passive.id);
-    if (!sv.passive.name || !sv.passive.text) errs.push(`${tag}: passive missing name/text`);
-    if (sv.passive.effects.length === 0) errs.push(`${tag}: passive without effects`);
-    if (sv.power.effects.length === 0) errs.push(`${tag}: Ascendant Power without effects`);
-    if (sv.power.echoCost < 1) errs.push(`${tag}: Ascendant Power must cost Echoes`);
-    if (!sv.power.name || !sv.power.text) errs.push(`${tag}: power missing name/text`);
-  }
-
-  // --- domains / playability ---
+  // --- domains / Sovereign viability (Phase 5) ---
   for (const d of PRIMARY_DOMAINS) {
-    const n = ALL_CARDS.filter((c) => c.domain === d).length;
-    if (n < CFG.minDomainCards) {
-      errs.push(`Domain '${d}' has only ${n} cards (< ${CFG.minDomainCards}) — not deckbuilding-viable`);
-    }
-    const sov = SOVEREIGNS.filter((sv) => sv.domain === d);
-    if (sov.length === 0) errs.push(`Domain '${d}' has no Sovereign`);
+    const creatures = ALL_CARDS.filter((c) => c.domain === d && c.type === 'creature').length;
+    if (creatures < 1) errs.push(`Domain '${d}' has no creatures — no Sovereign candidates`);
   }
-  for (const sv of SOVEREIGNS) {
-    if (!PRIMARY_DOMAINS.includes(sv.domain)) errs.push(`${sv.id}: domain must be a primary domain`);
-  }
+  if (SOVEREIGN_CANDIDATES.length === 0) errs.push('No creature cards: the Sovereign pool is empty');
 
   return errs;
 }

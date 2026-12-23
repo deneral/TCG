@@ -3,9 +3,17 @@
 // Everything is defensive — storage may be unavailable (private
 // mode, blocked), empty, corrupted or from an older version, and
 // the game must still start. Data is namespaced and versioned.
+//
+// Phase 5 migration (docs/PHASE5_IMPLEMENTATION_REPORT.md):
+//  - Sovereigns are now creature cards. Saved decks that still name a
+//    legacy roster Sovereign ('aureth', …) are migrated to a domain
+//    flagship creature and flagged `migrated: true` for review.
+//  - Old 40-card lists are preserved card-for-card; nothing is deleted.
+//    validateDeck explains exactly why a migrated deck is illegal
+//    (40 cards instead of 39, off-color cards after the identity change,
+//    or the Sovereign appearing in the main deck).
 // ------------------------------------------------------------
-import { CARD_MAP } from './game/registry';
-import { SOVEREIGN_MAP } from './game/registry';
+import { CARD_MAP, isSovereignCandidate } from './game/registry';
 import { CFG } from './game/constants';
 
 const NS = 'eoe:v1:';
@@ -101,12 +109,40 @@ export function parseSettings(raw: unknown): Settings {
 export interface CustomDeck {
   id: string;
   name: string;
+  /** Phase 5: a creature card id — the deck's Sovereign. */
   sovereign: string;
+  /**
+   * True when the deck was migrated from a pre-Phase-5 save: the stored
+   * Sovereign was a removed roster identity and has been replaced by a
+   * domain flagship creature. The card list is untouched — validateDeck
+   * reports any new illegality.
+   */
+  migrated?: boolean;
   list: [string, number][];
   updatedAt: number;
 }
 
-/** keep only decks whose Sovereign exists; drop unknown cards and impossible counts */
+/**
+ * Legacy roster Sovereigns (removed in Phase 5) → domain flagship
+ * creatures used as the migration fallback.
+ */
+export const LEGACY_SOVEREIGN_FALLBACK: Record<string, string> = {
+  aureth: 'WAR-C16', // Koreth, Avatar of War (Flame)
+  sylvara: 'NAT-C16', // Ylva, Avatar of the Wild (Wilds)
+  morvath: 'DEA-C16', // Thane of the Last Silence (Umbral)
+  zephyrion: 'AST-C12', // Echo of Eternity (Astral)
+  luminara: 'RAD-C16', // Lumen, Avatar of Dawn (Radiant)
+};
+
+/**
+ * Parse + migrate saved decks. Never deletes cards:
+ *  - Sovereign already a creature card → kept as-is;
+ *  - legacy roster Sovereign → domain flagship creature + `migrated` flag;
+ *  - unknown Sovereign → kept only when it is a valid creature id,
+ *    otherwise the deck is skipped entirely (undecodable, not migrated).
+ * Card lists are clamped to per-card copy limits but entries are never
+ * dropped — an over-limit copy count stays visible for validateDeck.
+ */
 export function parseDecks(raw: unknown): CustomDeck[] {
   if (!Array.isArray(raw)) return [];
   const out: CustomDeck[] = [];
@@ -114,7 +150,6 @@ export function parseDecks(raw: unknown): CustomDeck[] {
     if (!d || typeof d !== 'object') continue;
     const o = d as Record<string, unknown>;
     if (typeof o.id !== 'string' || typeof o.name !== 'string' || typeof o.sovereign !== 'string') continue;
-    if (!SOVEREIGN_MAP[o.sovereign]) continue;
     const list: [string, number][] = [];
     if (Array.isArray(o.list)) {
       for (const e of o.list) {
@@ -124,7 +159,26 @@ export function parseDecks(raw: unknown): CustomDeck[] {
         if (n > 0) list.push([e[0], n]);
       }
     }
-    out.push({ id: o.id, name: o.name.slice(0, 40) || 'Untitled deck', sovereign: o.sovereign, list, updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0 });
+    // Phase 5 Sovereign migration
+    let sovereign = o.sovereign;
+    let migrated = false;
+    if (!isSovereignCandidate(sovereign)) {
+      const fallback = LEGACY_SOVEREIGN_FALLBACK[sovereign];
+      if (fallback) {
+        sovereign = fallback;
+        migrated = true;
+      } else {
+        continue; // undecodable deck (not a creature, not legacy)
+      }
+    }
+    out.push({
+      id: o.id,
+      name: o.name.slice(0, 40) || 'Untitled deck',
+      sovereign,
+      migrated: migrated || undefined,
+      list,
+      updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0,
+    });
   }
   return out.slice(0, 30);
 }

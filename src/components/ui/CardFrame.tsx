@@ -146,14 +146,6 @@ export function CardFrame({
             {def.legendary ? '✦ ' : ''}
             {def.name}
           </span>
-          {def.echo ? (
-            <span className="tcg-echo-cost" title={`Echo cost ${def.echo}`}>
-              <svg width={size === 'xs' ? 8 : 10} height={size === 'xs' ? 8 : 10} viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 2 L15 9 L22 12 L15 15 L12 22 L9 15 L2 12 L9 9 Z" fill="#9fe0e6" />
-              </svg>
-              {def.echo}
-            </span>
-          ) : null}
           <span className="tcg-cost" title="Essence cost">
             {isToken ? 'T' : def.essence}
           </span>

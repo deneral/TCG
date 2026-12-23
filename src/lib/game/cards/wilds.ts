@@ -249,8 +249,18 @@ export const WILDS_CARDS: CardDef[] = [
         text: 'When summoned, create two 1/1 Spirit creatures.',
       },
     ],
+    activated: [
+      {
+        name: 'Call of the Wild',
+        essence: 3,
+        oncePerTurn: true,
+        timing: 'any',
+        effects: [{ t: 'token', n: 1, atk: 1, hp: 1, subtypes: ['Spirit'], name: 'Spirit', token: 'TKN-SPIRIT' }],
+        text: '3 Essence, once per turn: create a 1/1 Spirit creature.',
+      },
+    ],
     rarity: 'rare',
-    text: 'Vigilance. When summoned, create two 1/1 Spirit creatures.',
+    text: 'Vigilance. When summoned, create two 1/1 Spirit creatures. Call of the Wild — 3 Essence, once per turn: create a 1/1 Spirit creature.',
   },
   {
     id: 'WLD-C17',

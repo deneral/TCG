@@ -4,7 +4,8 @@ import { getCard } from '../game/registry';
 import { applyAction } from '../game/engine';
 import { canAttack, canBlock } from '../game/combat';
 import { castTargetRequirement, counterTargetNeeded } from '../game/engine';
-import { validPermTargets, canPowerNow, canPlayCardNow } from '../game/legality';
+import { validPermTargets, canPlayCardNow } from '../game/legality';
+import { sovereignOf } from '../game/core';
 import { botAction } from './bot';
 import { expertAction } from './expert';
 
@@ -54,8 +55,6 @@ export function profileAction(s: GameState, level: AiLevel, rand: () => number):
 
 export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
   const out: GameAction[] = [{ t: 'pass' }];
-  const canPower = canPowerNow(s, me);
-  if (canPower.ok) out.push({ t: 'power' });
   for (const c of s.players[me].hand) {
     const opt = canPlayCardNow(s, me, c.uid);
     if (!opt.playable) continue;
@@ -81,7 +80,7 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
       out.push({ t: 'playCard', cardUid: c.uid, targetUids: [] });
     }
   }
-  // activated abilities
+  // activated abilities of battlefield permanents
   for (const perm of s.battlefield) {
     if (perm.controller !== me) continue;
     const def = getCard(perm.cardId);
@@ -91,13 +90,35 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
       if (ab.oncePerTurn && perm.usedThisTurn.includes(ab.name)) return;
       if (ab.exhaust && (perm.exhausted || perm.sick)) return;
       if ((ab.essence ?? 0) > s.players[me].essence) return;
-      if ((ab.echo ?? 0) > s.players[me].echoes) return;
       if (ab.target) {
         for (const uid of validPermTargets(s, me, ab.target)) {
           out.push({ t: 'activate', sourceUid: perm.uid, index, targetUids: [uid] });
         }
       } else {
         out.push({ t: 'activate', sourceUid: perm.uid, index, targetUids: [] });
+      }
+    });
+  }
+  // Phase 5: Sovereign-zone abilities (as though on the battlefield)
+  {
+    const sov = sovereignOf(s, me);
+    const def = getCard(sov.cardId);
+    const isMyCreation = me === s.active && s.phase === 'creation';
+    (def.activated ?? []).forEach((ab, index) => {
+      if (ab.timing === 'creation' && !isMyCreation) return;
+      if (ab.sacrifice) return; // Sovereigns cannot be sacrificed
+      if (ab.oncePerTurn && sov.usedThisTurn.includes(ab.name)) return;
+      if (ab.exhaust && sov.exhausted) return;
+      if ((ab.essence ?? 0) > s.players[me].essence) return;
+      if (ab.target) {
+        for (const uid of validPermTargets(s, me, ab.target)) {
+          out.push({ t: 'activate', sourceUid: sov.uid, index, targetUids: [uid] });
+        }
+        if (ab.target.kind === 'chosen-creature-or-sovereign') {
+          out.push({ t: 'activate', sourceUid: sov.uid, index, targetUids: [], targetPlayer: other(me) });
+        }
+      } else {
+        out.push({ t: 'activate', sourceUid: sov.uid, index, targetUids: [] });
       }
     });
   }
@@ -250,9 +271,9 @@ function sideScore(s: GameState, p: PlayerId): number {
   return (
     s.players[p].health +
     2 * s.players[p].hand.length +
-    s.players[p].echoes +
     myCreatures(s, p).reduce((n, c) => n + 1.5 * eff(s, c).atk + eff(s, c).hp - c.markedDamage, 0) +
-    3 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length
+    3 * s.battlefield.filter((x) => x.controller === p && x.type !== 'creature').length +
+    0.5 * s.players[p].essence
   );
 }
 

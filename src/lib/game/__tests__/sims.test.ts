@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { SOVEREIGNS } from '../registry';
+// the five mono-color Sovereigns lead decks A/C/E/G/I (two per color)
 import { TEST_DECKS } from '../decks';
+const MONO_LEAD_DECKS = [0, 2, 4, 6, 8].map((i) => TEST_DECKS[i]);
 import { simulateMatch, simulateSeries } from '../../sim/simulate';
 
 // ============================================================
@@ -23,13 +24,13 @@ describe('match simulations (suite H)', () => {
   });
 
   it('every Sovereign pairing across both seats terminates (swapped seats)', () => {
-    // each sovereign's first deck against every other sovereign's first deck,
+    // each Sovereign's first deck against every other Sovereign's first deck,
     // alternating which deck is on seat A via different seeds
-    for (let i = 0; i < SOVEREIGNS.length; i++) {
-      for (let j = 0; j < SOVEREIGNS.length; j++) {
+    for (let i = 0; i < MONO_LEAD_DECKS.length; i++) {
+      for (let j = 0; j < MONO_LEAD_DECKS.length; j++) {
         if (i === j) continue;
-        const deckI = TEST_DECKS[i * 2];
-        const deckJ = TEST_DECKS[j * 2];
+        const deckI = MONO_LEAD_DECKS[i];
+        const deckJ = MONO_LEAD_DECKS[j];
         const r = simulateMatch(deckI, deckJ, 20000 + i * 10 + j, 3, 3);
         const r2 = simulateMatch(deckJ, deckI, 20000 + i * 10 + j, 3, 3); // seats swapped
         expect(r.turns).toBeLessThanOrEqual(60);

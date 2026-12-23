@@ -15,8 +15,8 @@ function game(seed = 11): GameState {
   return createGame({
     deckA: Array(40).fill('DEA-C03'),
     deckB: Array(40).fill('DEA-C03'),
-    sovereignA: 'aureth',
-    sovereignB: 'morvath',
+    sovereignA: 'WAR-C16',
+    sovereignB: 'DEA-C16',
     seed,
     startingPlayer: 0,
     humanPlayer: 0,
@@ -50,7 +50,7 @@ describe('regression tests (suite J)', () => {
     const resolved = resolveStack(s);
     expect(resolved.battlefield.some((p) => p.uid === sigil.uid)).toBe(false); // sigil sacrificed itself
     expect(resolved.battlefield.some((p) => p.uid === attacker.uid)).toBe(true); // attacker untouched
-    expect(resolved.players[0].echoes).toBeGreaterThanOrEqual(2); // 2 Echoes from the sigil
+    expect(resolved.players[1].health).toBeLessThan(27); // 2 burn damage from the sigil
   });
 
   it('BUG-2026-03: legality allowed "playable" targeted cards with no legal target', () => {
@@ -128,8 +128,8 @@ describe('regression tests (suite J)', () => {
     const s = createGame({
       deckA: Array(40).fill('DEA-C03'),
       deckB: Array(40).fill('DEA-C03'),
-      sovereignA: 'sylvara',
-      sovereignB: 'aureth',
+      sovereignA: 'NAT-C16',
+      sovereignB: 'WAR-C16',
       seed: 11,
       startingPlayer: 0,
       humanPlayer: 0,

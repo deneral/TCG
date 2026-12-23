@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { contentErrors, validateRegistryOnce, ALL_CARDS, SOVEREIGNS, DOMAINS, EXPANSIONS, TOKEN_CARDS, CARD_MAP, PRIMARY_DOMAINS } from '../registry';
-import { CFG } from '../constants';
+import { contentErrors, validateRegistryOnce, ALL_CARDS, SOVEREIGN_CANDIDATES, DOMAINS, EXPANSIONS, TOKEN_CARDS, CARD_MAP, PRIMARY_DOMAINS } from '../registry';
 
 // ============================================================
 // Suite A — content validation: every registered card, Sovereign,
@@ -17,14 +16,15 @@ describe('content validation (suite A)', () => {
     expect(() => validateRegistryOnce()).not.toThrow();
   });
 
-  it('all five primary domains are registered with Sovereigns', () => {
+  it('all five primary domains are registered with Sovereign candidates (Phase 5)', () => {
     expect(DOMAINS.length).toBe(6); // 5 primary + neutral
     expect(PRIMARY_DOMAINS.length).toBe(5);
     for (const d of PRIMARY_DOMAINS) {
-      expect(SOVEREIGNS.filter((sv) => sv.domain === d).length).toBe(1);
-      const n = ALL_CARDS.filter((c) => c.domain === d).length;
-      expect(n).toBeGreaterThanOrEqual(CFG.minDomainCards);
+      const creatures = SOVEREIGN_CANDIDATES.filter((c) => c.domain === d);
+      expect(creatures.length).toBeGreaterThanOrEqual(10);
     }
+    // multicolor Sovereign candidates exist (Phase 5 prismatic cards)
+    expect(SOVEREIGN_CANDIDATES.filter((c) => (c.colors ?? []).length >= 2).length).toBeGreaterThanOrEqual(7);
   });
 
   it('all cards belong to a known expansion, core has all current cards', () => {
@@ -51,13 +51,21 @@ describe('content validation (suite A)', () => {
     }
   });
 
-  it('sovereign passives and powers are unique and data-driven', () => {
-    const passiveIds = new Set(SOVEREIGNS.map((sv) => sv.passive.id));
-    expect(passiveIds.size).toBe(SOVEREIGNS.length);
-    for (const sv of SOVEREIGNS) {
-      expect(sv.passive.effects.length).toBeGreaterThan(0);
-      expect(sv.power.effects.length).toBeGreaterThan(0);
-      expect(sv.power.echoCost).toBe(CFG.powerEchoCost);
+  it('Sovereign ability names are unique per card and data-driven (Phase 5)', () => {
+    for (const c of SOVEREIGN_CANDIDATES) {
+      const names = (c.activated ?? []).map((ab) => ab.name);
+      expect(new Set(names).size).toBe(names.length);
+      for (const ab of c.activated ?? []) {
+        expect(ab.effects.length).toBeGreaterThan(0);
+        expect((ab as { echo?: unknown }).echo).toBeUndefined();
+      }
+    }
+    // every multicolor card declares valid, unique colors
+    for (const c of ALL_CARDS) {
+      if (c.colors) {
+        expect(new Set(c.colors).size).toBe(c.colors.length);
+        expect(c.colors.length).toBeGreaterThanOrEqual(2);
+      }
     }
   });
 

@@ -64,11 +64,6 @@ export function CardInspector({
             <span className="chip chip-essence">
               <span className="dot" /> Essence {def.essence}
             </span>
-            {def.echo ? (
-              <span className="chip chip-echo">
-                <span className="dot" /> Echo {def.echo}
-              </span>
-            ) : null}
             <span className="chip">{TYPE_LABEL[def.type]}{def.subtypes.length ? ` — ${def.subtypes.join(' ')}` : ''}</span>
             {def.legendary ? <span className="chip" style={{ color: 'var(--gold-bright)' }}>✦ Legendary — one copy per battlefield</span> : null}
             {def.equipment ? <span className="chip">Equipment</span> : null}

@@ -1,15 +1,16 @@
 import type {
+  CardDef,
   GameState,
   Keyword,
   Perm,
   PlayerId,
   PlayerState,
-  SovereignPassiveEvent,
+  SovereignState,
   StackItem,
   TriggerSpec,
 } from './types';
 import { CFG } from './constants';
-import { getCard, SOVEREIGN_MAP, CARD_MAP } from './registry';
+import { getCard, CARD_MAP } from './registry';
 import { nextRand } from './rng';
 
 // ============================================================
@@ -17,7 +18,7 @@ import { nextRand } from './rng';
 // (types / constants / registry / rng only) so effects, combat,
 // sba and engine can all build on it without import cycles.
 // The effect interpreter is injected by effects.ts via
-// installEffectRunner (dependency inversion for passives).
+// installEffectRunner (dependency inversion for triggers).
 // ============================================================
 
 export const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
@@ -58,13 +59,34 @@ export function myTemples(s: GameState, player: PlayerId): Perm[] {
   return s.battlefield.filter((p) => p.controller === player && p.type === 'temple');
 }
 
+// ------------------------------------------------------------
+// The Sovereign zone (Phase 5)
+// ------------------------------------------------------------
+
+/** The player's Sovereign state (never undefined after game creation). */
+export function sovereignOf(s: GameState, player: PlayerId): SovereignState {
+  return s.players[player].sovereign;
+}
+
+/** The card definition commanding a player's deck. */
+export function sovereignDefOf(s: GameState, player: PlayerId): CardDef {
+  return getCard(s.players[player].sovereign.cardId);
+}
+
+/** Player display name: the Sovereign creature's name. */
 export function sName(s: GameState, player: PlayerId): string {
-  const sov = SOVEREIGN_MAP[s.players[player].sovereignId];
-  return sov ? sov.name : `Player ${player + 1}`;
+  const def = CARD_MAP[s.players[player].sovereign.cardId];
+  return def ? def.name : `Player ${player + 1}`;
+}
+
+/** True when a uid belongs to a Sovereign in the command zone (not the battlefield). */
+export function isSovereignUid(s: GameState, uid: number): boolean {
+  return s.players.some((p) => p.sovereign.uid === uid);
 }
 
 // ------------------------------------------------------------
-// Effective stats: base + buffs + statics (temples / relics / equipment)
+// Effective stats: base + buffs + statics (temples / relics /
+// equipment — and the controller's Sovereign, Phase 5)
 // ------------------------------------------------------------
 
 export interface Eff {
@@ -73,15 +95,25 @@ export interface Eff {
   kws: Keyword[];
 }
 
+/** Apply a static spec to a perm if its subtype filter matches. Mutates the accumulators. */
+function applyStatic(
+  st: { atk?: number; hp?: number; grantKw?: Keyword[]; subtypes?: string[] },
+  perm: Perm,
+  kws: Keyword[],
+  acc: { atk: number; hp: number },
+): void {
+  if (st.subtypes && !st.subtypes.some((sub) => perm.subtypes.includes(sub))) return;
+  acc.atk += st.atk ?? 0;
+  acc.hp += st.hp ?? 0;
+  if (st.grantKw) kws.push(...st.grantKw);
+}
+
 export function eff(s: GameState, perm: Perm): Eff {
-  const def = getCard(perm.cardId);
-  void def;
-  let atk = perm.baseAtk;
-  let hp = perm.baseHp;
+  const acc = { atk: perm.baseAtk, hp: perm.baseHp };
   const kws: Keyword[] = [...perm.baseKw];
   for (const b of perm.buffs) {
-    atk += b.atk;
-    hp += b.hp;
+    acc.atk += b.atk;
+    acc.hp += b.hp;
     kws.push(...b.grantKw);
   }
   for (const p of s.battlefield) {
@@ -90,13 +122,19 @@ export function eff(s: GameState, perm: Perm): Eff {
     if (p.equipment && p.attachedTo !== perm.uid) continue;
     const pdef = getCard(p.cardId);
     if (!pdef.static) continue;
-    const st = pdef.static;
-    if (st.subtypes && !st.subtypes.some((sub) => perm.subtypes.includes(sub))) continue;
-    atk += st.atk ?? 0;
-    hp += st.hp ?? 0;
-    if (st.grantKw) kws.push(...st.grantKw);
+    applyStatic(pdef.static, perm, kws, acc);
   }
-  return { atk, hp, kws };
+  // Sovereign statics (Phase 5): a Sovereign's passive/static effects are
+  // permanently active for its controller. The Sovereign is not on the
+  // battlefield, so its bonuses apply to every matching creature its
+  // controller owns (there is no "other creatures" self-exclusion).
+  for (const p of s.players) {
+    if (p.id !== perm.controller) continue;
+    const sovDef = CARD_MAP[p.sovereign.cardId];
+    if (!sovDef || !sovDef.static) continue;
+    applyStatic(sovDef.static, perm, kws, acc);
+  }
+  return { atk: acc.atk, hp: acc.hp, kws };
 }
 
 export function hasKw(e: Eff, id: Keyword['id']): boolean {
@@ -109,7 +147,7 @@ export function kwVal(e: Eff, id: Keyword['id']): number {
 }
 
 // ------------------------------------------------------------
-// Resources
+// Resources — Essence is the only resource (Phase 5)
 // ------------------------------------------------------------
 
 export function spendEssence(s: GameState, player: PlayerId, n: number): boolean {
@@ -121,40 +159,11 @@ export function spendEssence(s: GameState, player: PlayerId, n: number): boolean
   return true;
 }
 
-export function spendEcho(s: GameState, player: PlayerId, n: number): boolean {
-  const p = s.players[player];
-  if (p.echoes < n) return false;
-  p.echoes -= n;
-  s.stats.stats[player].echoesSpent += n;
-  return true;
-}
-
 export function gainEssence(s: GameState, player: PlayerId, n: number, temp: boolean): void {
   const p = s.players[player];
   p.essence += n;
   if (temp) p.tempEssence += n;
   log(s, `${sName(s, player)} gains ${n} ${temp ? 'temporary ' : ''}Essence.`, 'effect', player);
-}
-
-/** Universal + card Echo generation: caps at 2 gen / turn and 6 storage. */
-export function gainEcho(s: GameState, player: PlayerId, n: number, reason: string): number {
-  const p = s.players[player];
-  let gained = 0;
-  for (let i = 0; i < n; i++) {
-    if (p.echoGenThisTurn >= CFG.maxEchoGenPerTurn) break;
-    if (p.echoes >= CFG.maxEchoes) break;
-    p.echoes++;
-    p.echoGenThisTurn++;
-    gained++;
-  }
-  if (gained > 0) {
-    s.stats.stats[player].echoesGenerated += gained;
-    log(s, `${sName(s, player)} gains ${gained} Echo (${reason}).`, 'echo', player);
-    fireEvent(s, player, 'echoGained');
-  } else if (n > 0) {
-    log(s, `${sName(s, player)} would gain an Echo but a cap is reached (${reason}).`, 'echo', player);
-  }
-  return gained;
 }
 
 export function healSovereign(s: GameState, player: PlayerId, n: number): void {
@@ -180,17 +189,9 @@ export function damageSovereign(
     combat ? 'combat' : 'life',
     source,
   );
-  // Universal Echo rule B: first combat damage to an opposing Sovereign each turn
-  if (combat && source !== undefined && source === other(target)) {
-    const sp = s.players[source];
-    if (!sp.echoStrikeUsed) {
-      sp.echoStrikeUsed = true;
-      gainEcho(s, source, 1, 'Sovereign Strike');
-    }
-    // 'dealtDamageToSovereign' triggers of the attacking creature
-    if (attackerUid !== undefined) {
-      fireEvent(s, source, 'dealtDamageToSovereign', { permUid: attackerUid });
-    }
+  // 'dealtDamageToSovereign' triggers of the attacking creature
+  if (combat && source !== undefined && source === other(target) && attackerUid !== undefined) {
+    fireEvent(s, source, 'dealtDamageToSovereign', { permUid: attackerUid });
   }
   checkDefeat(s);
 }
@@ -248,6 +249,10 @@ export function discardWorstCard(s: GameState, player: PlayerId): boolean {
  * Fire a trigger event: collect matching trigger specs from permanents the
  * player controls and push them onto the Stack. Triggered abilities
  * resolve through the Stack.
+ *
+ * Phase 5: triggers explicitly marked `sovereignZone: true` on the player's
+ * SOVEREIGN card also fire from the Sovereign zone — battlefield-dependent
+ * triggers never do unless the card says so.
  */
 export function fireEvent(
   s: GameState,
@@ -267,11 +272,26 @@ export function fireEvent(
       if (tr.oncePerTurn && perm.usedThisTurn.includes(key)) return;
       if (!checkCond(s, controller, tr)) return;
       if (tr.costEssence && s.players[controller].essence < tr.costEssence) return;
-      if (tr.costEcho && s.players[controller].echoes < tr.costEcho) return;
       if (tr.oncePerTurn) perm.usedThisTurn.push(key);
       if (tr.costEssence) spendEssence(s, controller, tr.costEssence);
-      if (tr.costEcho) spendEcho(s, controller, tr.costEcho);
-      pushTriggerItem(s, perm, tr, ctx);
+      pushTriggerItem(s, def, perm.uid, controller, tr, ctx, false);
+    });
+  }
+  // Sovereign-zone triggers (Phase 5): only triggers explicitly designed to
+  // function from the Sovereign zone fire there.
+  const sov = s.players[controller].sovereign;
+  const sovDef = CARD_MAP[sov.cardId];
+  if (sovDef?.triggers) {
+    sovDef.triggers.forEach((tr, idx) => {
+      if (tr.event !== event) return;
+      if (!tr.sovereignZone) return;
+      const key = `sov-trig-${idx}`;
+      if (tr.oncePerTurn && sov.usedThisTurn.includes(key)) return;
+      if (!checkCond(s, controller, tr)) return;
+      if (tr.costEssence && s.players[controller].essence < tr.costEssence) return;
+      if (tr.oncePerTurn) sov.usedThisTurn.push(key);
+      if (tr.costEssence) spendEssence(s, controller, tr.costEssence);
+      pushTriggerItem(s, sovDef, sov.uid, controller, tr, ctx, true);
     });
   }
 }
@@ -286,10 +306,8 @@ export function pushDiedTrigger(s: GameState, died: Perm): void {
     const key = `trig-${idx}`;
     if (tr.oncePerTurn && died.usedThisTurn.includes(key)) return;
     if (tr.costEssence && s.players[owner].essence < tr.costEssence) return;
-    if (tr.costEcho && s.players[owner].echoes < tr.costEcho) return;
     if (tr.oncePerTurn) died.usedThisTurn.push(key);
     if (tr.costEssence) spendEssence(s, owner, tr.costEssence);
-    if (tr.costEcho) spendEcho(s, owner, tr.costEcho);
     const item: StackItem = {
       uid: newUid(s),
       kind: 'trigger',
@@ -307,23 +325,26 @@ export function pushDiedTrigger(s: GameState, died: Perm): void {
 
 function pushTriggerItem(
   s: GameState,
-  perm: Perm,
+  def: CardDef,
+  sourceUid: number,
+  controller: PlayerId,
   tr: TriggerSpec,
   ctx?: { permUid?: number },
+  fromSovereign = false,
 ): void {
-  const def = getCard(perm.cardId);
   const item: StackItem = {
     uid: newUid(s),
     kind: 'trigger',
     name: `${def.name} — ${tr.text}`,
-    controller: perm.controller,
-    cardId: perm.cardId,
-    sourceUid: perm.uid,
+    controller,
+    cardId: def.id,
+    sourceUid,
+    fromSovereign,
     targetUids: ctx?.permUid !== undefined ? [ctx.permUid] : [],
     effects: tr.effects,
   };
   s.stack.push(item);
-  log(s, `Trigger: ${item.name}`, 'effect', perm.controller);
+  log(s, `Trigger: ${item.name}${fromSovereign ? ' (Sovereign zone)' : ''}`, 'effect', controller);
 }
 
 function checkCond(s: GameState, controller: PlayerId, tr: TriggerSpec): boolean {
@@ -335,70 +356,6 @@ function checkCond(s: GameState, controller: PlayerId, tr: TriggerSpec): boolean
     default:
       return true;
   }
-}
-
-// ------------------------------------------------------------
-// Sovereign passives (data-driven, resolved immediately)
-// ------------------------------------------------------------
-
-/** Effect interpreter injected by effects.ts (avoids an import cycle). */
-export type EffectRunner = (s: GameState, item: StackItem, controller: PlayerId) => void;
-let effectRunner: EffectRunner | null = null;
-
-export function installEffectRunner(fn: EffectRunner): void {
-  effectRunner = fn;
-}
-
-/**
- * Fire a Sovereign passive. The passive spec is pure data on the Sovereign
- * definition (event, condition, optional cost, shared Effects). Passives
- * resolve immediately — Sovereign Abilities are identity abilities, not
- * stackable spells. Adding a Sovereign with a new passive requires no
- * engine change: only a new data entry.
- */
-export function fireSovereignPassive(
-  s: GameState,
-  player: PlayerId,
-  event: SovereignPassiveEvent,
-  ctx?: { permUid?: number; cardId?: string; selfCaused?: boolean },
-): void {
-  const p = s.players[player];
-  const sov = SOVEREIGN_MAP[p.sovereignId];
-  if (!sov) return;
-  const passive = sov.passive;
-  if (passive.event !== event) return;
-  if (passive.oncePerTurn && p.passiveUsed.includes(passive.id)) return;
-  // firing conditions
-  if (passive.cond) {
-    if (passive.cond.selfCaused && !ctx?.selfCaused) return;
-    if (passive.cond.minEssenceCost !== undefined) {
-      let cost = -1;
-      if (ctx?.cardId) cost = getCard(ctx.cardId).essence;
-      else if (ctx?.permUid !== undefined) {
-        const perm = getPerm(s, ctx.permUid);
-        if (perm) cost = getCard(perm.cardId).essence;
-      }
-      if (cost < passive.cond.minEssenceCost) return;
-    }
-    if (passive.cond.control3Creatures && myCreatures(s, player).length < 3) return;
-  }
-  if (passive.costEssence && p.essence < passive.costEssence) return;
-  if (passive.oncePerTurn) p.passiveUsed.push(passive.id);
-  if (passive.costEssence) spendEssence(s, player, passive.costEssence);
-  if (passive.effects.length === 0) return;
-  const item: StackItem = {
-    uid: newUid(s),
-    kind: 'trigger',
-    name: `${sov.name} — ${passive.name}`,
-    controller: player,
-    cardId: sov.id,
-    sourceUid: ctx?.permUid,
-    targetUids: ctx?.permUid !== undefined ? [ctx.permUid] : [],
-    effects: passive.effects,
-  };
-  log(s, `Sovereign Ability: ${passive.name} (${sov.name}).`, 'effect', player);
-  if (!effectRunner) throw new Error('Effect runner not installed (import effects.ts)');
-  effectRunner(s, item, player);
 }
 
 // ------------------------------------------------------------
@@ -437,24 +394,6 @@ export function destroyPerm(s: GameState, perm: Perm, cause: DeathCause): void {
     if (cause.by !== undefined && cause.by !== owner) {
       s.stats.stats[cause.by].creaturesKilled++;
     }
-    // Universal Echo rule A: Fallen Presence — first opposing destruction
-    // of one of your creatures each turn grants you an Echo.
-    if (
-      !cause.sacrifice &&
-      cause.by !== undefined &&
-      cause.by === other(owner) &&
-      !p.echoFallenUsed
-    ) {
-      p.echoFallenUsed = true;
-      gainEcho(s, owner, 1, 'Fallen Presence');
-    }
-    // Sovereign passive of the owner (e.g. Toll of the Last Silence) — the
-    // toll only pays on deaths the player's own hand caused (sacrifices and
-    // own effects); opponent-caused deaths pay the universal rule instead
-    fireSovereignPassive(s, owner, 'ownCreatureDied', {
-      permUid: perm.uid,
-      selfCaused: (cause.by !== undefined && cause.by === owner) || !!cause.sacrifice,
-    });
     // 'died' triggers of the destroyed perm itself
     pushDiedTrigger(s, perm);
     // other permanents' triggers
@@ -466,8 +405,6 @@ export function destroyPerm(s: GameState, perm: Perm, cause: DeathCause): void {
         const atkController = attacker.controller;
         fireEvent(s, atkController, 'combatKill', { permUid: attacker.uid });
         fireEvent(s, atkController, 'anyCombatKill', { permUid: attacker.uid });
-        // Sovereign passive of the attacking player (e.g. Bloodshed)
-        fireSovereignPassive(s, atkController, 'ownCombatKill', { permUid: attacker.uid });
       }
     }
   }
@@ -508,28 +445,28 @@ export function checkDefeat(s: GameState): void {
 
 export function emptyPlayerState(
   id: PlayerId,
-  sovereignId: string,
+  sovereignCardId: string,
+  sovereignUid: number,
   deck: { uid: number; cardId: string; owner: PlayerId }[],
 ): PlayerState {
   return {
     id,
-    sovereignId,
+    sovereign: {
+      cardId: sovereignCardId,
+      uid: sovereignUid,
+      exhausted: false,
+      usedThisTurn: [],
+    },
     health: CFG.startingHealth,
     dawns: 0,
-    maxEssence: CFG.startingEssence, // starting Essence available before the first Dawn
+    maxEssence: CFG.startingEssence, // Essence available before the first turn
     essence: CFG.startingEssence,
     tempEssence: 0,
-    echoes: 0,
-    echoGenThisTurn: 0,
     deck,
     hand: [],
     discard: [],
     exile: [],
     passed: false,
-    echoFallenUsed: false,
-    echoStrikeUsed: false,
-    powerUsed: false,
-    passiveUsed: [],
     lost: false,
   };
 }

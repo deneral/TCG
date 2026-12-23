@@ -14,7 +14,8 @@
     "report:coverage": "vitest run -c vitest.sim.config.ts coverage",
     "report:art": "vitest run -c vitest.sim.config.ts art",
     "quick": "vitest run -c vitest.sim.config.ts quick",
-    "report:ai": "vitest run -c vitest.sim.config.ts ai-levels"
+    "report:ai": "vitest run -c vitest.sim.config.ts ai-levels",
+    "simulate:multi": "vitest run -c vitest.sim.config.ts multicolor"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.1",
@@ -35,5 +36,5 @@
     "typescript": "^5",
     "vitest": "^2.1.9"
   },
-  "description": "Echoes of Eternity — a competitive high-fantasy card game of Sovereigns, Essence and Echoes."
+  "description": "Echoes of Eternity \u2014 a competitive high-fantasy card game of Sovereigns and Essence."
 }

@@ -4,7 +4,7 @@ import { applyAction, castTargetRequirement, counterTargetNeeded } from '../game
 import { createPermFromId, fireSummonedTriggers } from '../game/effects';
 import { canPlayCardNow } from '../game/legality';
 import { eff, hasKw } from '../game/core';
-import { myCreatures, destroyPerm, fireEvent, gainEcho } from '../game/core';
+import { myCreatures, destroyPerm, fireEvent } from '../game/core';
 import { makeGame, giveCard, maxEssence, VANILLA, resolveStack } from './helpers';
 
 // ============================================================
@@ -77,8 +77,6 @@ function setup(def: CardDef, seedOffset = 0): Fixture {
   const oppTemple = createPermFromId(s, 'NEU-T01', 1, 1, 'effect');
   const cardUid = 5001;
   giveCard(s, 0, def.id, cardUid);
-  // cards with an Echo cost start with exactly the Echoes they need
-  if (def.echo) s.players[0].echoes = def.echo;
   return { s, own, opp, oppTemple, cardUid };
 }
 
@@ -172,7 +170,6 @@ function snapshot(s: GameState, player: PlayerId) {
   return {
     health: p.health,
     essence: p.essence,
-    echoes: p.echoes,
     hand: p.hand.length,
     discard: p.discard.length,
     creatures: myCreatures(s, player).length,
@@ -387,10 +384,6 @@ function verifyEffect(
       assert(tokens.length >= e.n, `should create ${e.n} tokens`);
       break;
     }
-    case 'echo': {
-      assert(s.players[0].echoes > before.p0.echoes, 'should gain Echoes');
-      break;
-    }
     case 'essence': {
       assert(s.players[0].essence >= 0, 'temporary Essence granted and accounted for in the spend check');
       break;
@@ -462,9 +455,6 @@ function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
       fireSummonedTriggers(s, other);
       break;
     }
-    case 'echoGained':
-      gainEcho(s, me, 1, 'harness');
-      break;
     case 'miracleCast':
       fireEvent(s, me, 'miracleCast');
       break;
@@ -542,16 +532,6 @@ export function testCard(cardId: string): CardTestResult {
     });
   }
 
-  // S3b — rejection when Echoes are insufficient (Echo-cost cards)
-  if (def.echo) {
-    run('reject-insufficient-echoes', () => {
-      const f = setup(def, 2);
-      f.s.players[0].echoes = def.echo! - 1;
-      const out = applyAction(f.s, { t: 'playCard', cardUid: f.cardUid, targetUids: [], targetPlayer: undefined });
-      assert(out === f.s, 'play should be rejected without enough Echoes');
-    });
-  }
-
   // S4 — rejection without a required target
   if (castTargetRequirement(def)) {
     run('reject-missing-target', () => {
@@ -590,7 +570,6 @@ export function testCard(cardId: string): CardTestResult {
       f.s.players[1].hand = [];
       giveCard(f.s, 1, def.id, 6102);
       f.s.players[1].essence = 10;
-      f.s.players[1].echoes = def.echo ?? 0;
       // in a response window the only allowed reasons are target availability,
       // never timing
       const opt = canPlayCardNow(f.s, 1, 6102);
@@ -710,7 +689,6 @@ export function testCard(cardId: string): CardTestResult {
       const perm = createPermFromId(f.s, def.id, 0, 0, 'effect');
       if (perm.type === 'creature') perm.sick = false;
       f.s.players[0].essence = 10;
-      f.s.players[0].echoes = 3;
       // satisfy trigger conditions
       const spec = (def.triggers ?? []).find((t) => t.event === event);
       if (spec?.cond === 'control3Creatures') {
@@ -736,7 +714,6 @@ export function testCard(cardId: string): CardTestResult {
       const perm = createPermFromId(f.s, def.id, 0, 0, 'effect');
       if (perm.type === 'creature') perm.sick = false;
       f.s.players[0].essence = 10;
-      f.s.players[0].echoes = 3;
       f.s.pending = { kind: 'priority', player: 0, prompt: 'Creation' };
       f.s.phase = 'creation';
       // pick a target if needed

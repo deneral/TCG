@@ -5,7 +5,7 @@ import { useApp } from '@/components/app/AppProvider';
 import { ScreenFrame, Segmented } from '@/components/app/ScreenFrame';
 import { DeckTile, DeckDetails } from '@/components/app/DeckViews';
 import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
-import { TEST_DECKS, expandDeck, validateDeck, type TestDeck } from '@/lib/game/decks';
+import { TEST_DECKS, MULTICOLOR_DECKS, expandDeck, validateDeck, type TestDeck } from '@/lib/game/decks';
 import { AI_LEVELS } from '@/lib/ai/profiles';
 import { CFG } from '@/lib/game/constants';
 
@@ -27,7 +27,8 @@ export function PlayScreen({
   const [view, setView] = useState<TestDeck | null>(null);
   const [inspect, setInspect] = useState<InspectState | null>(null);
   const mine = allDecks.find((d) => d.id === mineId) ?? allDecks[0];
-  const opp = TEST_DECKS.find((d) => d.id === oppId) ?? TEST_DECKS[0];
+  const oppDecks = [...TEST_DECKS, ...MULTICOLOR_DECKS];
+  const opp = oppDecks.find((d) => d.id === oppId) ?? oppDecks[0];
   const verdict = validateDeck(expandDeck(mine), mine.sovereign);
 
   return (
@@ -44,7 +45,7 @@ export function PlayScreen({
         <section className="panel play-col" aria-label="Opponent">
           <h2 className="display gold play-h">Opponent</h2>
           <div className="deck-grid">
-            {TEST_DECKS.map((d) => (
+            {oppDecks.map((d) => (
               <DeckTile key={d.id} deck={d} selected={d.id === oppId} onSelect={() => setOppId(d.id)} onInspect={() => setView(d)} />
             ))}
           </div>
@@ -65,7 +66,7 @@ export function PlayScreen({
         </button>
         {!verdict.ok ? <div className="deck-errors" role="alert" style={{ gridColumn: '1 / -1', margin: 0 }}>“{mine.name}” cannot be played yet: {verdict.errors[0]} Finish it in the deckbuilder.</div> : null}
         <div className="play-rules">
-          {CFG.deckSize} cards · hand {CFG.startingHand} · Health {CFG.startingHealth} · Essence 1→10 · Echoes max {CFG.maxEchoes}
+          {CFG.deckSize} cards + 1 Sovereign · hand {CFG.startingHand} · Health {CFG.startingHealth} · Essence 1→12 over your own turns
         </div>
       </div>
 

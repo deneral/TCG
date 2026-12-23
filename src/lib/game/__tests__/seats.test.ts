@@ -14,7 +14,7 @@ const scenarios: Scenario[] = [
   {
     name: 'vanilla 3/3 attacks an empty board for 3 damage',
     run: (seat) => {
-      const s = game(seat === 0 ? 'aureth' : 'morvath', seat === 0 ? 'morvath' : 'aureth', seat);
+      const s = game('WAR-C16', 'DEA-C16', seat);
       const attacker = put(s, seat, 3, 3);
       const opp = (seat === 0 ? 1 : 0) as PlayerId;
       const h = s.players[opp].health;
@@ -25,7 +25,7 @@ const scenarios: Scenario[] = [
   {
     name: 'blocked trade: 2/2 vs 2/2 kills both',
     run: (seat) => {
-      const s = game('aureth', 'morvath', seat);
+      const s = game('WAR-C16', 'DEA-C16', seat);
       const attacker = put(s, seat, 2, 2);
       const blocker = put(s, seat === 0 ? 1 : 0, 2, 2);
       const after = combat(s, [{ uid: attacker.uid, target: 'sovereign' }], [
@@ -40,7 +40,7 @@ const scenarios: Scenario[] = [
   {
     name: 'First Strike attacker survives against a bigger blocker',
     run: (seat) => {
-      const s = game('aureth', 'aureth', seat);
+      const s = game('WAR-C16', 'WAR-C16', seat);
       const attacker = put(s, seat, 2, 2);
       attacker.baseKw = [{ id: 'firstStrike' }];
       const blocker = put(s, seat === 0 ? 1 : 0, 3, 2);
@@ -56,7 +56,7 @@ const scenarios: Scenario[] = [
   {
     name: 'Guard forces the attack onto the Guard creature',
     run: (seat) => {
-      const s = game('aureth', 'aureth', seat);
+      const s = game('WAR-C16', 'WAR-C16', seat);
       const attacker = put(s, seat, 4, 4);
       const opp = (seat === 0 ? 1 : 0) as PlayerId;
       const guard = put(s, opp, 2, 3);
@@ -69,26 +69,38 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'Fallen Presence grants the defender an Echo on first opposing kill',
+    name: 'death triggers of a destroyed creature fire from either seat',
     run: (seat) => {
-      const s = game('morvath', 'aureth', seat, 'morvath');
-      const victim = put(s, seat, 1, 1);
-      s.players[seat].echoes = 0;
-      destroyVictim(s, victim, seat === 0 ? 1 : 0);
-      return { echoes: s.players[seat].echoes };
+      // WAR-C12 Ashen Herald: died → 1 damage to the opposing Sovereign
+      const s0 = game('DEA-C03', 'DEA-C03', seat, 'DEA-C03');
+      const martyr = createPermFromId(s0, 'WAR-C12', seat, seat, 'effect');
+      const opp = (seat === 0 ? 1 : 0) as PlayerId;
+      const h = s0.players[opp].health;
+      destroyVictim(s0, martyr, opp);
+      let guard = 0;
+      let s = s0;
+      while (s.stack.length > 0 && guard++ < 30) s = applyAction(s, { t: 'pass' });
+      return { damage: h - s.players[opp].health };
     },
   },
   {
-    name: 'Ascendant Power costs 4 Echoes from either seat',
+    name: 'Sovereign ability costs Essence from either seat and opens a response window',
     run: (seat) => {
-      const s = game('aureth', 'aureth', seat);
-      s.players[seat].echoes = 4;
+      const s = game('WAR-C16', 'WAR-C16', seat, 'WAR-C16');
+      s.players[seat].essence = 4;
       s.pending = { kind: 'priority', player: seat, prompt: 'Creation' };
-      const out = applyAction(s, { t: 'power' });
+      const out = applyAction(s, {
+        t: 'activate',
+        sourceUid: s.players[seat].sovereign.uid,
+        index: 0,
+        targetUids: [],
+      });
       return {
         activated: out !== s,
-        echoCost: 4 - out.players[seat].echoes,
-        stackKind: out.stack[0]?.kind,
+        essenceCost: 4 - (out === s ? 4 : out.players[seat].essence),
+        stackKind: out === s ? undefined : out.stack[0]?.kind,
+        // seat-independent: the responder is always the OPPOSITE of the actor
+        responder: out === s ? undefined : (out.pending?.player === seat ? 'self' : 'opp'),
       };
     },
   },
@@ -118,8 +130,8 @@ function game(
   const a = seat === 0 ? (sovereignActor ?? sovereignA) : sovereignA;
   const b = seat === 1 ? (sovereignActor ?? sovereignB) : sovereignB;
   return createGame({
-    deckA: Array(40).fill('DEA-C03'),
-    deckB: Array(40).fill('DEA-C03'),
+    deckA: Array(39).fill('DEA-C03'),
+    deckB: Array(39).fill('DEA-C03'),
     sovereignA: a,
     sovereignB: b,
     seed: 1234,

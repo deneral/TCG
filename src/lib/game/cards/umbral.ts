@@ -21,13 +21,13 @@ export const UMBRAL_CARDS: CardDef[] = [
     hp: 1,
     triggers: [
       {
-        event: 'summoned',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When summoned, gain 1 Echo.',
+        event: 'died',
+        effects: [{ t: 'draw', n: 1, who: 'self' }],
+        text: 'When this creature is destroyed, draw a card.',
       },
     ],
     rarity: 'common',
-    text: 'When summoned, gain 1 Echo.',
+    text: 'When this creature is destroyed, draw a card.',
   },
   {
     id: 'DEA-C02',
@@ -42,13 +42,12 @@ export const UMBRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'died',
-        costEcho: 1,
         effects: [{ t: 'returnFromDiscard', to: 'hand', maxEssence: 1, pick: 'auto-best' }],
-        text: 'When this creature is destroyed, you may pay 1 Echo to return another creature costing 1 Essence from your discard pile to your hand.',
+        text: 'When this creature is destroyed, return a creature costing 1 Essence from your discard pile to your hand.',
       },
     ],
     rarity: 'uncommon',
-    text: 'When this creature is destroyed, you may pay 1 Echo to return another creature costing 1 Essence from your discard pile to your hand.',
+    text: 'When this creature is destroyed, return a creature costing 1 Essence from your discard pile to your hand.',
   },
   {
     id: 'DEA-C03',
@@ -230,12 +229,12 @@ export const UMBRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'combatKill',
-        effects: [{ t: 'echo', n: 2 }],
-        text: 'When this creature destroys another creature in combat, gain 2 Echoes.',
+        effects: [{ t: 'buff', atk: 2, hp: 2, target: { kind: 'self' }, dur: 'perm' }],
+        text: 'When this creature destroys another creature in combat, it gets +2/+2 permanently.',
       },
     ],
     rarity: 'rare',
-    text: 'When this creature destroys another creature in combat, gain 2 Echoes.',
+    text: 'When this creature destroys another creature in combat, it gets +2/+2 permanently.',
   },
   {
     id: 'DEA-C13',
@@ -271,12 +270,12 @@ export const UMBRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'died',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When this creature is destroyed, gain 1 Echo.',
+        effects: [{ t: 'returnFromDiscard', to: 'hand', maxEssence: 2, pick: 'auto-best' }],
+        text: 'When this creature is destroyed, return a creature costing 2 or less Essence from your discard pile to your hand.',
       },
     ],
     rarity: 'uncommon',
-    text: 'Deathtouch. When this creature is destroyed, gain 1 Echo.',
+    text: 'Deathtouch. When this creature is destroyed, return a creature costing 2 or less Essence from your discard pile to your hand.',
   },
   {
     id: 'DEA-C15',
@@ -316,8 +315,18 @@ export const UMBRAL_CARDS: CardDef[] = [
         text: 'When summoned, destroy target creature.',
       },
     ],
+    activated: [
+      {
+        name: 'Harvest of Silence',
+        essence: 3,
+        oncePerTurn: true,
+        timing: 'creation',
+        effects: [{ t: 'discardRandom', n: 1, who: 'opp' }],
+        text: '3 Essence, once per turn, during your Creation: the opposing player discards a card at random.',
+      },
+    ],
     rarity: 'rare',
-    text: 'When summoned, destroy target creature.',
+    text: 'When summoned, destroy target creature. Harvest of Silence — 3 Essence, once per turn, during your Creation: the opposing player discards a card at random.',
   },
 
   // ---------- Temples (4) ----------
@@ -359,13 +368,14 @@ export const UMBRAL_CARDS: CardDef[] = [
         target: { kind: 'chosen-creature-own' },
         effects: [
           { t: 'sacrifice', target: { kind: 'chosen' } },
-          { t: 'echo', n: 2 },
+          { t: 'draw', n: 1, who: 'self' },
+          { t: 'heal', n: 1, who: 'self' },
         ],
-        text: '1 Essence, exhaust: sacrifice target creature you control: gain 2 Echoes.',
+        text: '1 Essence, exhaust: sacrifice target creature you control: draw a card and heal 1.',
       },
     ],
     rarity: 'rare',
-    text: '1 Essence, exhaust: sacrifice target creature you control: gain 2 Echoes.',
+    text: '1 Essence, exhaust: sacrifice target creature you control: draw a card and heal 1.',
   },
   {
     id: 'DEA-T03',
@@ -474,12 +484,12 @@ export const UMBRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'combatKill',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When the equipped creature destroys a creature in combat, gain 1 Echo.',
+        effects: [{ t: 'buff', atk: 1, target: { kind: 'self' }, dur: 'perm' }],
+        text: 'When the equipped creature destroys a creature in combat, Soul Chain gains +1 Attack permanently.',
       },
     ],
     rarity: 'rare',
-    text: 'Equipped creature gets +1 Attack. When the equipped creature destroys a creature in combat, gain 1 Echo.',
+    text: 'Equipped creature gets +1 Attack. When the equipped creature destroys a creature in combat, Soul Chain gains +1 Attack permanently.',
   },
 
   // ---------- Miracles (5) ----------
@@ -529,11 +539,10 @@ export const UMBRAL_CARDS: CardDef[] = [
     essence: 2,
     effects: [
       { t: 'sacrifice', target: { kind: 'chosen-creature-own' } },
-      { t: 'echo', n: 2 },
-      { t: 'draw', n: 1, who: 'self' },
+      { t: 'draw', n: 2, who: 'self' },
     ],
     rarity: 'uncommon',
-    text: 'Sacrifice target creature you control: gain 2 Echoes and draw a card.',
+    text: 'Sacrifice target creature you control: draw 2 cards.',
   },
   {
     id: 'DEA-M05',
@@ -600,11 +609,10 @@ export const UMBRAL_CARDS: CardDef[] = [
     essence: 1,
     effects: [
       { t: 'sacrifice', target: { kind: 'chosen-creature-own' } },
-      { t: 'echo', n: 2 },
-      { t: 'damageSovereign', n: 2, who: 'opp' },
+      { t: 'damageSovereign', n: 3, who: 'opp' },
     ],
     rarity: 'common',
-    text: 'Sacrifice target creature you control: gain 2 Echoes and deal 2 damage to the opposing Sovereign.',
+    text: 'Sacrifice target creature you control: deal 3 damage to the opposing Sovereign.',
     flavor: 'The Court accepts all currencies, but prefers blood.',
   },
 
@@ -712,12 +720,12 @@ export const UMBRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'died',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When this creature is destroyed, gain 1 Echo.',
+        effects: [{ t: 'damageSovereign', n: 1, who: 'opp' }],
+        text: 'When this creature is destroyed, deal 1 damage to the opposing Sovereign.',
       },
     ],
     rarity: 'common',
-    text: 'Haste. When this creature is destroyed, gain 1 Echo.',
+    text: 'Haste. When this creature is destroyed, deal 1 damage to the opposing Sovereign.',
     flavor: 'It forgot how to die the first time.',
   },
   {
@@ -748,12 +756,11 @@ export const UMBRAL_CARDS: CardDef[] = [
     domain: 'umbral',
     subtypes: ['Undead', 'Construct'],
     expansion: 'core',
-    essence: 3,
-    echo: 3,
+    essence: 5,
     atk: 6,
     hp: 5,
     rarity: 'rare',
-    text: 'Costs 3 Echoes in addition to its Essence cost.',
+    text: '',
     flavor: 'The Court builds its giants from what the living cannot carry.',
   },
   {
@@ -763,11 +770,10 @@ export const UMBRAL_CARDS: CardDef[] = [
     domain: 'umbral',
     subtypes: ['Miracle'],
     expansion: 'core',
-    essence: 2,
-    echo: 2,
+    essence: 4,
     effects: [{ t: 'destroy', target: { kind: 'chosen-creature' } }],
     rarity: 'uncommon',
-    text: 'Costs 2 Echoes in addition to its Essence cost. Destroy target creature.',
+    text: 'Destroy target creature.',
     flavor: 'Paid in coin the dead no longer need.',
   },
 ];

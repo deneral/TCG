@@ -3,7 +3,7 @@ import type { GameState, PlayerId } from '../types';
 import { createGame, applyAction } from '../engine';
 import { profileAction } from '../../ai/profiles';
 import { mulberry } from '../../util/rand';
-import { SOVEREIGNS, ALL_CARDS } from '../registry';
+import { SOVEREIGN_CANDIDATES, ALL_CARDS } from '../registry';
 import { TEST_DECKS } from '../decks';
 
 // ============================================================
@@ -15,28 +15,47 @@ import { TEST_DECKS } from '../decks';
 const GAMES = 60;
 
 function randomDeck(rand: () => number): { cards: string[]; sovereign: string } {
-  const sov = SOVEREIGNS[Math.floor(rand() * SOVEREIGNS.length)];
-  const domainCards = ALL_CARDS.filter((c) => c.domain === sov.domain || c.domain === 'neutral');
+  // Sovereigns with at least one color (a colorless Sovereign's legal pool —
+  // Neutral cards only, 9 × 3 = 27 — cannot reach 39 cards)
+  const pool = SOVEREIGN_CANDIDATES.filter((c) => (c.colors ?? [c.domain]).some((x) => x !== 'neutral'));
+  const sov = pool[Math.floor(rand() * pool.length)];
+  const sovColors = new Set(sov.colors ?? [sov.domain]);
+  // legal pool: cards sharing at least one color with the Sovereign + Neutral
+  const domainCards = ALL_CARDS.filter((c) => {
+    if (c.id === sov.id) return false; // the Sovereign never appears in its own deck
+    const colors = c.colors ?? (c.domain !== 'neutral' ? [c.domain] : []);
+    return colors.length === 0 || colors.some((x) => sovColors.has(x as never));
+  });
   const cards: string[] = [];
-  while (cards.length < 40) {
+  let guard = 0;
+  while (cards.length < 39 && guard++ < 10000) {
     const pick = domainCards[Math.floor(rand() * domainCards.length)];
     const copies = cards.filter((c) => c === pick.id).length;
     if (pick.legendary && copies >= 1) continue;
     if (copies >= 3) continue;
     cards.push(pick.id);
   }
+  if (cards.length < 39) return { cards: [], sovereign: sov.id }; // caller retries
   return { cards, sovereign: sov.id };
+}
+
+function randomLegalDeck(rand: () => number): { cards: string[]; sovereign: string } {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const d = randomDeck(rand);
+    if (d.cards.length === 39) return d;
+  }
+  // deterministic fallback: the first mono test deck's shell
+  return { cards: Array(39).fill('WAR-C01'), sovereign: 'WAR-C16' };
 }
 
 function invariantCheck(s: GameState, seed: number): void {
   for (const p of s.players) {
     // resources
     expect(p.essence, `seed ${seed}: negative Essence`).toBeGreaterThanOrEqual(0);
-    expect(p.echoes, `seed ${seed}: negative Echoes`).toBeGreaterThanOrEqual(0);
-    expect(p.echoes, `seed ${seed}: Echo cap exceeded`).toBeLessThanOrEqual(6);
+    expect(p.maxEssence, `seed ${seed}: max Essence above the cap`).toBeLessThanOrEqual(12);
     expect(p.tempEssence, `seed ${seed}: negative temp Essence`).toBeGreaterThanOrEqual(0);
     expect(p.tempEssence, `seed ${seed}: temp exceeds total Essence`).toBeLessThanOrEqual(p.essence);
-    expect(p.health, `seed ${seed}: health above max`).toBeLessThanOrEqual(25);
+    expect(p.health, `seed ${seed}: health above max`).toBeLessThanOrEqual(27);
     // ownership: every hand/discard/exile card is owned by the right player
     for (const zone of [p.hand, p.discard, p.exile] as const) {
       for (const c of zone) {
@@ -83,8 +102,8 @@ describe('property-based games (suite K)', () => {
   it('random legal games keep all invariants', () => {
     for (let g = 0; g < GAMES; g++) {
       const rand = mulberry(4000 + g * 17);
-      const a = randomDeck(rand);
-      const b = randomDeck(rand);
+      const a = randomLegalDeck(rand);
+      const b = randomLegalDeck(rand);
       const s = createGame({
         deckA: a.cards,
         deckB: b.cards,
@@ -99,12 +118,16 @@ describe('property-based games (suite K)', () => {
       const aiRand = mulberry(8800 + g);
       let cur: GameState = s;
       let guard = 0;
+      // Cloned mode: accepted actions return a new state, rejected ones return
+      // the same reference — the accept/reject discrimination this loop needs.
+      // Levels 1–3 keep the fuzz fast; levels 4–5 get dedicated coverage in
+      // ai.test.ts (lookahead + Monte-Carlo ladders).
       while (cur.winner === null && guard++ < 4000) {
-        const level = ((g + guard) % 5) as 1 | 2 | 3 | 4 | 5;
+        const level = (((g + guard) % 3) + 1) as 1 | 2 | 3;
         const action = profileAction(cur, level, aiRand);
-        const next = applyAction(cur, action, { inPlace: true });
+        const next = applyAction(cur, action);
         if (next === cur) {
-          const forced = applyAction(cur, { t: 'pass' }, { inPlace: true });
+          const forced = applyAction(cur, { t: 'pass' });
           if (forced === cur) break;
           cur = forced;
         } else {
@@ -113,7 +136,8 @@ describe('property-based games (suite K)', () => {
         invariantCheck(cur, 4000 + g);
       }
       // every random game must terminate within the turn cap
-      expect(cur.winner === null || cur.phase === 'gameover' || cur.turn > 55).toBe(true);
+      expect(cur.winner).not.toBeNull();
+      expect(cur.turn).toBeLessThanOrEqual(60);
     }
   });
 

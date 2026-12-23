@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { TEST_DECKS, type TestDeck } from '@/lib/game/decks';
+import { TEST_DECKS, MULTICOLOR_DECKS, type TestDeck } from '@/lib/game/decks';
 import {
   browserStorage,
   createStore,
@@ -25,7 +25,7 @@ interface AppState {
   customDecks: CustomDeck[];
   saveDeck: (d: CustomDeck) => void;
   deleteDeck: (id: string) => void;
-  /** presets followed by the player's own decks, as playable TestDecks */
+  /** presets (single-identity + Phase 4 multicolor) followed by the player's own decks, as playable TestDecks */
   allDecks: TestDeck[];
   history: MatchRecord[];
   recordMatch: (m: MatchRecord) => void;
@@ -42,7 +42,14 @@ export function useApp(): AppState {
 }
 
 export function customToTestDeck(d: CustomDeck): TestDeck {
-  return { id: `custom:${d.id}`, name: d.name, sovereign: d.sovereign, archetype: 'Custom', description: 'Your own build.', list: d.list };
+  return {
+    id: `custom:${d.id}`,
+    name: d.name,
+    sovereign: d.sovereign,
+    archetype: 'Custom',
+    description: d.migrated ? 'Your own build (migrated from a previous rules version — review it).' : 'Your own build.',
+    list: d.list,
+  };
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -129,7 +136,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setHistory([]);
   }, [store]);
 
-  const allDecks = useMemo(() => [...TEST_DECKS, ...customDecks.map(customToTestDeck)], [customDecks]);
+  const allDecks = useMemo(
+    () => [...TEST_DECKS, ...MULTICOLOR_DECKS, ...customDecks.map(customToTestDeck)],
+    [customDecks],
+  );
 
   const value: AppState = {
     ready, storageAvailable: store.available, settings, updateSettings, customDecks, saveDeck, deleteDeck,

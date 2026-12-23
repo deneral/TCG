@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_CARDS, SOVEREIGNS } from '../registry';
+import { ALL_CARDS } from '../registry';
 import { REGIONS, FACTIONS, SPECIES, CHARACTERS, PLANE, REGION_MAP, FACTION_MAP, CARD_LORE } from '../lore';
 
 describe('Shattered Realms lore database', () => {
@@ -16,12 +16,16 @@ describe('Shattered Realms lore database', () => {
     for (const id of Object.keys(CARD_LORE)) expect(ids.has(id), id).toBe(true);
   });
 
-  it('cards only use regions and factions of their own domain or neutral ones', () => {
+  it('cards only use regions and factions matching their colors (or neutral)', () => {
     for (const c of ALL_CARDS) {
       const r = REGION_MAP[c.region!];
       const f = FACTION_MAP[c.faction!];
-      expect([c.domain, 'neutral'], `${c.id} region ${c.region}`).toContain(r.domain);
-      expect([c.domain, 'neutral'], `${c.id} faction ${c.faction}`).toContain(f.domain);
+      // Phase 5: the allowed set is every color of the card (multicolor cards
+      // may draw on any of their colors' regions) plus neutral
+      const colors = c.colors ?? (c.domain !== 'neutral' ? [c.domain] : []);
+      const allowed = [...colors, 'neutral'];
+      expect(allowed, `${c.id} region ${c.region}`).toContain(r.domain);
+      expect(allowed, `${c.id} faction ${c.faction}`).toContain(f.domain);
     }
   });
 
@@ -33,7 +37,9 @@ describe('Shattered Realms lore database', () => {
       expect(REGIONS.filter((r) => r.domain === d).length).toBeGreaterThanOrEqual(4);
       expect(FACTIONS.filter((f) => f.domain === d).length).toBeGreaterThanOrEqual(3);
     }
-    for (const sv of SOVEREIGNS) expect(CHARACTERS.some((c) => c.id === sv.id), sv.id).toBe(true);
+    // Phase 5: Sovereigns are creature cards; prismatic multicolor cards
+    // carry full lore entries like every other card
+    expect(ALL_CARDS.filter((c) => (c.colors ?? []).length >= 2).length).toBeGreaterThanOrEqual(7);
   });
 
   it('flavor-bearing cards that name characters reference an existing character', () => {

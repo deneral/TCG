@@ -1,12 +1,13 @@
 'use client';
 
 import type { GameState, Perm, PlayerId } from '@/lib/game/types';
-import { getCard, SOVEREIGN_MAP } from '@/lib/game/registry';
+import { getCard } from '@/lib/game/registry';
+import type { AbilityPlayOption } from '@/lib/game/legality';
 
 // ============================================================
 // ActionBar — contextual action interface. Only relevant actions
 // are displayed: Pass / Resolve / Confirm attackers / Confirm
-// blockers / End turn / Ascendant Power / abilities.
+// blockers / End turn / Sovereign and permanent abilities.
 // ============================================================
 
 export function ActionBar({
@@ -20,9 +21,7 @@ export function ActionBar({
   onSkipAttackers,
   onConfirmBlockers,
   onTakeHit,
-  onPower,
   onAbility,
-  powerOk,
   abilities,
 }: {
   s: GameState;
@@ -35,13 +34,10 @@ export function ActionBar({
   onSkipAttackers: () => void;
   onConfirmBlockers: () => void;
   onTakeHit: () => void;
-  onPower: () => void;
   onAbility: (sourceUid: number, index: number) => void;
-  powerOk: boolean;
-  abilities: { sourceUid: number; index: number; name: string; cardName: string; playable: boolean; costEssence: number; costEcho: number }[];
+  abilities: AbilityPlayOption[];
 }) {
   const pending = s.pending;
-  const sov = SOVEREIGN_MAP[s.players[humanId].sovereignId]!;
 
   // 1. attacker declaration
   if (pending?.kind === 'attackers' && pending.player === humanId) {
@@ -73,7 +69,7 @@ export function ActionBar({
               if (!bp || !ap) return null;
               return (
                 <span key={i} className="chip" style={{ fontSize: 11 }}>
-                  {getCard(bp.cardId).name} <span style={{ color: 'var(--echo)' }}>→</span> {getCard(ap.cardId).name}
+                  {getCard(bp.cardId).name} <span style={{ color: 'var(--gold)' }}>→</span> {getCard(ap.cardId).name}
                 </span>
               );
             })}
@@ -118,19 +114,17 @@ export function ActionBar({
         <button className="btn" onClick={onPass}>
           Pass
         </button>
-        {powerOk ? (
-          <button className="btn btn-power" onClick={onPower} title={sov.power.text}>
-            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2 L15 9 L22 12 L15 15 L12 22 L9 15 L2 12 L9 9 Z" fill="currentColor" />
-            </svg>
-            Ascendant Power · {sov.power.name} ({sov.power.echoCost} Echoes)
-          </button>
-        ) : null}
         {abilities
           .filter((a) => a.playable)
           .map((a) => (
-            <button key={`${a.sourceUid}-${a.index}`} className="btn" onClick={() => onAbility(a.sourceUid, a.index)}>
-              {a.cardName}: {a.name} ({a.costEssence}E{a.costEcho ? `+${a.costEcho}◈` : ''})
+            <button
+              key={`${a.sourceUid}-${a.index}`}
+              className={['btn', a.fromSovereign ? 'btn-power' : ''].join(' ')}
+              onClick={() => onAbility(a.sourceUid, a.index)}
+              title={a.fromSovereign ? 'Sovereign ability — usable from the Sovereign zone' : undefined}
+            >
+              {a.fromSovereign ? '★ ' : ''}
+              {a.cardName}: {a.name} ({a.costEssence}◆)
             </button>
           ))}
         {!myTurn ? (

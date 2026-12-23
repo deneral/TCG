@@ -23,7 +23,7 @@ import { AppProvider } from '@/components/app/AppProvider';
 export const metadata: Metadata = {
   title: 'Echoes of Eternity — The Shattered Realms',
   description:
-    'A competitive high-fantasy card game of Sovereigns, Essence and Echoes. Five domains, five Ascendant Powers, one shattered world.',
+    'A competitive high-fantasy card game of Sovereigns and Essence. Five domains, any creature can be your Sovereign, one shattered world.',
 };
 
 export const viewport: Viewport = {

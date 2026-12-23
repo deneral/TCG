@@ -4,7 +4,6 @@ import { botAction } from '../ai/bot';
 import { profileAction, type AiLevel } from '../ai/profiles';
 import { mulberry } from '../util/rand';
 import { TEST_DECKS, expandDeck, type TestDeck } from '../game/decks';
-import { SOVEREIGN_MAP } from '../game/registry';
 
 // ============================================================
 // Match simulation — deterministic AI-vs-AI runs with integrity
@@ -120,10 +119,8 @@ export interface SeriesResult {
   avgTurns: number;
   gamesBeforeTurn5: number;
   gamesTurn10Plus: number;
-  avgPowersA: number;
-  avgPowersB: number;
-  avgEchoesGenA: number;
-  avgEchoesGenB: number;
+  avgSovereignAbilitiesA: number;
+  avgSovereignAbilitiesB: number;
   avgEssenceSpentA: number;
   avgEssenceSpentB: number;
   startAdvantageA: number; // games won by the starting player / games
@@ -148,8 +145,6 @@ export function simulateSeries(
   let t10 = 0;
   let powA = 0;
   let powB = 0;
-  let echoA = 0;
-  let echoB = 0;
   let essA = 0;
   let essB = 0;
   let starterWins = 0;
@@ -169,10 +164,8 @@ export function simulateSeries(
     turns += r.turns;
     if (r.turns < 5) before5++;
     if (r.turns >= 10) t10++;
-    powA += r.stats[0].powers;
-    powB += r.stats[1].powers;
-    echoA += r.stats[0].echoesGenerated;
-    echoB += r.stats[1].echoesGenerated;
+    powA += r.stats[0].sovereignAbilities;
+    powB += r.stats[1].sovereignAbilities;
     essA += r.stats[0].essenceSpent;
     essB += r.stats[1].essenceSpent;
     if (r.winner === r.startingPlayer) starterWins++;
@@ -191,10 +184,8 @@ export function simulateSeries(
     avgTurns: games > 0 ? turns / games : 0,
     gamesBeforeTurn5: before5,
     gamesTurn10Plus: t10,
-    avgPowersA: games > 0 ? powA / games : 0,
-    avgPowersB: games > 0 ? powB / games : 0,
-    avgEchoesGenA: games > 0 ? echoA / games : 0,
-    avgEchoesGenB: games > 0 ? echoB / games : 0,
+    avgSovereignAbilitiesA: games > 0 ? powA / games : 0,
+    avgSovereignAbilitiesB: games > 0 ? powB / games : 0,
     avgEssenceSpentA: games > 0 ? essA / games : 0,
     avgEssenceSpentB: games > 0 ? essB / games : 0,
     startAdvantageA: games > 0 ? starterWins / games : 0,
@@ -226,19 +217,20 @@ export function simulateRoundRobin(
   return out;
 }
 
-/** Full Sovereign-vs-Sovereign matrix: every unordered pair of test decks
- * (mirrors included) across all five Sovereigns and both archetypes. */
+/** Full deck-vs-deck matrix: every unordered pair of the given decks
+ * (mirrors included). Defaults to the mono test decks. */
 export function simulateSovereignMatrix(
   gamesPerMatchup: number,
   baseSeed = 1,
   level: AiLevel = 3,
   onProgress?: (done: number, total: number) => void,
+  decks: TestDeck[] = TEST_DECKS,
 ): SeriesResult[] {
   const out: SeriesResult[] = [];
   const pairs: [TestDeck, TestDeck][] = [];
-  for (let i = 0; i < TEST_DECKS.length; i++) {
-    for (let j = i; j < TEST_DECKS.length; j++) {
-      pairs.push([TEST_DECKS[i], TEST_DECKS[j]]);
+  for (let i = 0; i < decks.length; i++) {
+    for (let j = i; j < decks.length; j++) {
+      pairs.push([decks[i], decks[j]]);
     }
   }
   let done = 0;
@@ -287,4 +279,4 @@ export function reportOf(s: GameState): MatchReport {
   return s.stats;
 }
 
-export { SOVEREIGN_MAP, botAction };
+export { botAction };

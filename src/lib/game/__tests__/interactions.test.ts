@@ -2,16 +2,16 @@ import { describe, it, expect } from 'vitest';
 import type { GameState, PlayerId } from '../types';
 import { createGame, applyAction } from '../engine';
 import { createPermFromId, fireSummonedTriggers, wardCostFor } from '../effects';
-import { eff, getPerm, gainEcho, destroyPerm, fireSovereignPassive } from '../core';
+import { eff, getPerm, destroyPerm } from '../core';
 import { runSBA } from '../sba';
-import { ALL_CARDS, DOMAIN_OF_SOVEREIGN, getCard } from '../registry';
+import { ALL_CARDS, getCard } from '../registry';
 import { validateDeck } from '../decks';
 import { giveCard, maxEssence, resolveStack, startCombat, attackWith, finishCombat, VANILLA } from '../../testing/helpers';
 
-function make(sovereignA = 'aureth', sovereignB = 'morvath'): GameState {
+function make(sovereignA = VANILLA, sovereignB = VANILLA): GameState {
   const s = createGame({
-    deckA: Array(40).fill(VANILLA),
-    deckB: Array(40).fill(VANILLA),
+    deckA: Array(39).fill(VANILLA),
+    deckB: Array(39).fill(VANILLA),
     sovereignA,
     sovereignB,
     seed: 99,
@@ -46,38 +46,17 @@ describe('damage + death trigger chains', () => {
     expect(resolved.players[1].health).toBe(h1 - 2);
   });
 
-  it('destroy + echo: kill of an opposing creature grants Fallen Presence Echo only once per turn', () => {
-    // zephyrion (no death passive) isolates the universal rule from Morvath's toll
-    const s = make('aureth', 'zephyrion');
-    s.players[1].echoes = 0;
-    const a = mk(s, 1, 1, 1);
-    const b = mk(s, 1, 1, 1);
+  it('death triggers fire for destroyed creatures (no resource side-effects in Phase 5)', () => {
+    const s = make();
+    const a = mk(s, 1, 1, 1, 'WAR-C12'); // Ashen Herald: died → 1 damage to opposing Sovereign
+    const h0 = s.players[0].health;
     destroyPerm(s, a, { by: 0 });
-    expect(s.players[1].echoes).toBe(1);
-    destroyPerm(s, b, { by: 0 });
-    expect(s.players[1].echoes).toBe(1);
-  });
-
-  it('Toll of the Last Silence: Morvath harvests the deaths his own hand ends', () => {
-    const s = make('aureth', 'morvath');
-    s.players[1].echoes = 0;
-    const a = mk(s, 1, 1, 1);
-    destroyPerm(s, a, { by: 0 });
-    // first opposing destruction pays only the universal rule (1)
-    expect(s.players[1].echoes).toBe(1);
-    const b = mk(s, 1, 1, 1);
-    destroyPerm(s, b, { by: 0 });
-    expect(s.players[1].echoes).toBe(1); // once per turn
-    // a sacrifice is a self-caused death — the toll pays on top of nothing
-    s.players[1].passiveUsed = [];
-    s.players[1].echoGenThisTurn = 0;
-    const c = mk(s, 1, 1, 1);
-    destroyPerm(s, c, { by: 1, sacrifice: true });
-    expect(s.players[1].echoes).toBe(2);
+    const resolved = resolveStack(s);
+    expect(resolved.players[0].health).toBe(h0 - 1);
   });
 
   it('Carrion Scavenger grows when another own creature dies (regression: fixed 2026)', () => {
-    const s = make('morvath', 'aureth');
+    const s = make();
     const scav = mk(s, 0, 3, 3, 'DEA-C06');
     const fodder = mk(s, 0, 1, 1, 'TKN-SPIRIT');
     destroyPerm(s, fodder, { by: 1 });
@@ -87,7 +66,7 @@ describe('damage + death trigger chains', () => {
   });
 
   it('Blood Pact Sigil sacrifices ITSELF on a combat kill (regression: fixed 2026)', () => {
-    const s = make('aureth', 'morvath');
+    const s = make();
     const sigil = createPermFromId(s, 'WAR-RS04', 0, 0, 'effect');
     const attacker = mk(s, 0, 5, 5);
     const victim = mk(s, 1, 1, 1, 'TKN-SPIRIT');
@@ -95,7 +74,7 @@ describe('damage + death trigger chains', () => {
     const resolved = resolveStack(s);
     expect(resolved.battlefield.some((p) => p.uid === sigil.uid)).toBe(false); // the sigil is gone
     expect(resolved.battlefield.some((p) => p.uid === attacker.uid)).toBe(true); // the creature survived
-    expect(resolved.players[0].echoes).toBeGreaterThanOrEqual(2); // gained 2 Echoes from the sigil
+    expect(resolved.players[1].health).toBeLessThan(27); // 2 burn damage from the sigil
   });
 });
 
@@ -122,7 +101,7 @@ describe('buffs and combat math', () => {
   });
 
   it('negative buffs can kill through SBA and trigger death effects', () => {
-    const s = make('morvath', 'aureth');
+    const s = make();
     const victim = mk(s, 1, 3, 3, 'WAR-C08');
     victim.buffs.push({ atk: -2, hp: -3, grantKw: [], dur: 'dawn' });
     const h0 = s.players[0].health;
@@ -136,7 +115,7 @@ describe('buffs and combat math', () => {
 
 describe('tokens and statics', () => {
   it('Whispering Dryad creates a token that benefits from a static anthem', () => {
-    const s = make('sylvara', 'aureth');
+    const s = make();
     const anthem = createPermFromId(s, 'NAT-T04', 0, 0, 'effect'); // Worldtree: +1/+1
     const dryad = createPermFromId(s, 'NAT-C02', 0, 0, 'hand');
     void dryad;
@@ -170,7 +149,7 @@ describe('Ward surcharge', () => {
     // casting a removal at it costs cost + ward
     giveCard(s, 0, 'WAR-M03', 9101); // Ashen Retribution, 3 damage (cost read from the card)
     const out = applyAction(s, { t: 'playCard', cardUid: 9101, targetUids: [warded.uid] });
-    expect(out.players[0].essence).toBe(10 - getCard('WAR-M03').essence - 1); // card cost + 1 ward
+    expect(out.players[0].essence).toBe(12 - getCard('WAR-M03').essence - 1); // card cost + 1 ward
   });
 });
 
@@ -209,13 +188,13 @@ describe('counters and the stack', () => {
 });
 
 describe('sacrifice and recursion', () => {
-  it('Bone Altar: sacrifice for Echoes, and Undying Legionnaire can return itself', () => {
-    const s = make('morvath', 'aureth');
+  it('Bone Altar: sacrifice to draw, and Undying Legionnaire can return itself', () => {
+    const s = make();
     const altar = createPermFromId(s, 'DEA-T02', 0, 0, 'effect');
     const legion = mk(s, 0, 4, 3, 'DEA-C09');
     s.players[0].essence = 10;
-    s.players[0].echoes = 3;
     s.pending = { kind: 'priority', player: 0, prompt: 'Creation' };
+    const handBefore = s.players[0].hand.length;
     const out = applyAction(s, {
       t: 'activate',
       sourceUid: altar.uid,
@@ -225,13 +204,13 @@ describe('sacrifice and recursion', () => {
     expect(out).not.toBe(s);
     const resolved = resolveStack(out);
     expect(resolved.battlefield.some((p) => p.uid === legion.uid)).toBe(false);
-    expect(resolved.players[0].echoes).toBeGreaterThanOrEqual(5); // 2 from the altar
-    // Legionnaire died → its own died trigger (pay 2 Essence) returns it to hand
+    expect(resolved.players[0].hand.length).toBeGreaterThanOrEqual(handBefore + 1); // 1 draw from the altar
+    // Legionnaire died → its own died trigger (pay Essence) returns it to hand
     expect(resolved.players[0].hand.some((c) => c.cardId === 'DEA-C09')).toBe(true);
   });
 
   it('Sepulcher Gateway returns a small creature to the battlefield at Dawn', () => {
-    let s = make('morvath', 'aureth');
+    let s = make();
     const gateway = createPermFromId(s, 'DEA-T04', 0, 0, 'effect');
     s.players[0].discard.push({ uid: 9401, cardId: 'DEA-C01', owner: 0 }); // 1-cost creature
     // turn 3 = player 0's second Dawn (Essence 2, enough for the trigger cost)
@@ -250,37 +229,11 @@ describe('sacrifice and recursion', () => {
   });
 });
 
-describe('echo caps under multi-source generation', () => {
-  it('caps at 2 per turn even with multiple simultaneous sources', () => {
-    const s = make('aureth', 'morvath');
-    s.players[0].echoes = 0;
-    const r1 = gainEcho(s, 0, 1, 'a');
-    const r2 = gainEcho(s, 0, 1, 'b');
-    const r3 = gainEcho(s, 0, 2, 'c');
-    expect(r1).toBe(1);
-    expect(r2).toBe(1);
-    expect(r3).toBe(0);
-    expect(s.players[0].echoes).toBe(2);
-  });
-
-  it('Astral Attunement + Arcane Torrent respect the generation cap together', () => {
-    const s = make('zephyrion', 'aureth');
-    s.players[0].echoes = 0;
-    // passive: first miracle cast → 1 echo
-    fireSovereignPassive(s, 0, 'miracleCast', { cardId: 'AST-M01' });
-    expect(s.players[0].echoes).toBe(1);
-    // a second source is capped
-    const gained = gainEcho(s, 0, 2, 'torrent');
-    expect(gained).toBe(1);
-    expect(s.players[0].echoes).toBe(2);
-  });
-});
-
 describe('combat triggers (blocked)', () => {
-  it('Lightbound Knight grows when blocking (and Bloodshed makes the kill permanent)', () => {
-    let s = make('luminara', 'aureth'); // aureth defends with the knight
-    const knight = mk(s, 1, 3, 3, 'RAD-C05'); // defender (sovereignB = aureth)
-    const attacker = mk(s, 0, 3, 4); // 3/4: the buffed 4/4 knight kills it in the block
+  it('Lightbound Knight grows when blocking, and the buff expires at Dawn', () => {
+    let s = make(); // creature Sovereigns: no passive interference
+    const knight = mk(s, 1, 3, 3, 'RAD-C05'); // defender
+    const attacker = mk(s, 0, 3, 4); // 3/4: the buffed knight kills it in the block
     s = startCombat(s);
     s = attackWith(s, [{ uid: attacker.uid, target: 'sovereign' }]);
     s = applyAction(s, { t: 'blockers', blocks: [{ blockerUid: knight.uid, attackerUid: attacker.uid }] });
@@ -294,9 +247,8 @@ describe('combat triggers (blocked)', () => {
     s = applyAction(s, { t: 'pass' });
     s = applyAction(s, { t: 'pass' });
     const after = getPerm(s, knight.uid);
-    // the +1/+1 until-Dawn buff expired (Health back to 3) but Bloodshed —
-    // permanent since the identity rework — keeps the +1 Attack (4/3)
-    expect(after && eff(s, after).atk).toBe(4);
+    // the +1/+1 until-Dawn buff expired: back to 3/3
+    expect(after && eff(s, after).atk).toBe(3);
     expect(after && eff(s, after).hp).toBe(3);
   });
 });
@@ -315,38 +267,56 @@ describe('ritual completion chains', () => {
   });
 });
 
-describe('neutral cards in domain decks', () => {
-  it('neutral cards are legal in every domain deck', () => {
-    for (const sov of ['aureth', 'sylvara', 'morvath', 'zephyrion', 'luminara']) {
-      const domain = DOMAIN_OF_SOVEREIGN[sov];
-      const fillers = ALL_CARDS.filter((c) => c.domain === domain && !c.legendary).slice(0, 8);
+describe('neutral cards and color identity in real decks', () => {
+  it('neutral cards are legal with every Sovereign color (no Neutral card limit)', () => {
+    for (const sov of ['WAR-C16', 'NAT-C16', 'DEA-C16', 'AST-C12', 'RAD-C16', 'MUL-C07']) {
+      const colors = new Set(getCard(sov).colors ?? [getCard(sov).domain as never]);
+      const fillers = ALL_CARDS.filter((c) => {
+        if (c.id === sov || c.legendary) return false;
+        const cc = c.colors ?? (c.domain !== 'neutral' ? [c.domain] : []);
+        return cc.length === 0 || cc.some((x) => colors.has(x as never));
+      }).slice(0, 8);
       const neutrals = ALL_CARDS.filter((c) => c.domain === 'neutral');
-      // 16 neutral cards across all 9 neutral definitions (max 3 copies each)
+      // 15 neutral cards across all 9 neutral definitions (max 3 copies each)
+      // — the old Phase-4 limit (16 max) is gone in Phase 5
       const neutralPart: string[] = [];
-      for (let i = 0; i < 16; i++) neutralPart.push(neutrals[i % neutrals.length].id);
+      for (let i = 0; i < 15; i++) neutralPart.push(neutrals[i % neutrals.length].id);
       const deck = [
-        ...fillers.flatMap((c) => [c.id, c.id, c.id]), // 8 x 3 = 24 domain cards
-        ...neutralPart,
+        ...fillers.flatMap((c) => [c.id, c.id, c.id]), // 8 x 3 = 24 color cards
+        ...neutralPart, // 15 neutral — no limit anymore
       ];
-      expect(validateDeck(deck, sov).ok).toBe(true);
+      const v = validateDeck(deck, sov);
+      expect(v.errors).toEqual([]);
+      expect(v.ok).toBe(true);
     }
   });
 });
 
-describe('sovereign passive + card interactions', () => {
-  it('Bloodshed (Aureth) buffs the killing creature after combat kill', () => {
-    const s = make('aureth', 'morvath');
-    const attacker = mk(s, 0, 5, 5);
-    const victim = mk(s, 1, 1, 1, 'TKN-SPIRIT');
-    destroyPerm(s, victim, { by: 0, inCombat: true, attackerUid: attacker.uid });
-    const after = getPerm(s, attacker.uid);
-    expect(after && eff(s, after).atk).toBe(6); // +1 until Dusk
+describe('Sovereign zone interactions (Phase 5)', () => {
+  it('a Sovereign static buff applies only to its controller\'s creatures', () => {
+    const s = make('NAT-C10', 'NAT-C10'); // Alpha: Beasts +1/+1
+    const mine = mk(s, 0, 3, 3, 'NAT-C08'); // Elderfang Bear (Beast)
+    const foe = mk(s, 1, 3, 3, 'NAT-C08'); // Elderfang Bear (Beast)
+    expect(eff(s, mine).atk).toBe(4);
+    expect(eff(s, foe).atk).toBe(4); // the opponent's own Alpha sovereign also applies
+    const nonBeast = mk(s, 0, 3, 3, VANILLA);
+    expect(eff(s, nonBeast).atk).toBe(3);
   });
 
-  it('Eternal Growth (Sylvara) only fires on 3+ Essence creatures', () => {
-    const s = make('sylvara', 'aureth');
-    const cheap = mk(s, 0, 2, 2, 'WAR-C01'); // 1 Essence
+  it('summoned triggers no longer involve Sovereign passives (pure card data)', () => {
+    const s = make();
+    const cheap = mk(s, 0, 2, 2, 'WAR-C01');
     fireSummonedTriggers(s, cheap);
-    expect(eff(s, cheap).hp).toBe(2); // no bonus
+    expect(eff(s, cheap).hp).toBe(2); // no passive bonus
+  });
+
+  it('the Sovereign card itself never enters play through recursion (Sovereign-in-deck guard)', () => {
+    const s = make('WAR-C16', 'DEA-C16');
+    // the sovereign cards are not in any zone of the deck
+    for (const p of s.players) {
+      expect(p.deck.some((c) => c.cardId === p.sovereign.cardId)).toBe(false);
+      expect(p.discard.some((c) => c.cardId === p.sovereign.cardId)).toBe(false);
+      expect(p.hand.some((c) => c.cardId === p.sovereign.cardId)).toBe(false);
+    }
   });
 });

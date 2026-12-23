@@ -16,8 +16,8 @@ function freshGame(seed = 7): GameState {
   return createGame({
     deckA: TEST_DECKS[0].list.flatMap(([id, n]) => Array(n).fill(id)),
     deckB: TEST_DECKS[4].list.flatMap(([id, n]) => Array(n).fill(id)),
-    sovereignA: 'aureth',
-    sovereignB: 'morvath',
+    sovereignA: 'WAR-C16',
+    sovereignB: 'DEA-C16',
     seed,
     startingPlayer: 0,
     humanPlayer: 0,
@@ -67,7 +67,7 @@ describe('all five AI levels produce legal actions (suite G)', () => {
         // invariants after every step
         for (const p of s.players) {
           expect(p.essence).toBeGreaterThanOrEqual(0);
-          expect(p.echoes).toBeGreaterThanOrEqual(0);
+          expect(p.essence).toBeGreaterThanOrEqual(0);
           expect(p.health).toBeLessThanOrEqual(CFG.startingHealth);
         }
       }

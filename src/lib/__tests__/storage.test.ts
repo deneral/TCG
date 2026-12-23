@@ -23,7 +23,7 @@ describe('local persistence', () => {
     s.saveSettings({ ...DEFAULT_SETTINGS, masterVolume: 0.3, textScale: 1.15, aiLevel: 5 });
     expect(s.loadSettings().masterVolume).toBe(0.3);
     expect(s.loadSettings().aiLevel).toBe(5);
-    s.saveDecks([{ id: 'x1', name: 'Mine', sovereign: 'aureth', list: [['WAR-C02', 3]], updatedAt: 5 }]);
+    s.saveDecks([{ id: 'x1', name: 'Mine', sovereign: 'WAR-C16', list: [['WAR-C02', 3]], updatedAt: 5 }]);
     expect(s.loadDecks()[0].list).toEqual([['WAR-C02', 3]]);
     s.addMatch({ ts: 1, myDeck: 'A', oppDeck: 'B', aiLevel: 3, result: 'win', turns: 12 });
     s.addMatch({ ts: 2, myDeck: 'A', oppDeck: 'C', aiLevel: 3, result: 'loss', turns: 9 });
@@ -51,9 +51,33 @@ describe('local persistence', () => {
     expect(p.motion).toBe('full');
   });
 
-  it('drops decks with unknown Sovereigns or cards and clamps copies', () => {
+  it('migrates legacy roster Sovereigns to flagship creatures without touching card lists', () => {
     const decks = parseDecks([
-      { id: 'a', name: 'ok', sovereign: 'aureth', list: [['WAR-C02', 9], ['NOPE-1', 2], ['WAR-C03', 2]], updatedAt: 1 },
+      { id: 'a', name: 'legacy flame', sovereign: 'aureth', list: [['WAR-C02', 3], ['WAR-C03', 2]], updatedAt: 1 },
+      { id: 'b', name: 'legacy wilds', sovereign: 'sylvara', identities: ['wilds', 'radiant'], list: [['NAT-C01', 2]], updatedAt: 2 },
+    ]);
+    expect(decks).toHaveLength(2);
+    // sovereign replaced with the domain flagship creature, flagged migrated
+    expect(decks[0].sovereign).toBe('WAR-C16');
+    expect(decks[0].migrated).toBe(true);
+    expect(decks[1].sovereign).toBe('NAT-C16');
+    expect(decks[1].migrated).toBe(true);
+    // card lists preserved card-for-card — nothing silently deleted
+    expect(decks[0].list).toEqual([['WAR-C02', 3], ['WAR-C03', 2]]);
+    expect(decks[1].list).toEqual([['NAT-C01', 2]]);
+  });
+
+  it('keeps creature Sovereigns as-is and flags old-40-card decks via validation, not deletion', () => {
+    const decks = parseDecks([
+      { id: 'c', name: 'modern', sovereign: 'MUL-C01', list: [['WAR-C02', 3]], updatedAt: 3 },
+    ]);
+    expect(decks[0].sovereign).toBe('MUL-C01');
+    expect(decks[0].migrated).toBeUndefined();
+  });
+
+  it('drops undecodable decks (unknown Sovereign, junk rows) and clamps copies', () => {
+    const decks = parseDecks([
+      { id: 'a', name: 'ok creature sovereign', sovereign: 'WAR-C16', list: [['WAR-C02', 9], ['NOPE-1', 2], ['WAR-C03', 2]], updatedAt: 1 },
       { id: 'b', name: 'bad sov', sovereign: 'ghost', list: [] },
       'junk',
     ]);

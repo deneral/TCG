@@ -1,8 +1,7 @@
 import { test } from 'vitest';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { testAllCards } from '@/lib/testing/cardHarness';
-import { testAllSovereigns } from '@/lib/testing/sovereignHarness';
-import { ALL_CARDS, SOVEREIGNS, contentErrors } from '@/lib/game/registry';
+import { ALL_CARDS, contentErrors, SOVEREIGN_CANDIDATES } from '@/lib/game/registry';
 
 // ============================================================
 // Coverage report generator: runs the per-card and per-Sovereign
@@ -17,18 +16,15 @@ function pct(n: number, d: number): string {
 
 test('coverage', () => {
   const cardResults = testAllCards();
-  const sovResults = testAllSovereigns();
 
   const totalScenarios = cardResults.reduce((n, r) => n + r.scenarios.length, 0);
   const passedScenarios = cardResults.reduce(
     (n, r) => n + r.scenarios.filter((s) => s.ok).length,
     0,
   );
-  const cardsPassing = cardResults.filter((r) => r.pass).length;
+  
   const cardsFailing = cardResults.filter((r) => !r.pass);
-
-  const sovScenarios = sovResults.reduce((n, r) => n + r.scenarios.length, 0);
-  const sovScenariosPassed = sovResults.reduce((n, r) => n + r.scenarios.filter((s) => s.ok).length, 0);
+  const cardsPassing = cardResults.length - cardsFailing.length;
 
   let out = `# Card Test Coverage Report\n\n`;
   out += `> Generated automatically by \`npm run report:coverage\` — the harness discovers cards from the registry, so this report always reflects the live card pool.\n\n`;
@@ -75,46 +71,32 @@ test('coverage', () => {
   mkdirSync('docs', { recursive: true });
   writeFileSync('docs/CARD_COVERAGE.md', out);
 
-  // sovereign report
-  let sov = `# Sovereign Test Coverage Report\n\n`;
-  sov += `> Generated automatically by \`npm run report:coverage\` from the live Sovereign registry.\n\n`;
+  // sovereign report (Phase 5: the Sovereign pool is every creature)
+  const withAbilities = SOVEREIGN_CANDIDATES.filter((c) => (c.activated ?? []).length > 0);
+  const withStatics = SOVEREIGN_CANDIDATES.filter((c) => !!c.static);
+  let sov = `# Sovereign Test Coverage Report (Phase 5)\n\n`;
+  sov += `> Generated automatically by \`npm run report:coverage\`. Since Phase 5 any creature card can be a Sovereign; this report summarizes the eligible pool.\n\n`;
   sov += `## Summary\n\n`;
   sov += `| Metric | Value |\n| --- | --- |\n`;
-  sov += `| Total Sovereigns | ${SOVEREIGNS.length} |\n`;
-  sov += `| Sovereigns tested | ${sovResults.length} |\n`;
-  sov += `| Sovereigns passing | ${sovResults.filter((r) => r.pass).length} |\n`;
-  sov += `| Scenario executions | ${sovScenarios} |\n`;
-  sov += `| Scenarios passing | ${sovScenariosPassed} |\n\n`;
-  sov += `Each Sovereign is verified on: passive firing + once-per-turn + reset + conditions + optional cost, `;
-  sov += `and Ascendant Power cost/timing/resolution/stack/once-per-turn, plus the full 5×5 matchup matrix `;
-  sov += `(both seats, seeded, level-3 AI) in the automated test suite.\n\n`;
-  sov += `## Per-Sovereign results\n\n`;
-  sov += `| Sovereign | Domain | Passive | Ascendant Power | Scenarios | Status |\n`;
-  sov += `| --- | --- | --- | --- | --- | --- |\n`;
-  for (const r of sovResults) {
-    const sovDef = SOVEREIGNS.find((x) => x.id === r.sovereignId)!;
-    const failed = r.scenarios.filter((s) => !s.ok);
-    sov += `| ${r.sovereignId} — ${r.name} | ${r.domain} | ${sovDef.passive.name} | ${sovDef.power.name} | ${r.scenarios.length} | ${failed.length === 0 ? 'PASS' : 'FAIL'} |\n`;
-  }
-  sov += `\n## Failures\n\n`;
-  const failedSovs = sovResults.filter((r) => !r.pass);
-  if (failedSovs.length === 0) {
-    sov += `None — every registered Sovereign passes its passive + Ascendant Power profile.\n`;
-  } else {
-    for (const r of failedSovs) {
-      sov += `### ${r.sovereignId} — ${r.name}\n\n`;
-      for (const s of r.scenarios.filter((x) => !x.ok)) {
-        sov += `- \`${s.name}\`: ${s.error}\n`;
-      }
-      sov += `\n`;
-    }
+  sov += `| Eligible Sovereign creatures | ${SOVEREIGN_CANDIDATES.length} |\n`;
+  sov += `| With activated abilities (Sovereign-zone usable) | ${withAbilities.length} |\n`;
+  sov += `| With static/passive effects (always active) | ${withStatics.length} |\n\n`;
+  sov += `Every creature is exercised as a Sovereign by the sovereignRules suite (game creation smoke test); ability- and static-bearing creatures are additionally verified through enumeration, activation, exhaustion, once-per-turn tracking and immunity scenarios, plus the avatar/prismatic matchup matrix (both seats, seeded, level-3 AI).\n\n`;
+  sov += `## Sovereign-relevant creatures\n\n`;
+  sov += `| Card | Colors | Activated abilities | Static |\n`;
+  sov += `| --- | --- | --- | --- |\n`;
+  for (const c of SOVEREIGN_CANDIDATES) {
+    const abilities = c.activated ?? [];
+    if (abilities.length === 0 && !c.static) continue;
+    const colors = (c.colors ?? (c.domain !== 'neutral' ? [c.domain] : [])).join('/');
+    sov += `| ${c.name} (${c.id}) | ${colors || 'Colorless'} | ${abilities.map((ab) => ab.name).join(', ') || '—'} | ${c.static ? 'yes' : '—'} |\n`;
   }
   writeFileSync('docs/SOVEREIGN_COVERAGE.md', sov);
 
   // enforce green coverage in CI too
-  if (cardsFailing.length > 0 || failedSovs.length > 0) {
+  if (cardsFailing.length > 0) {
     throw new Error(
-      `Coverage failures: ${cardsFailing.map((c) => c.cardId).join(', ')} / ${failedSovs.map((c) => c.sovereignId).join(', ')}`,
+      `Coverage failures: ${cardsFailing.map((c) => c.cardId).join(', ')}`,
     );
   }
 }, 1_200_000);

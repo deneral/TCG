@@ -1,12 +1,37 @@
 'use client';
 
-import { ALL_CARDS, SOVEREIGN_MAP } from '@/lib/game/registry';
+import { ALL_CARDS, getCard } from '@/lib/game/registry';
+import { colorsOfCard, COLOR_META } from '@/lib/game/colors';
 import { expandDeck, validateDeck, type TestDeck } from '@/lib/game/decks';
 import { CardView, DomainSigil } from '@/components/CardView';
 import { DomainArt } from '@/components/ui/CardArtwork';
 import { DOMAIN_THEMES } from '@/components/ui/tokens';
 import type { InspectState } from '@/components/ui/CardInspector';
 import type { DomainId } from '@/lib/game/types';
+
+/** Colored pips summarizing a deck's Sovereign colors (Phase 5). */
+export function IdentityPips({ sovereign, size = 9 }: { sovereign: string; size?: number }) {
+  const ids = colorsOfCard(getCard(sovereign));
+  return (
+    <span className="inline-flex items-center gap-1" aria-label={`Sovereign colors: ${ids.join(', ')}`}>
+      {ids.map((id) => (
+        <span
+          key={id}
+          title={`${COLOR_META[id].name}`}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            background: `linear-gradient(135deg, ${COLOR_META[id].soft}, ${COLOR_META[id].color})`,
+            boxShadow: `0 0 4px ${COLOR_META[id].color}aa`,
+            border: `1px solid ${COLOR_META[id].deep}`,
+            display: 'inline-block',
+          }}
+        />
+      ))}
+    </span>
+  );
+}
 
 /** Selectable deck tile: art, name, Sovereign, archetype, description. Whole tile is the touch target. */
 export function DeckTile({
@@ -20,7 +45,7 @@ export function DeckTile({
   onSelect: () => void;
   onInspect?: () => void;
 }) {
-  const sov = SOVEREIGN_MAP[deck.sovereign]!;
+  const sov = getCard(deck.sovereign);
   const theme = DOMAIN_THEMES[sov.domain as DomainId];
   const v = validateDeck(expandDeck(deck), deck.sovereign);
   return (
@@ -43,10 +68,13 @@ export function DeckTile({
           <span className="text-sm font-semibold truncate" style={{ color: theme.soft }}>{deck.name}</span>
           {selected ? <span className="gold ml-auto">◆</span> : null}
         </div>
-        <div className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>{sov.name.split(',')[0]} · {deck.archetype}</div>
+        <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--ink-dim)' }}>
+          <IdentityPips sovereign={deck.sovereign} />
+          <span className="truncate">{sov.name.split(',')[0]} · {deck.archetype}</span>
+        </div>
         <div className="text-[12px] leading-snug" style={{ color: 'var(--ink-soft)' }}>{deck.description}</div>
         <div className="flex items-center gap-2 mt-1">
-          <span className="chip" style={{ fontSize: 11 }}>40 cards{v.ok ? '' : ' · invalid'}</span>
+          <span className="chip" style={{ fontSize: 11 }}>39 + Sovereign{v.ok ? '' : ' · needs review'}</span>
           {onInspect ? (
             <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onInspect(); }}>view</button>
           ) : null}
@@ -63,7 +91,7 @@ export function DeckDetails({
   deck: TestDeck;
   onCardInspect: (i: InspectState) => void;
 }) {
-  const sov = SOVEREIGN_MAP[deck.sovereign]!;
+  const sov = getCard(deck.sovereign);
   const entries = [...deck.list].sort((a, b) => {
     const da = ALL_CARDS.find((c) => c.id === a[0])!;
     const db = ALL_CARDS.find((c) => c.id === b[0])!;
@@ -86,7 +114,7 @@ export function DeckDetails({
             {deck.name} <span style={{ color: 'var(--ink-dim)', fontSize: 14 }}>({deck.archetype})</span>
           </div>
           <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>
-            {sov.name} · {sov.title} · {deck.description}
+            <IdentityPips sovereign={deck.sovereign} size={10} /> {sov.name} · Sovereign · {deck.description}
           </div>
         </div>
       </div>

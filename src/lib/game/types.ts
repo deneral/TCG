@@ -1,14 +1,31 @@
 // ============================================================
 // Echoes of Eternity — core type definitions
 // All numerical balance values live in constants.ts (configurable).
-// Terminology: Essence (primary resource), Echoes (secondary resource),
-// Sovereign (player identity), Ascendant Power (signature ability).
+// Terminology: Essence (the single resource), Sovereign (player
+// identity — any creature card commanding from the Sovereign zone).
+//
+// Phase 5 rules (docs/PHASE5_IMPLEMENTATION_REPORT.md):
+//  - Decks are exactly 39 main-deck cards + 1 Sovereign creature.
+//  - A card is legal when it shares at least one color with the
+//    Sovereign (Neutral/colorless cards are legal everywhere).
+//  - Essence is the only resource; there are no Echoes.
 // ============================================================
 
 export type PlayerId = 0 | 1;
 
 /** The five primary domains + neutral (data-driven, see registry.ts). */
 export type DomainId = 'flame' | 'wilds' | 'umbral' | 'astral' | 'radiant' | 'neutral';
+
+/**
+ * The five colors. Every card carries one or more of them (see
+ * `colorsOfCard` in colors.ts); a card is legal in a deck when it
+ * shares at least one color with the deck's Sovereign. Neutral
+ * (colorless) cards carry no color and are legal in every deck.
+ */
+export type ColorId = 'flame' | 'wilds' | 'umbral' | 'astral' | 'radiant';
+
+/** Stable display/serialization order of the five colors. */
+export const COLOR_IDS: readonly ColorId[] = ['flame', 'wilds', 'umbral', 'astral', 'radiant'];
 
 export type CardType =
   | 'creature'
@@ -125,7 +142,6 @@ export type Effect =
   | { t: 'discardWorst'; n: number } // discard the n most expensive cards from own hand
   | { t: 'heal'; n: number; who: 'self' | 'opp' }
   | { t: 'token'; n: number; atk: number; hp: number; subtypes: string[]; kw?: Keyword[]; name: string; token?: string }
-  | { t: 'echo'; n: number }
   | { t: 'essence'; n: number; temp: boolean }
   | { t: 'counter' } // counter a spell on the stack (chosen at cast time)
   | { t: 'returnFromDiscard'; to: 'hand' | 'battlefield'; maxEssence: number; pick: 'auto-best' | 'choice' }
@@ -149,7 +165,6 @@ export type TriggerEvent =
   | 'allyDied' // another creature you control was destroyed
   | 'enemyCreatureDied' // a creature an opponent controls was destroyed
   | 'allySummoned' // you summoned another creature
-  | 'echoGained' // you gained one or more Echoes
   | 'miracleCast' // you cast a Miracle
   | 'creation' // at the start of your Creation (turn beginning)
   | 'dawn' // at your Dawn (turn ending)
@@ -159,9 +174,16 @@ export interface TriggerSpec {
   event: TriggerEvent;
   effects: Effect[];
   oncePerTurn?: boolean;
+  /**
+   * Phase 5 Sovereign zone: when true this trigger is explicitly designed to
+   * function while the card is a player's Sovereign (it fires from the
+   * Sovereign zone for the controlling player). Without the flag,
+   * battlefield-dependent triggers never fire for a Sovereign — the card never
+   * enters, leaves or acts on the battlefield.
+   */
+  sovereignZone?: boolean;
   /** optional additional cost; engine pays automatically when affordable (auto-yes) */
   costEssence?: number;
-  costEcho?: number;
   /** firing condition, checked against game state */
   cond?: 'creatureDestroyedThisTurn' | 'control3Creatures' | 'discardHasCreature' | 'none';
   text: string;
@@ -169,8 +191,8 @@ export interface TriggerSpec {
 
 export interface ActivatedSpec {
   name: string;
+  /** Essence is the only resource (Phase 5): every cost is Essence. */
   essence?: number;
-  echo?: number;
   exhaust?: boolean; // requires exhausting the source (not usable while sick)
   sacrifice?: boolean; // sacrifice the source as an additional cost
   oncePerTurn?: boolean;
@@ -181,7 +203,9 @@ export interface ActivatedSpec {
   text: string;
 }
 
-/** Passive static bonuses granted by temples / relics / equipment. */
+/** Passive static bonuses granted by temples / relics / equipment — and,
+ *  since Phase 5, by a player's Sovereign while it commands from the
+ *  Sovereign zone. */
 export interface StaticSpec {
   atk?: number;
   hp?: number;
@@ -213,13 +237,19 @@ export interface CardDef {
   name: string;
   type: CardType;
   domain: DomainId;
+  /**
+   * The card's color(s). When omitted, the color is derived from `domain`
+   * (Neutral cards are colorless). Multicolor cards list every color here;
+   * a card is legal in a deck when it shares AT LEAST ONE color with the
+   * deck's Sovereign — partial matches are allowed.
+   */
+  colors?: ColorId[];
   subtypes: string[];
   /** expansion the card belongs to (registry-driven, data-defined sets) */
   expansion: string;
   legendary?: boolean;
   equipment?: boolean; // relic subtype: attaches to a creature
   essence: number;
-  echo?: number;
   atk?: number;
   hp?: number;
   keywords?: Keyword[];
@@ -245,58 +275,27 @@ export interface CardDef {
 }
 
 // ------------------------------------------------------------
-// Sovereign definitions (player identities — data-driven)
+// The Sovereign zone (Phase 5)
 // ------------------------------------------------------------
+//
+// Any creature card may be selected as a Sovereign. The Sovereign never
+// enters the battlefield: it commands from a dedicated zone, its static
+// (passive) effects are permanently active for its controller, and its
+// activated abilities are usable as though the creature were on the
+// battlefield (normal costs, timing and restrictions). Sovereigns cannot
+// attack, block, be sacrificed, destroyed, exiled, damaged, targeted or
+// otherwise affected by ordinary battlefield interactions.
 
-/** Events a Sovereign passive can listen for. */
-export type SovereignPassiveEvent =
-  | 'ownCombatKill' // one of your creatures destroyed an opposing creature in combat
-  | 'ownSummon' // you summoned a creature
-  | 'ownCreatureDied' // one of your creatures was destroyed
-  | 'creation' // the start of your Creation (turn beginning)
-  | 'miracleCast'; // you cast a Miracle
-
-export interface SovereignPassiveCond {
-  /** ownSummon: creature's Essence cost must be at least this */
-  minEssenceCost?: number;
-  /** you must control 3+ creatures */
-  control3Creatures?: boolean;
-  /** ownCreatureDied: the death must be self-caused (a sacrifice or one of
-   * the player's own effects) — opponent-caused deaths already pay the
-   * universal Fallen Presence rule, and the toll does not double-dip it */
-  selfCaused?: boolean;
-}
-
-export interface SovereignPassiveSpec {
-  id: string; // stable passive id, e.g. 'aureth-bloodshed'
-  name: string;
-  text: string;
-  event: SovereignPassiveEvent;
-  oncePerTurn: boolean;
-  /** optional additional cost; auto-paid when affordable */
-  costEssence?: number;
-  cond?: SovereignPassiveCond;
-  /** effects resolved immediately (Sovereign Abilities are not stackable) */
-  effects: Effect[];
-}
-
-export interface SovereignPowerSpec {
-  name: string;
-  echoCost: number;
-  text: string;
-  /** resolved through the stack when activated */
-  effects: Effect[];
-}
-
-export interface SovereignDef {
-  id: string; // stable id, e.g. 'aureth'
-  name: string;
-  title: string;
-  domain: DomainId; // primary domain (deckbuilding compatibility)
-  health: number;
-  passive: SovereignPassiveSpec;
-  power: SovereignPowerSpec;
-  flavor: string;
+/** Runtime state of a player's Sovereign in the command zone. */
+export interface SovereignState {
+  /** the creature card commanding the deck (never also in the 39-card main deck) */
+  cardId: string;
+  /** synthetic uid — ability stack items reference it; it is NEVER a battlefield perm */
+  uid: number;
+  /** Sovereign-exhaustion (paid as an ability cost), clears at turn start */
+  exhausted: boolean;
+  /** once-per-turn trackers for sovereign abilities */
+  usedThisTurn: string[];
 }
 
 // ------------------------------------------------------------
@@ -345,13 +344,15 @@ export interface Perm {
 
 export interface StackItem {
   uid: number;
-  kind: 'spell' | 'ability' | 'trigger' | 'power';
+  kind: 'spell' | 'ability' | 'trigger';
   name: string;
   controller: PlayerId;
   cardId?: string;
   cardUid?: number; // hand uid of the spell being cast
   castCard?: CardInstance; // the card itself while the spell is on the stack
-  sourceUid?: number; // battlefield uid of the ability's source
+  sourceUid?: number; // battlefield uid — or Sovereign uid for sovereign abilities
+  /** true when sourceUid is a Sovereign-zone uid (UI styling, immunity checks) */
+  fromSovereign?: boolean;
   targetUids: number[]; // permanent uids (or stack uids for counters)
   targetPlayer?: PlayerId; // Sovereign target for creature-or-Sovereign spells
   effects: Effect[];
@@ -386,7 +387,7 @@ export interface LogEntry {
   turn: number;
   player?: PlayerId;
   text: string;
-  kind: 'phase' | 'action' | 'combat' | 'echo' | 'effect' | 'life' | 'error';
+  kind: 'phase' | 'action' | 'combat' | 'effect' | 'life' | 'error';
 }
 
 /** Pending decision the engine waits for. */
@@ -400,12 +401,10 @@ export interface Pending {
 export interface PlayerStats {
   essenceSpent: number;
   essenceTotal: number;
-  echoesGenerated: number;
-  echoesSpent: number;
+  sovereignAbilities: number;
   cardsDrawn: number;
   creaturesLost: number;
   creaturesKilled: number;
-  powers: number;
   spellsCast: number;
   interventionsCast: number;
   damageDealtToSovereign: number;
@@ -422,27 +421,19 @@ export interface MatchReport {
 
 export interface PlayerState {
   id: PlayerId;
-  sovereignId: string;
+  /** the Sovereign: any creature card, commanding from the Sovereign zone */
+  sovereign: SovereignState;
   health: number;
-  /** number of own Dawns seen — max Essence = min(dawns, 10) */
+  /** number of own turns taken — maximum Essence = ESSENCE_CURVE(dawns) */
   dawns: number;
   maxEssence: number;
   essence: number;
   tempEssence: number;
-  echoes: number;
-  echoGenThisTurn: number;
   deck: CardInstance[];
   hand: CardInstance[];
   discard: CardInstance[];
   exile: CardInstance[];
   passed: boolean;
-  /** universal Echo rule: first opposing destruction of one of your creatures per turn */
-  echoFallenUsed: boolean;
-  /** universal Echo rule: first time each turn your combat damage reaches a Sovereign */
-  echoStrikeUsed: boolean;
-  /** Ascendant Power used this turn */
-  powerUsed: boolean;
-  passiveUsed: string[];
   lost: boolean;
 }
 
@@ -492,16 +483,18 @@ export type GameAction =
       sourceUid: number;
       index: number;
       targetUids: number[];
+      /** Sovereign target for creature-or-Sovereign abilities (Phase 5) */
+      targetPlayer?: PlayerId;
     }
-  | { t: 'power' }
   | { t: 'attackers'; attacks: CombatAssignment[] }
   | { t: 'blockers'; blocks: { blockerUid: number; attackerUid: number }[] }
   | { t: 'discard-dawn'; cardUids: number[] }
   | { t: 'proceed' };
 
 export interface GameConfig {
-  deckA: string[]; // card ids for player 0
-  deckB: string[]; // card ids for player 1
+  deckA: string[]; // the 39 main-deck card ids for player 0
+  deckB: string[]; // the 39 main-deck card ids for player 1
+  /** Sovereign creature card ids (validated: must be creatures) */
   sovereignA: string;
   sovereignB: string;
   seed: number;

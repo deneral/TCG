@@ -6,13 +6,13 @@
 
 | Metric | Value |
 | --- | --- |
-| Total registered cards | 198 |
-| Cards tested | 198 |
-| Cards passing | 198 |
+| Total registered cards | 205 |
+| Cards tested | 205 |
+| Cards passing | 205 |
 | Cards failing | 0 |
 | Coverage | 100.0% |
-| Test scenarios executed | 1110 |
-| Scenarios passing | 1110 |
+| Test scenarios executed | 1156 |
+| Scenarios passing | 1156 |
 | Content validation errors | 0 |
 | Regression status | PASS |
 
@@ -38,7 +38,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | WAR-C13 | Bloodbound Colossus | flame | creature | 6 | PASS |
 | WAR-C14 | Warlord of the Crimson Host | flame | creature | 6 | PASS |
 | WAR-C15 | Siege Titan | flame | creature | 5 | PASS |
-| WAR-C16 | Koreth, Avatar of War | flame | creature | 5 | PASS |
+| WAR-C16 | Koreth, Avatar of War | flame | creature | 6 | PASS |
 | FLM-C17 | Cinderpelt Ravager | flame | creature | 5 | PASS |
 | WAR-T01 | Warfront Bazaar | flame | temple | 6 | PASS |
 | WAR-T02 | Pit of Reckoning | flame | temple | 6 | PASS |
@@ -77,7 +77,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NAT-C13 | Worldseed Colossus | wilds | creature | 5 | PASS |
 | NAT-C14 | Grove Nymph | wilds | creature | 5 | PASS |
 | NAT-C15 | Wildsong Herald | wilds | creature | 5 | PASS |
-| NAT-C16 | Ylva, Avatar of the Wild | wilds | creature | 5 | PASS |
+| NAT-C16 | Ylva, Avatar of the Wild | wilds | creature | 6 | PASS |
 | WLD-C17 | Mossborn Elk | wilds | creature | 5 | PASS |
 | WLD-C18 | Spore Colonist | wilds | creature | 5 | PASS |
 | NAT-T01 | Heart of the Ancient Forest | wilds | temple | 6 | PASS |
@@ -100,7 +100,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NAT-RS03 | Guardian Grove | wilds | ritual | 6 | PASS |
 | WLD-C19 | Thornback Matriarch | wilds | creature | 6 | PASS |
 | WLD-C20 | Stampede Herald | wilds | creature | 6 | PASS |
-| DEA-C01 | Grave Sparrow | umbral | creature | 5 | PASS |
+| DEA-C01 | Grave Sparrow | umbral | creature | 6 | PASS |
 | DEA-C02 | Gravebound Acolyte | umbral | creature | 6 | PASS |
 | DEA-C03 | Rotting Shambler | umbral | creature | 5 | PASS |
 | DEA-C04 | Necrotic Ooze | umbral | creature | 5 | PASS |
@@ -115,7 +115,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | DEA-C13 | Bonecaller | umbral | creature | 6 | PASS |
 | DEA-C14 | Ashborn Reaper | umbral | creature | 6 | PASS |
 | DEA-C15 | Doomsayer | umbral | creature | 6 | PASS |
-| DEA-C16 | Thane of the Last Silence | umbral | creature | 6 | PASS |
+| DEA-C16 | Thane of the Last Silence | umbral | creature | 7 | PASS |
 | DEA-T01 | Crypt of Echoing Souls | umbral | temple | 6 | PASS |
 | DEA-T02 | Bone Altar | umbral | temple | 6 | PASS |
 | DEA-T03 | Ossuary of Names | umbral | temple | 6 | PASS |
@@ -138,8 +138,8 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | UMB-C17 | Reaper of Tithes | umbral | creature | 6 | PASS |
 | UMB-C18 | Wraithblade Raider | umbral | creature | 6 | PASS |
 | UMB-C19 | Cryptbound Executioner | umbral | creature | 6 | PASS |
-| UMB-C20 | Gravewrought Behemoth | umbral | creature | 6 | PASS |
-| UMB-M06 | Soul Reave | umbral | miracle | 7 | PASS |
+| UMB-C20 | Gravewrought Behemoth | umbral | creature | 5 | PASS |
+| UMB-M06 | Soul Reave | umbral | miracle | 6 | PASS |
 | AST-C01 | Starlit Acolyte | astral | creature | 6 | PASS |
 | AST-C02 | Void Scribe | astral | creature | 5 | PASS |
 | AST-C03 | Astral Familiar | astral | creature | 5 | PASS |
@@ -150,7 +150,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | AST-C09 | Constellation Serpent | astral | creature | 6 | PASS |
 | AST-C10 | Aetherbound Leviathan | astral | creature | 5 | PASS |
 | AST-C11 | Scrollkeeper of the Conclave | astral | creature | 5 | PASS |
-| AST-C12 | Echo of Eternity | astral | creature | 7 | PASS |
+| AST-C12 | Echo of Eternity | astral | creature | 8 | PASS |
 | AST-C13 | Fatespinner | astral | creature | 6 | PASS |
 | AST-C14 | Celestial Watcher | astral | creature | 5 | PASS |
 | AST-C15 | Starweaver Matriarch | astral | creature | 5 | PASS |
@@ -188,7 +188,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | RAD-C10 | Dawnbringer Paladin | radiant | creature | 5 | PASS |
 | RAD-C11 | Sunward Avenger | radiant | creature | 6 | PASS |
 | RAD-C12 | Radiant Colossus | radiant | creature | 5 | PASS |
-| RAD-C16 | Lumen, Avatar of Dawn | radiant | creature | 5 | PASS |
+| RAD-C16 | Lumen, Avatar of Dawn | radiant | creature | 6 | PASS |
 | WAR-C11 | Dawnguard Paladin | radiant | creature | 5 | PASS |
 | NAT-C09 | Luminous Warden | radiant | creature | 5 | PASS |
 | NAT-C03 | Bulwark of Thorns | radiant | creature | 5 | PASS |
@@ -222,6 +222,13 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NEU-R02 | Traveler's Talisman | neutral | relic | 6 | PASS |
 | NEU-M01 | Purge the Profane | neutral | miracle | 6 | PASS |
 | NEU-I01 | Unraveling | neutral | intervention | 6 | PASS |
+| MUL-C01 | Vesperion, the Starlit Flame | flame | creature | 6 | PASS |
+| MUL-C02 | Morrigane, the Ashen Toll | umbral | creature | 6 | PASS |
+| MUL-C03 | Aurvane, the Dawnlight Hart | radiant | creature | 6 | PASS |
+| MUL-C04 | Vessaly, the Rotgarden Matron | umbral | creature | 6 | PASS |
+| MUL-C05 | Seraphel, the Warden Star | astral | creature | 6 | PASS |
+| MUL-C06 | The Nightbloom Heart | wilds | creature | 6 | PASS |
+| MUL-C07 | Ilyara, Concord of Realms | flame | creature | 6 | PASS |
 
 ## Failures
 

@@ -4,10 +4,8 @@ import {
   other,
   log,
   newUid,
-  installEffectRunner,
   getPerm,
   myCreatures,
-  gainEcho,
   gainEssence,
   healSovereign,
   damageSovereign,
@@ -17,11 +15,9 @@ import {
   destroyPerm,
   sName,
   fireEvent,
-  fireSovereignPassive,
   kwVal,
 } from './core';
-import { getCard, SOVEREIGN_MAP } from './registry';
-import { CFG } from './constants';
+import { getCard } from './registry';
 
 // ============================================================
 // Effect interpreter — every card and Ascendant Power reuses these
@@ -37,8 +33,6 @@ export function runEffects(s: GameState, item: StackItem, controller: PlayerId):
     if (s.winner !== null) return;
   }
 }
-
-installEffectRunner(runEffects);
 
 /** Perm targets referenced by a target spec at resolution time.
  *
@@ -258,10 +252,6 @@ function applyEffect(
       }
       break;
     }
-    case 'echo': {
-      gainEcho(s, controller, effect.n, item.name);
-      break;
-    }
     case 'essence': {
       gainEssence(s, controller, effect.n, effect.temp);
       break;
@@ -440,8 +430,6 @@ const CHOSEN_FAMILY = new Set<string>([
 export function fireSummonedTriggers(s: GameState, perm: Perm, capturedTargets: number[] = []): void {
   const controller = perm.controller;
   const def = getCard(perm.cardId);
-  // Sovereign passive of the summoning player (e.g. Eternal Growth)
-  fireSovereignPassive(s, controller, 'ownSummon', { permUid: perm.uid });
   // the new perm's own 'summoned' triggers (chosen targets use the cast-time selection)
   for (const tr of def.triggers ?? []) {
     if (tr.event !== 'summoned') continue;
@@ -487,50 +475,6 @@ export function autoAttach(s: GameState, equip: Perm): void {
   }
   equip.attachedTo = best.uid;
   log(s, `${getCard(equip.cardId).name} attaches to ${getCard(best.cardId).name}.`, 'effect', equip.controller);
-}
-
-// ------------------------------------------------------------
-// Ascendant Powers (Sovereign signature abilities)
-// ------------------------------------------------------------
-
-/** Resolve an Ascendant Power through its shared Effects (data-driven). */
-export function resolveAscendantPower(s: GameState, item: StackItem): void {
-  const controller = item.controller;
-  const sov = SOVEREIGN_MAP[s.players[controller].sovereignId];
-  if (!sov) return;
-  s.stats.stats[controller].powers++;
-  s.stats.keyEvents.push({ turn: s.turn, text: `${sName(s, controller)}: ${sov.power.name} (Ascendant Power)` });
-  runEffects(s, { ...item, effects: sov.power.effects }, controller);
-}
-
-/** Heuristic: is this Sovereign's Ascendant Power useful in the current state? */
-export function powerIsUseful(s: GameState, player: PlayerId): boolean {
-  const sov = SOVEREIGN_MAP[s.players[player].sovereignId];
-  if (!sov) return false;
-  for (const e of sov.power.effects) {
-    switch (e.t) {
-      case 'buffOwn':
-        if (myCreatures(s, player).length >= 2) return true;
-        break;
-      case 'token':
-        return true;
-      case 'damageSovereign':
-        return true; // burn is always live: reach over walls
-      case 'damageAllCreatures':
-        return true; // sweep clears the path or punishes a wide board
-      case 'returnFromDiscard':
-        if (bestDiscardCreature(s, player, e.maxEssence) !== null) return true;
-        break;
-      case 'draw':
-        return true;
-      case 'heal':
-        if (s.players[player].health < CFG.startingHealth) return true;
-        break;
-      default:
-        break;
-    }
-  }
-  return false;
 }
 
 // Ward cost that targeting a perm by an opponent would add

@@ -1,7 +1,6 @@
 import type { GameState, Perm, PlayerId } from '../game/types';
 import { createGame, applyAction } from '../game/engine';
 import { createPermFromId } from '../game/effects';
-import { SOVEREIGNS } from '../game/registry';
 
 // ============================================================
 // Shared deterministic test-state helpers for engine suites,
@@ -11,6 +10,9 @@ import { SOVEREIGNS } from '../game/registry';
 /** A vanilla test creature: 3 Essence 3/4 with no abilities. */
 export const VANILLA = 'DEA-C03';
 
+/** Default test Sovereign: the vanilla creature itself (any creature works). */
+export const DEFAULT_SOVEREIGN = 'DEA-C03';
+
 export function makeGame(opts?: {
   sovereignA?: string;
   sovereignB?: string;
@@ -18,13 +20,13 @@ export function makeGame(opts?: {
   deckB?: string[];
   seed?: number;
 }): GameState {
-  const deckA = opts?.deckA ?? Array(40).fill(VANILLA);
-  const deckB = opts?.deckB ?? Array(40).fill(VANILLA);
+  const deckA = opts?.deckA ?? Array(39).fill(VANILLA);
+  const deckB = opts?.deckB ?? Array(39).fill(VANILLA);
   return createGame({
     deckA,
     deckB,
-    sovereignA: opts?.sovereignA ?? 'aureth',
-    sovereignB: opts?.sovereignB ?? 'aureth',
+    sovereignA: opts?.sovereignA ?? DEFAULT_SOVEREIGN,
+    sovereignB: opts?.sovereignB ?? DEFAULT_SOVEREIGN,
     seed: opts?.seed ?? 42,
     startingPlayer: 0,
     humanPlayer: 0,
@@ -137,11 +139,9 @@ export function giveCard(s: GameState, player: PlayerId, cardId: string, uid: nu
 
 /** Grant a player maximum Essence for testing casts. */
 export function maxEssence(s: GameState, player: PlayerId): void {
-  s.players[player].essence = 10;
-  s.players[player].maxEssence = 10;
+  s.players[player].essence = 12;
+  s.players[player].maxEssence = 12;
 }
-
-export const SOVEREIGN_IDS = SOVEREIGNS.map((sv) => sv.id);
 
 /** Standard board for card scenarios: one own creature + one opposing creature. */
 export function standardBoard(s: GameState): { own: Perm; opp: Perm } {

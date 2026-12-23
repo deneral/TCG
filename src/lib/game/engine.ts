@@ -9,8 +9,8 @@ import type {
   StackItem,
   TargetSpec,
 } from './types';
-import { CFG } from './constants';
-import { getCard, SOVEREIGN_MAP, validateRegistryOnce } from './registry';
+import { CFG, maxEssenceForTurn } from './constants';
+import { getCard, validateRegistryOnce, isSovereignCandidate } from './registry';
 import { shuffleInPlace } from './rng';
 import {
   eff,
@@ -22,15 +22,14 @@ import {
   myCreatures,
   myTemples,
   spendEssence,
-  spendEcho,
   sName,
   fireEvent,
-  fireSovereignPassive,
   checkDefeat,
   drawCards,
   emptyPlayerState,
+  sovereignOf,
 } from './core';
-import { runEffects, summonPerm, resolveAscendantPower, wardCostFor } from './effects';
+import { runEffects, summonPerm, wardCostFor } from './effects';
 import { runSBA } from './sba';
 import {
   canAttack,
@@ -93,12 +92,10 @@ function emptyStats() {
   return {
     essenceSpent: 0,
     essenceTotal: 0,
-    echoesGenerated: 0,
-    echoesSpent: 0,
+    sovereignAbilities: 0,
     cardsDrawn: 0,
     creaturesLost: 0,
     creaturesKilled: 0,
-    powers: 0,
     spellsCast: 0,
     interventionsCast: 0,
     damageDealtToSovereign: 0,
@@ -109,6 +106,13 @@ export const MAX_TURNS = 60;
 
 export function createGame(cfg: GameConfig): GameState {
   validateRegistryOnce();
+  // Phase 5: Sovereigns are creature cards selected separately from the
+  // 39-card main decks; they command from the Sovereign (command) zone.
+  for (const sov of [cfg.sovereignA, cfg.sovereignB]) {
+    if (!isSovereignCandidate(sov)) {
+      throw new Error(`Sovereign must be a creature card (got '${sov}')`);
+    }
+  }
   let uid = 1;
   const deckA = cfg.deckA.map((cardId) => ({ uid: uid++, cardId, owner: 0 as PlayerId }));
   const deckB = cfg.deckB.map((cardId) => ({ uid: uid++, cardId, owner: 1 as PlayerId }));
@@ -133,8 +137,13 @@ export function createGame(cfg: GameConfig): GameState {
         ? 0
         : 1;
 
+  const sovereignUidA = 100; // stable, reserved — never collides with battlefield uids (>= 1000)
+  const sovereignUidB = 200;
   const s: GameState = {
-    players: [emptyPlayerState(0, cfg.sovereignA, deckA), emptyPlayerState(1, cfg.sovereignB, deckB)],
+    players: [
+      emptyPlayerState(0, cfg.sovereignA, sovereignUidA, deckA),
+      emptyPlayerState(1, cfg.sovereignB, sovereignUidB, deckB),
+    ],
     turn: 0,
     active: startingPlayer,
     phase: 'creation',
@@ -204,9 +213,6 @@ export function applyAction(
         break;
       case 'activate':
         doActivate(s, action);
-        break;
-      case 'power':
-        doPower(s);
         break;
       case 'attackers':
         doAttackers(s, action.attacks);
@@ -334,9 +340,6 @@ function resolveItem(s: GameState, item: StackItem): void {
     case 'trigger':
       runEffects(s, item, item.controller);
       break;
-    case 'power':
-      resolveAscendantPower(s, item);
-      break;
   }
 }
 
@@ -436,14 +439,11 @@ function combatAuto(s: GameState): void {
 function beginTurn(s: GameState): void {
   s.turn++;
   s.step = undefined;
-  // per-turn reset (both players — Echo rules count across either player's turn)
+  // per-turn reset (both players)
   for (const p of s.players) {
-    p.echoGenThisTurn = 0;
-    p.echoFallenUsed = false;
-    p.echoStrikeUsed = false;
-    p.powerUsed = false;
-    p.passiveUsed = [];
     p.passed = false;
+    p.sovereign.exhausted = false; // Sovereign-zone exhaustion clears like battlefield exhaustion
+    p.sovereign.usedThisTurn = [];
   }
   s.creatureDestroyedThisTurn = false;
   for (const perm of s.battlefield) {
@@ -456,7 +456,10 @@ function beginTurn(s: GameState): void {
   }
   const p = s.players[s.active];
   p.dawns++;
-  p.maxEssence = Math.min(CFG.maxEssence, p.dawns + (s.active !== s.config.startingPlayer && p.dawns <= CFG.secondPlayerEssenceTurns ? CFG.secondPlayerEssenceBonus : 0));
+  // Phase 5 Essence economy: maximum Essence progresses by the player's OWN
+  // turn number (independent for both players) and refreshes fully at the
+  // beginning of each of their turns. Unspent Essence never carries over.
+  p.maxEssence = maxEssenceForTurn(p.dawns);
   p.essence = p.maxEssence;
   p.tempEssence = 0;
   s.stats.stats[s.active].essenceTotal += p.maxEssence;
@@ -473,9 +476,9 @@ function beginTurn(s: GameState): void {
   }
   runSBA(s);
   if (s.winner !== null) return;
-  // Sovereign passive (e.g. Steadfast Vigil) + Creation triggers (temples) —
-  // resolved immediately, no response window at the turn beginning
-  fireSovereignPassive(s, s.active, 'creation');
+  // Creation triggers (temples, and Sovereign-zone triggers explicitly
+  // designed to fire from the command zone) — resolved immediately,
+  // no response window at the turn beginning
   fireEvent(s, s.active, 'creation');
   resolveStackNow(s);
   if (s.winner !== null) return;
@@ -613,15 +616,13 @@ function doPlayCard(
     throw new Error('This card takes no targets');
   }
 
-  // affordability (Essence + Echo + Ward)
+  // affordability (Essence + Ward) — Essence is the only resource (Phase 5)
   if (p.essence < def.essence + wardCost) throw new Error('Not enough Essence');
-  if (def.echo && p.echoes < def.echo) throw new Error('Not enough Echoes');
   if (wardCost > 0) {
     spendEssence(s, actor, wardCost);
     log(s, `Ward: ${sName(s, actor)} pays ${wardCost} extra Essence.`, 'effect', actor);
   }
   spendEssence(s, actor, def.essence);
-  if (def.echo) spendEcho(s, actor, def.echo);
 
   // hand → stack
   p.hand = p.hand.filter((c) => c.uid !== action.cardUid);
@@ -646,9 +647,8 @@ function doPlayCard(
     'action',
     actor,
   );
-  // spellcasting rewards: Sovereign passive (e.g. Astral Attunement) + card triggers
+  // spellcasting rewards: card + Sovereign-zone triggers
   if (def.type === 'miracle') {
-    fireSovereignPassive(s, actor, 'miracleCast', { cardId: def.id });
     fireEvent(s, actor, 'miracleCast');
   }
   // priority passes to the other player
@@ -717,10 +717,26 @@ function doActivate(
 ): void {
   if (s.pending?.kind !== 'priority') throw new Error('No priority window open');
   const actor = s.pending.player;
-  const perm = getPerm(s, action.sourceUid);
-  if (!perm) throw new Error('Ability source not on the battlefield');
-  if (perm.controller !== actor) throw new Error('Not your permanent');
-  const def = getCard(perm.cardId);
+
+  // The source is either a battlefield permanent or — Phase 5 — the acting
+  // player's Sovereign in the command zone. Sovereign abilities are used as
+  // though the creature were on the battlefield: normal Essence costs,
+  // timing and restrictions, resolved through the stack with priority.
+  const sovereign = sovereignOf(s, actor);
+  const isSovereignAbility = action.sourceUid === sovereign.uid;
+  let perm: Perm | undefined;
+  let sovCardId: string | undefined;
+  if (isSovereignAbility) {
+    sovCardId = sovereign.cardId;
+  } else {
+    perm = getPerm(s, action.sourceUid);
+    if (!perm) throw new Error('Ability source not on the battlefield');
+    if (perm.controller !== actor) throw new Error('Not your permanent');
+    if (isSovereignUidOf(s, action.sourceUid)) {
+      throw new Error('Sovereigns cannot be used by the opposing player');
+    }
+  }
+  const def = getCard(sovCardId ?? perm!.cardId);
   const spec = def.activated?.[action.index];
   if (!spec) throw new Error('Unknown ability');
 
@@ -730,38 +746,57 @@ function doActivate(
       throw new Error('This ability can only be used during your own Creation');
     }
   }
-  if (spec.oncePerTurn && perm.usedThisTurn.includes(spec.name)) {
+  const usedLog = isSovereignAbility ? sovereign.usedThisTurn : perm!.usedThisTurn;
+  if (spec.oncePerTurn && usedLog.includes(spec.name)) {
     throw new Error('Already used this turn');
   }
-  if (spec.exhaust && (perm.exhausted || perm.sick)) {
+  const sourceExhausted = isSovereignAbility ? sovereign.exhausted : (perm!.exhausted || perm!.sick);
+  if (spec.exhaust && sourceExhausted) {
     throw new Error('The source must be ready (not exhausted, not entered this turn)');
+  }
+  if (isSovereignAbility && spec.sacrifice) {
+    // Sovereigns cannot be sacrificed — a sacrifice-cost ability is not
+    // usable from the Sovereign zone.
+    throw new Error('Sovereigns cannot be sacrificed: this ability is only usable on the battlefield');
   }
   const p = s.players[actor];
   const essenceCost = spec.essence ?? 0;
-  const echoCost = spec.echo ?? 0;
   let wardCost = 0;
   if (spec.target) {
-    if (action.targetUids.length !== 1) throw new Error('Exactly one target required');
-    const target = getPerm(s, action.targetUids[0]);
-    if (!target) throw new Error('Target not on the battlefield');
-    validateTargetSpec(s, actor, spec.target, target);
-    wardCost = wardCostFor(s, target, actor);
+    // one target required: a battlefield permanent, or a Sovereign for
+    // creature-or-Sovereign abilities (targetPlayer)
+    const isOrSovereign = spec.target.kind === 'chosen-creature-or-sovereign';
+    const given = action.targetUids.length + (action.targetPlayer !== undefined ? 1 : 0);
+    if (given !== 1) throw new Error('Exactly one target required');
+    if (action.targetUids.length === 1) {
+      const target = getPerm(s, action.targetUids[0]);
+      if (!target) throw new Error('Target not on the battlefield');
+      if (isSovereignUidOf(s, action.targetUids[0])) {
+        // Sovereigns in the command zone cannot be targeted by abilities
+        throw new Error('Sovereigns cannot be targeted');
+      }
+      validateTargetSpec(s, actor, spec.target, target);
+      wardCost = wardCostFor(s, target, actor);
+    } else if (!isOrSovereign) {
+      throw new Error('This ability does not target a Sovereign');
+    }
   } else if (action.targetUids.length > 0) {
     throw new Error('This ability takes no targets');
   }
   if (p.essence < essenceCost + wardCost) throw new Error('Not enough Essence');
-  if (p.echoes < echoCost) throw new Error('Not enough Echoes');
   if (wardCost > 0) {
     spendEssence(s, actor, wardCost);
     log(s, `Ward: ${sName(s, actor)} pays ${wardCost} extra Essence.`, 'effect', actor);
   }
   if (essenceCost > 0) spendEssence(s, actor, essenceCost);
-  if (echoCost > 0) spendEcho(s, actor, echoCost);
-  if (spec.exhaust) perm.exhausted = true;
-  if (spec.oncePerTurn) perm.usedThisTurn.push(spec.name);
-  if (spec.sacrifice) {
-    // sacrifice is part of the cost
-    s.battlefield = s.battlefield.filter((x) => x.uid !== perm.uid);
+  if (spec.exhaust) {
+    if (isSovereignAbility) sovereign.exhausted = true;
+    else perm!.exhausted = true;
+  }
+  if (spec.oncePerTurn) usedLog.push(spec.name);
+  if (spec.sacrifice && perm) {
+    // sacrifice is part of the cost (battlefield sources only)
+    s.battlefield = s.battlefield.filter((x) => x.uid !== perm!.uid);
     s.players[perm.owner].discard.push({ uid: perm.uid, cardId: perm.cardId, owner: perm.owner });
     log(s, `${def.name} is sacrificed.`, 'action', actor);
   }
@@ -772,43 +807,28 @@ function doActivate(
     name: `${def.name} — ${spec.name}`,
     controller: actor,
     cardId: def.id,
-    sourceUid: spec.sacrifice ? undefined : perm.uid,
+    sourceUid: isSovereignAbility ? sovereign.uid : (spec.sacrifice ? undefined : perm!.uid),
+    fromSovereign: isSovereignAbility || undefined,
     targetUids: action.targetUids,
+    targetPlayer: action.targetPlayer,
     effects: spec.effects,
   };
   s.stack.push(item);
-  log(s, `${sName(s, actor)} activates ${def.name}: ${spec.name}.`, 'action', actor);
+  if (isSovereignAbility) {
+    s.stats.stats[actor].sovereignAbilities++;
+    log(s, `${sName(s, actor)} commands ${def.name}: ${spec.name} (Sovereign ability, ${essenceCost} Essence).`, 'action', actor);
+  } else {
+    log(s, `${sName(s, actor)} activates ${def.name}: ${spec.name}.`, 'action', actor);
+  }
   s.players[0].passed = false;
   s.players[1].passed = false;
   s.pending = { kind: 'priority', player: other(actor), prompt: 'Respond' };
   s.priority = other(actor);
 }
 
-function doPower(s: GameState): void {
-  if (s.pending?.kind !== 'priority') throw new Error('No priority window open');
-  const actor = s.pending.player;
-  if (actor !== s.active) throw new Error('Ascendant Power: only during your own turn');
-  if (s.phase !== 'creation') throw new Error('Ascendant Power: only during Creation');
-  const p = s.players[actor];
-  if (p.powerUsed) throw new Error('Ascendant Power already used this turn');
-  if (p.echoes < CFG.powerEchoCost) throw new Error(`Not enough Echoes (${CFG.powerEchoCost} needed)`);
-  spendEcho(s, actor, CFG.powerEchoCost);
-  p.powerUsed = true;
-  const sov = SOVEREIGN_MAP[p.sovereignId];
-  const item: StackItem = {
-    uid: newUid(s),
-    kind: 'power',
-    name: `${sov.name} — ${sov.power.name}`,
-    controller: actor,
-    targetUids: [],
-    effects: [],
-  };
-  s.stack.push(item);
-  log(s, `${sName(s, actor)} activates ${sov.power.name} (${CFG.powerEchoCost} Echoes).`, 'action', actor);
-  s.players[0].passed = false;
-  s.players[1].passed = false;
-  s.pending = { kind: 'priority', player: other(actor), prompt: 'Respond' };
-  s.priority = other(actor);
+/** True when a uid is ANY player's Sovereign (battlefield-immunity checks). */
+function isSovereignUidOf(s: GameState, uid: number): boolean {
+  return s.players.some((p) => p.sovereign.uid === uid);
 }
 
 // ------------------------------------------------------------

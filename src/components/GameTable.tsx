@@ -11,9 +11,9 @@ import type {
   TargetSpec,
 } from '@/lib/game/types';
 import { createGame, applyAction, castTargetRequirement, counterTargetNeeded } from '@/lib/game/engine';
-import { getCard, SOVEREIGN_MAP } from '@/lib/game/registry';
+import { getCard, CARD_MAP } from '@/lib/game/registry';
 import { canAttack, canBlock, guardCreatures } from '@/lib/game/combat';
-import { canPlayCardNow, abilityOptions, canPowerNow, validPermTargets } from '@/lib/game/legality';
+import { canPlayCardNow, abilityOptions, validPermTargets } from '@/lib/game/legality';
 import { profileAction, AI_LEVELS, type AiLevel } from '@/lib/ai/profiles';
 import { mulberry } from '@/lib/util/rand';
 import { expandDeck, type TestDeck } from '@/lib/game/decks';
@@ -93,6 +93,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const [inspect, setInspect] = useState<InspectState | null>(null);
   const [sovDetails, setSovDetails] = useState<PlayerId | null>(null);
   const [confirmConcede, setConfirmConcede] = useState(false);
+  /** uid of the spell just targeted by a counter (drives the stack's counter animation) */
+  const [counteredUid, setCounteredUid] = useState<number | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [floats, setFloats] = useState<FloatNum[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
@@ -300,7 +302,6 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   // ---------- legality ----------
   const handPlays = new Map(me.hand.map((c) => [c.uid, canPlayCardNow(s, HUMAN, c.uid)]));
   const abilities = abilityOptions(s, HUMAN);
-  const power = canPowerNow(s, HUMAN);
 
   // ---------- fast-forward ----------
   const fastForward = () => {
@@ -355,8 +356,12 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const abilityTargets = (sourceUid: number, index: number) => {
     const a = abilities.find((x) => x.sourceUid === sourceUid && x.index === index);
     if (!a || !a.playable) return;
-    const perm = s.battlefield.find((p) => p.uid === sourceUid)!;
-    const def = getCard(perm.cardId);
+    // the source may be a battlefield permanent or the player's Sovereign
+    const perm = s.battlefield.find((p) => p.uid === sourceUid);
+    const sovereign = s.players.find((pl) => pl.sovereign.uid === sourceUid)?.sovereign;
+    const cardId = perm?.cardId ?? sovereign?.cardId;
+    if (!cardId) return;
+    const def = getCard(cardId);
     const ab = def.activated![index];
     if (ab.target) {
       setTargeting({
@@ -382,7 +387,9 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   })();
 
   const sovereignTargettable =
-    !!targeting && targeting.mode === 'cast' && targeting.spec.kind === 'chosen-creature-or-sovereign';
+    !!targeting &&
+    targeting.spec.kind === 'chosen-creature-or-sovereign' &&
+    (targeting.mode === 'cast' || targeting.mode === 'ability');
 
   const clickPerm = (perm: Perm) => {
     // targeting flow first
@@ -444,6 +451,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
 
   const clickStackItem = (uid: number) => {
     if (targeting && targeting.mode === 'cast' && targeting.counter && validTargets.includes(uid)) {
+      setCounteredUid(uid); // the stack renders the countered spell shattering out
+      setTimeout(() => setCounteredUid(null), 700);
       dispatch({ t: 'playCard', cardUid: targeting.cardUid, targetUids: [uid] });
       setTargeting(null);
     }
@@ -452,6 +461,9 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const clickSovereign = (player: PlayerId) => {
     if (targeting?.mode === 'cast' && sovereignTargettable && player === BOT) {
       dispatch({ t: 'playCard', cardUid: targeting.cardUid, targetUids: [], targetPlayer: player });
+      setTargeting(null);
+    } else if (targeting?.mode === 'ability' && sovereignTargettable && player === BOT) {
+      dispatch({ t: 'activate', sourceUid: targeting.sourceUid, index: targeting.index, targetUids: [], targetPlayer: player });
       setTargeting(null);
     }
   };
@@ -477,6 +489,11 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
 
   const attackerUidSet = new Set((s.combat?.attackers ?? []).map((a) => a.uid));
   const blockerUidSet = new Set(Object.keys(s.combat?.blocks ?? {}).map(Number));
+
+  // controller resolution for combat arrows: the destination Sovereign of an
+  // attack is derived from the ATTACKER's actual controller (never the viewer's seat)
+  const controllerMap = new Map<number, PlayerId>(s.battlefield.map((p) => [p.uid, p.controller]));
+  const controllerOf = (uid: number): PlayerId | undefined => controllerMap.get(uid);
 
   const registerCard = (uid: number, el: HTMLDivElement | null) => {
     if (el) permRefs.current.set(uid, el);
@@ -622,17 +639,26 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           </div>
         </div>
 
-        {/* center strip: stack + combat info — the shattered rift between the two forces */}
-        <div className="match-rift flex items-center rift-band">
-          <div className="panel px-3 py-2 flex items-center gap-3 min-h-[52px] w-full" style={{ maxWidth: 860, margin: '0 auto' }}>
+        {/* center strip: the graphical spell stack — the shattered rift between the two forces */}
+        <div className={['match-rift flex items-center rift-band', s.stack.length > 0 ? 'rift-open' : ''].join(' ')}>
+          <div className="panel px-3 py-2 flex items-center gap-3 w-full" style={{ maxWidth: 860, margin: '0 auto' }}>
             <StackPanel
               s={s}
               validCounterTargets={validTargets}
               onStackItemClick={clickStackItem}
-              onInspect={(def) => setInspect({ def })}
+              onInspectItem={(item) => {
+                // spells & sourced abilities open the card inspector;
+                // Sovereign-zone abilities open the acting Sovereign's details
+                if (item.fromSovereign) {
+                  setSovDetails(item.controller);
+                } else if (item.cardId && CARD_MAP[item.cardId]) {
+                  setInspect({ def: CARD_MAP[item.cardId] });
+                }
+              }}
               attackerCount={attackerUidSet.size}
               blockerCount={blockerUidSet.size}
               myId={HUMAN}
+              counteredUid={counteredUid}
             />
           </div>
         </div>
@@ -645,8 +671,6 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
             aiLevelName="You"
             onClick={() => clickSovereign(HUMAN)}
             onInspect={() => setSovDetails(HUMAN)}
-            onPower={power.ok ? () => dispatch({ t: 'power' }) : undefined}
-            powerAvailable={power.ok}
             bannerRef={sov0Ref}
           />
           <div className="zone flex-1 p-2 pt-4 min-w-0">
@@ -668,7 +692,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           sovereignRef0={sov0Ref}
           sovereignRef1={sov1Ref}
           combat={s.combat}
-          myId={HUMAN}
+          controllerOf={controllerOf}
+          provisionalBlocks={blockAssign}
         />
         {ghosts.map((g) => (
           <div key={g.key} className="perm-ghost" style={{ left: g.x, top: g.y, width: g.w, height: g.h }}>
@@ -731,9 +756,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
             dispatch({ t: 'blockers', blocks: [] });
             setBlockAssign([]);
           }}
-          onPower={() => dispatch({ t: 'power' })}
           onAbility={abilityTargets}
-          powerOk={power.ok}
           abilities={abilities}
         />
       </div>
@@ -858,26 +881,53 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           <div className="panel p-5 w-[560px] max-w-full max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             {(() => {
               const p = s.players[sovDetails];
-              const sov = SOVEREIGN_MAP[p.sovereignId]!;
-              const theme = DOMAIN_THEMES[sov.domain];
+              const def = getCard(p.sovereign.cardId);
+              const theme = DOMAIN_THEMES[def.domain];
+              const sovAbilities = def.activated ?? [];
               return (
                 <div>
                   <div className="flex items-center justify-between gap-3">
-                    <div className="display text-xl" style={{ color: theme.soft }}>{sov.name}</div>
+                    <div className="display text-xl" style={{ color: theme.soft }}>{def.name}</div>
                     <button className="btn btn-ghost btn-sm" onClick={() => setSovDetails(null)} aria-label="Close">
                       ✕ Close
                     </button>
                   </div>
-                  <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>{sov.title}</div>
-                  <div className="divider mb-3" />
-                  <div className="text-sm mb-1 display" style={{ color: 'var(--gold)' }}>Passive — {sov.passive.name}</div>
-                  <div className="text-xs mb-3" style={{ color: 'var(--ink-soft)' }}>{sov.passive.text}</div>
-                  <div className="text-sm mb-1 display" style={{ color: 'var(--echo)' }}>
-                    Ascendant Power — {sov.power.name} ({sov.power.echoCost} Echoes)
-                    {p.powerUsed ? ' · used this turn' : ''}
+                  <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>
+                    Sovereign — commands from the Sovereign zone · {def.type === 'creature' ? `${def.atk}/${def.hp}` : ''}
                   </div>
-                  <div className="text-xs mb-3" style={{ color: 'var(--ink-soft)' }}>{sov.power.text}</div>
-                  <div className="text-xs italic" style={{ color: 'var(--ink-dim)' }}>“{sov.flavor}”</div>
+                  <div className="divider mb-3" />
+                  {def.static ? (
+                    <>
+                      <div className="text-sm mb-1 display" style={{ color: 'var(--gold)' }}>Passive — always active</div>
+                      <div className="text-xs mb-3" style={{ color: 'var(--ink-soft)' }}>{def.static.text}</div>
+                    </>
+                  ) : null}
+                  {sovAbilities.length > 0 ? (
+                    <>
+                      <div className="text-sm mb-1 display" style={{ color: 'var(--gold)' }}>Sovereign abilities</div>
+                      {sovAbilities.map((ab) => (
+                        <div key={ab.name} className="mb-2">
+                          <div className="text-xs" style={{ color: 'var(--ink-soft)' }}>
+                            <b>{ab.name}</b>{' '}
+                            {ab.essence ? `(${ab.essence} Essence)` : ''}
+                            {ab.oncePerTurn ? ' · once per turn' : ''}
+                            {ab.exhaust ? ' · exhausts the Sovereign' : ''}
+                            {' — '}{ab.text}
+                          </div>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>
+                      This Sovereign has no activated abilities.
+                    </div>
+                  )}
+                  {def.text ? (
+                    <div className="text-xs italic mb-3" style={{ color: 'var(--ink-dim)' }}>On the battlefield: {def.text}</div>
+                  ) : null}
+                  {def.flavor ? (
+                    <div className="text-xs italic" style={{ color: 'var(--ink-dim)' }}>“{def.flavor}”</div>
+                  ) : null}
                 </div>
               );
             })()}

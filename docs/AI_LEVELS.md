@@ -1,6 +1,6 @@
 # AI Skill Level Report
 
-> Generated automatically by `npm run report:ai`. 10 games per pairing, seats alternated, mixed decks, deterministic seeds.
+> Generated automatically by `npm run report:ai`. 8 games per pairing, seats alternated, mixed decks, deterministic seeds.
 
 The ladder (1 Beginner → 5 Expert) must show measurably different decision quality:
 
@@ -14,12 +14,12 @@ The ladder (1 Beginner → 5 Expert) must show measurably different decision qua
 
 | Matchup | Games | Level A wins | Level B wins | Draws | A win rate |
 | --- | --- | --- | --- | --- | --- |
-| Lv 5 vs Lv 1 | 10 | 10 | 0 | 0 | 100.0% |
-| Lv 5 vs Lv 3 | 10 | 10 | 0 | 0 | 100.0% |
-| Lv 4 vs Lv 3 | 10 | 8 | 2 | 0 | 80.0% |
-| Lv 4 vs Lv 2 | 10 | 6 | 4 | 0 | 60.0% |
-| Lv 3 vs Lv 1 | 10 | 9 | 1 | 0 | 90.0% |
-| Lv 2 vs Lv 1 | 10 | 9 | 1 | 0 | 90.0% |
+| Lv 5 vs Lv 1 | 8 | 8 | 0 | 0 | 100.0% |
+| Lv 5 vs Lv 3 | 8 | 6 | 2 | 0 | 75.0% |
+| Lv 4 vs Lv 3 | 8 | 3 | 5 | 0 | 37.5% |
+| Lv 4 vs Lv 2 | 8 | 4 | 4 | 0 | 50.0% |
+| Lv 3 vs Lv 1 | 8 | 8 | 0 | 0 | 100.0% |
+| Lv 2 vs Lv 1 | 8 | 8 | 0 | 0 | 100.0% |
 
 ## Interpretation
 

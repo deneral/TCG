@@ -5,7 +5,7 @@ import { createPermFromId } from '../effects';
 import { profileAction } from '../../ai/profiles';
 import { mulberry } from '../../util/rand';
 import { simulateMatch } from '../../sim/simulate';
-import { SOVEREIGNS } from '../registry';
+
 import { TEST_DECKS } from '../decks';
 
 // ============================================================
@@ -32,8 +32,8 @@ describe('stress tests (suite L)', () => {
     const s = createGame({
       deckA: Array(40).fill('DEA-C03'),
       deckB: Array(40).fill('DEA-C03'),
-      sovereignA: 'aureth',
-      sovereignB: 'aureth',
+      sovereignA: 'WAR-C16',
+      sovereignB: 'WAR-C16',
       seed: 999,
       startingPlayer: 0,
       humanPlayer: 0,
@@ -67,8 +67,8 @@ describe('stress tests (suite L)', () => {
     const s = createGame({
       deckA: Array(40).fill('DEA-C03'),
       deckB: Array(40).fill('DEA-C03'),
-      sovereignA: 'aureth',
-      sovereignB: 'aureth',
+      sovereignA: 'WAR-C16',
+      sovereignB: 'WAR-C16',
       seed: 998,
       startingPlayer: 0,
       humanPlayer: 0,
@@ -77,7 +77,6 @@ describe('stress tests (suite L)', () => {
     for (const p of s.players) {
       p.essence = 10;
       p.maxEssence = 10;
-      p.echoes = 6;
       p.deck = []; // force deck-out on the next draw
     }
     let cur = s;
@@ -93,11 +92,13 @@ describe('stress tests (suite L)', () => {
     expect(cur.winner).not.toBeNull();
   });
 
-  it('every sovereign survives a head-to-head marathon (2 games each, all pairs)', () => {
-    for (let i = 0; i < SOVEREIGNS.length; i++) {
-      for (let j = i + 1; j < SOVEREIGNS.length; j++) {
-        const a = TEST_DECKS[i * 2];
-        const b = TEST_DECKS[j * 2];
+  it('every Sovereign-led deck survives a head-to-head marathon (2 games each, all mono pairs)', () => {
+    const leads = [0, 2, 4, 6, 8]; // the five mono-color Sovereign lead decks
+    for (const i of leads) {
+      for (const j of leads) {
+        if (i >= j) continue;
+        const a = TEST_DECKS[i];
+        const b = TEST_DECKS[j];
         const rand = mulberry(7000 + i * 5 + j);
         for (const seed of [7000 + i * 5 + j, 8000 + i * 5 + j]) {
           const s = createGame({

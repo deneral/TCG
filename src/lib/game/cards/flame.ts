@@ -177,12 +177,12 @@ export const FLAME_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'died',
-        effects: [{ t: 'echo', n: 1 }],
-        text: 'When this creature is destroyed, gain 1 Echo.',
+        effects: [{ t: 'damageSovereign', n: 1, who: 'opp' }],
+        text: 'When this creature is destroyed, deal 1 damage to the opposing Sovereign.',
       },
     ],
     rarity: 'common',
-    text: 'When this creature is destroyed, gain 1 Echo.',
+    text: 'When this creature is destroyed, deal 1 damage to the opposing Sovereign.',
   },
   {
     id: 'WAR-C13',
@@ -260,8 +260,18 @@ export const FLAME_CARDS: CardDef[] = [
         text: 'When summoned, deal 3 damage to the opposing Sovereign.',
       },
     ],
+    activated: [
+      {
+        name: 'Ashen Onslaught',
+        essence: 2,
+        oncePerTurn: true,
+        timing: 'any',
+        effects: [{ t: 'damageSovereign', n: 1, who: 'opp' }],
+        text: '2 Essence, once per turn: deal 1 damage to the opposing Sovereign.',
+      },
+    ],
     rarity: 'rare',
-    text: 'Trample. Vigilance. When summoned, deal 3 damage to the opposing Sovereign.',
+    text: 'Trample. Vigilance. When summoned, deal 3 damage to the opposing Sovereign. Ashen Onslaught — 2 Essence, once per turn: deal 1 damage to the opposing Sovereign.',
   },
   {
     id: 'FLM-C17',
@@ -613,19 +623,19 @@ export const FLAME_CARDS: CardDef[] = [
       {
         event: 'anyCombatKill',
         effects: [
-          { t: 'echo', n: 2 },
+          { t: 'damageSovereign', n: 2, who: 'opp' },
           { t: 'sacrifice', target: { kind: 'self' } },
         ],
-        text: 'When a creature you control destroys a creature in combat, sacrifice this and gain 2 Echoes.',
+        text: 'When a creature you control destroys a creature in combat, sacrifice this and deal 2 damage to the opposing Sovereign.',
       },
     ],
     ritual: {
       model: 'condition',
       counters: 0,
-      finalText: 'When a creature you control destroys a creature in combat, sacrifice this and gain 2 Echoes.',
+      finalText: 'When a creature you control destroys a creature in combat, sacrifice this and deal 2 damage to the opposing Sovereign.',
     },
     rarity: 'uncommon',
-    text: 'When a creature you control destroys a creature in combat, sacrifice this and gain 2 Echoes.',
+    text: 'When a creature you control destroys a creature in combat, sacrifice this and deal 2 damage to the opposing Sovereign.',
   },
   {
     id: 'FLM-C18',

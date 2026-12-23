@@ -2,11 +2,10 @@ import { describe, it, expect } from 'vitest';
 import type { GameState, Perm, PlayerId } from '../types';
 import { createGame, applyAction } from '../engine';
 import { createPermFromId } from '../effects';
-import { destroyPerm, gainEcho } from '../core';
-import { getCard, ALL_CARDS, SOVEREIGNS } from '../registry';
+import { ALL_CARDS, getCard, SOVEREIGN_CANDIDATES } from '../registry';
 import { TEST_DECKS, expandDeck, validateDeck } from '../decks';
 import { simulateMatch } from '../../sim/simulate';
-import { CFG } from '../constants';
+import { CFG, maxEssenceForTurn } from '../constants';
 
 // ============================================================
 // Engine rules tests — phases, resources, stack, combat,
@@ -24,13 +23,13 @@ function makeGame(opts?: {
   deckB?: string[];
   seed?: number;
 }): GameState {
-  const deckA = opts?.deckA ?? Array(40).fill(vanilla());
-  const deckB = opts?.deckB ?? Array(40).fill(vanilla());
+  const deckA = opts?.deckA ?? Array(39).fill(vanilla());
+  const deckB = opts?.deckB ?? Array(39).fill(vanilla());
   return createGame({
     deckA,
     deckB,
-    sovereignA: opts?.sovereignA ?? 'aureth',
-    sovereignB: opts?.sovereignB ?? 'aureth',
+    sovereignA: opts?.sovereignA ?? vanilla(), // any creature may be a Sovereign
+    sovereignB: opts?.sovereignB ?? vanilla(),
     seed: opts?.seed ?? 42,
     startingPlayer: 0,
     humanPlayer: 0,
@@ -109,7 +108,9 @@ function blockWith(
 describe('card pool integrity', () => {
   it('contains the full core pool: at least 36 cards per domain plus the neutral cards (pool grows with the Phase 1 content pass)', () => {
     expect(ALL_CARDS.length).toBeGreaterThanOrEqual(189);
-    expect(SOVEREIGNS.length).toBe(5);
+    // Phase 5: the Sovereign pool is every creature card
+    expect(SOVEREIGN_CANDIDATES.length).toBe(ALL_CARDS.filter((c) => c.type === 'creature').length);
+    expect(SOVEREIGN_CANDIDATES.length).toBeGreaterThanOrEqual(100);
   });
 
   it('has unique ids', () => {
@@ -146,44 +147,59 @@ describe('card pool integrity', () => {
   });
 });
 
-describe('deck construction rules', () => {
-  it('validates all ten test decks', () => {
+describe('deck construction rules (Phase 5: 39 cards + 1 Sovereign)', () => {
+  it('validates all seventeen test decks', () => {
     for (const deck of TEST_DECKS) {
       const v = validateDeck(expandDeck(deck), deck.sovereign);
       expect(v.errors).toEqual([]);
       expect(v.ok).toBe(true);
-      expect(v.counts.total).toBe(40);
+      expect(v.counts.total).toBe(39);
     }
   });
 
-  it('rejects wrong size, extra copies, legendary copies and foreign domain cards', () => {
-    expect(validateDeck(Array(41).fill(vanilla()), 'aureth').errors.length).toBeGreaterThan(0);
-    const four = [...Array(37).fill(vanilla()), 'WAR-C01', 'WAR-C01', 'WAR-C01', 'WAR-C01'];
-    expect(validateDeck(four, 'aureth').errors.join()).toContain('copies');
-    const twoLegend = [...Array(38).fill(vanilla()), 'WAR-C16', 'WAR-C16'];
-    expect(validateDeck(twoLegend, 'aureth').errors.join()).toContain('Legendary');
-    const foreign = [...Array(39).fill(vanilla()), 'NAT-C01'];
-    expect(validateDeck(foreign, 'aureth').errors.join()).toContain('domain');
-    const astralInFlame = [...Array(39).fill(vanilla()), 'AST-C01'];
-    expect(validateDeck(astralInFlame, 'aureth').errors.join()).toContain('domain');
+  it('rejects wrong size, extra copies, legendary copies, off-color cards and the Sovereign in its own deck', () => {
+    expect(validateDeck(Array(40).fill(vanilla()), 'WAR-C16').errors.join()).toContain('exactly 39');
+    const four = [...Array(35).fill(vanilla()), 'WAR-C01', 'WAR-C01', 'WAR-C01', 'WAR-C01'];
+    expect(validateDeck(four, 'WAR-C16').errors.join()).toContain('copies');
+    const twoLegend = [...Array(37).fill(vanilla()), 'NAT-C16', 'NAT-C16'];
+    expect(validateDeck(twoLegend, 'WAR-C16').errors.join()).toContain('Legendary');
+    // a Wilds card in a Flame Sovereign deck shares no color
+    const foreign = [...Array(38).fill(vanilla()), 'NAT-C01'];
+    expect(validateDeck(foreign, 'WAR-C16').errors.join()).toContain('shares no color');
+    // the Sovereign card may not appear in its own main deck
+    const sovInDeck = [...Array(38).fill(vanilla()), 'WAR-C16'];
+    expect(validateDeck(sovInDeck, 'WAR-C16').errors.join()).toContain('cannot also appear');
+    // a non-creature Sovereign is rejected
+    expect(validateDeck(Array(39).fill(vanilla()), 'WAR-T01').errors.join()).toContain('creature');
   });
 });
 
-describe('Essence economy', () => {
-  it('progresses 1..10 on each player\'s own turns and refills at Dawn', () => {
+describe('Essence economy (Phase 5 table, independent per player)', () => {
+  it('progresses by the exact table on each player\'s own turns and refreshes fully', () => {
     let s = makeGame();
-    expect(s.players[0].maxEssence).toBe(1); // first Dawn already happened
-    expect(s.players[1].maxEssence).toBe(1); // second player also starts at 1
-    s = skipToTurn(s, 8); // global turn 8 = player 1's 4th turn
-    expect(s.players[0].maxEssence).toBe(4);
-    expect(s.players[1].maxEssence).toBe(4);
-    s = skipToTurn(s, 21); // player 0's 11th Dawn — capped
-    expect(s.players[0].maxEssence).toBe(10);
-    // no carryover: spend everything, next Dawn is a full refill
+    expect(s.players[0].maxEssence).toBe(1); // first turn already begun
+    expect(s.players[1].maxEssence).toBe(1); // pre-first-turn allowance
+    s = skipToTurn(s, 8); // global turn 8 = each player's 4th own turn
+    expect(s.players[0].maxEssence).toBe(3);
+    expect(s.players[1].maxEssence).toBe(3);
+    s = skipToTurn(s, 21); // player 0's 11th Dawn = table turn 11 → 5
+    expect(s.players[0].maxEssence).toBe(5);
+    // no carryover: spend everything, next own turn is a full refill
     s = skipToTurn(s, 22);
     s.players[0].essence = 0;
     s = skipToTurn(s, 23);
     expect(s.players[0].essence).toBe(s.players[0].maxEssence);
+  });
+
+  it('matches the Phase 5 Essence table exactly (max 12, turn 67+ capped)', () => {
+    const table: [number, number][] = [
+      [1, 1], [2, 2], [3, 2], [4, 3], [5, 3], [6, 3], [7, 4], [10, 4],
+      [11, 5], [15, 5], [16, 6], [21, 6], [22, 7], [28, 7], [29, 8], [36, 8],
+      [37, 9], [45, 9], [46, 10], [55, 10], [56, 11], [66, 11], [67, 12], [120, 12],
+    ];
+    for (const [turn, want] of table) expect(maxEssenceForTurn(turn)).toBe(want);
+    expect(CFG.maxEssence).toBe(12);
+    expect(CFG.deckSize).toBe(39);
   });
 
   it('temporary Essence fades at Dusk', () => {
@@ -195,63 +211,6 @@ describe('Essence economy', () => {
     s = skipToTurn(s, s.turn + 1);
     expect(s.players[active].tempEssence).toBe(0);
     expect(s.players[active].essence).toBeLessThanOrEqual(5);
-  });
-});
-
-describe('Echoes', () => {
-  it('respects the storage cap of 6', () => {
-    const s = makeGame();
-    s.players[0].echoes = 5;
-    s.players[0].echoGenThisTurn = 0;
-    const gained = gainEcho(s, 0, 3, 'test');
-    expect(gained).toBe(1);
-    expect(s.players[0].echoes).toBe(6);
-  });
-
-  it('respects the 2-per-turn generation cap', () => {
-    const s = makeGame();
-    s.players[0].echoes = 0;
-    s.players[0].echoGenThisTurn = 2;
-    expect(gainEcho(s, 0, 2, 'test')).toBe(0);
-    expect(s.players[0].echoes).toBe(0);
-  });
-
-  it('Fallen Presence: first opposing destruction only, once per turn', () => {
-    // sovereigns without an ownCreatureDied passive isolate the universal rule
-    const s = makeGame({ sovereignB: 'luminara', sovereignA: 'luminara' });
-    s.players[0].echoes = 0;
-    const a = mkCreature(s, 0, 1, 1);
-    const b = mkCreature(s, 0, 1, 1);
-    destroyPerm(s, a, { by: 1, inCombat: false });
-    expect(s.players[0].echoes).toBe(1);
-    destroyPerm(s, b, { by: 1, inCombat: false });
-    expect(s.players[0].echoes).toBe(1); // only once per turn
-    // sacrifice never triggers it
-    const c = mkCreature(s, 0, 1, 1);
-    destroyPerm(s, c, { by: 1, sacrifice: true });
-    expect(s.players[0].echoes).toBe(1);
-  });
-
-  it('Toll of the Last Silence (Morvath): self-caused deaths pay, opponent-caused ones do not', () => {
-    const s = makeGame({ sovereignA: 'morvath', sovereignB: 'morvath' });
-    s.players[0].echoes = 0;
-    const a = mkCreature(s, 0, 1, 1);
-    const b = mkCreature(s, 0, 1, 1);
-    // destroyed by an opponent: only the universal Fallen Presence pays (1)
-    destroyPerm(s, a, { by: 1, inCombat: false });
-    expect(s.players[0].echoes).toBe(1);
-    destroyPerm(s, b, { by: 1, inCombat: false });
-    expect(s.players[0].echoes).toBe(1); // both rules are once per turn
-    // self-caused deaths pay the toll but never the universal rule
-    s.players[0].passiveUsed = []; // new turn
-    s.players[0].echoGenThisTurn = 0; // generation caps reset with the turn
-    const c = mkCreature(s, 0, 1, 1);
-    destroyPerm(s, c, { by: 0, inCombat: false });
-    expect(s.players[0].echoes).toBe(2);
-    // sacrifices are deaths too — the engine of the Umbral economy
-    const d = mkCreature(s, 0, 1, 1);
-    destroyPerm(s, d, { by: 0, sacrifice: true });
-    expect(s.players[0].echoes).toBe(2); // once per turn
   });
 });
 
@@ -422,60 +381,62 @@ describe('combat', () => {
     expect(s.battlefield.find((p) => p.uid === guard.uid)).toBeUndefined();
   });
 
-  it('Sovereign Strike: combat damage to a Sovereign grants an Echo', () => {
+  it('combat damage to a Sovereign reduces their Health (the Sovereign zone itself is untouched)', () => {
     let s = makeGame();
     const active = s.active;
     const opp = (active === 0 ? 1 : 0) as PlayerId;
     const attacker = mkCreature(s, active, 3, 3);
-    s.players[active].echoes = 0;
+    const sovUid = s.players[opp].sovereign.uid;
     s = startCombat(s);
     s = attackWith(s, [{ uid: attacker.uid, target: 'sovereign' }]);
     s = finishCombat(s);
     expect(s.players[opp].health).toBe(CFG.startingHealth - 3);
-    expect(s.players[active].echoes).toBe(1);
+    // the Sovereign card stays in the command zone, untouched by combat
+    expect(s.players[opp].sovereign.uid).toBe(sovUid);
+    expect(s.players[opp].sovereign.cardId).toBe(s.players[opp].sovereign.cardId);
+    expect(s.battlefield.some((p) => p.uid === sovUid)).toBe(false);
   });
 });
 
-describe('Ascendant Powers', () => {
-  it('cost 4 Echoes, once per turn, own Creation only', () => {
-    let s = makeGame({ sovereignA: 'aureth', sovereignB: 'aureth' });
+describe('Sovereign-zone abilities (Phase 5)', () => {
+  it('cost Essence, once per turn, and only for the controlling player', () => {
+    // Koreth, Avatar of War: Ashen Onslaught — 2 Essence, once per turn
+    const s = makeGame({ sovereignA: 'WAR-C16', sovereignB: 'WAR-C16' });
     const active = s.active;
-    // no echoes → rejected
-    s.players[active].echoes = 0;
-    const r0 = applyAction(s, { t: 'power' });
-    expect(r0).toBe(s);
-    s.players[active].echoes = 4;
-    s = applyAction(s, { t: 'power' });
-    expect(s.players[active].echoes).toBe(0);
-    expect(s.stack.length).toBe(1);
-    // resolve it
-    s = applyAction(s, { t: 'pass' });
-    s = applyAction(s, { t: 'pass' });
-    expect(s.stack.length).toBe(0);
-    // second power in the same turn → rejected
-    s.players[active].echoes = 4;
-    const r1 = applyAction(s, { t: 'power' });
-    expect(r1).toBe(s);
-    // not during Conflict
-    s = skipToTurn(s, s.turn + 1);
-    const active2 = s.active;
-    s.players[active2].echoes = 4;
-    // push to conflict
-    s = applyAction(s, { t: 'pass' });
-    s = applyAction(s, { t: 'pass' }); // creation window closed
-    const r2 = applyAction(s, { t: 'power' });
-    expect(r2).toBe(s); // phase is conflict now
+    s.players[active].essence = 2;
+    const out = applyAction(s, { t: 'activate', sourceUid: s.players[active].sovereign.uid, index: 0, targetUids: [] });
+    expect(out).not.toBe(s);
+    expect(out.players[active].sovereign.usedThisTurn).toContain('Ashen Onslaught');
+    // resolve: 1 damage to the opposing Sovereign
+    const before = s.players[active === 0 ? 1 : 0].health;
+    let resolved = applyAction(out, { t: 'pass' });
+    resolved = applyAction(resolved, { t: 'pass' });
+    expect(resolved.stack.length).toBe(0);
+    expect(resolved.players[active === 0 ? 1 : 0].health).toBe(before - 1);
+    // second activation in the same turn → rejected
+    resolved.players[active].essence = 5;
+    const r1 = applyAction(resolved, { t: 'activate', sourceUid: resolved.players[active].sovereign.uid, index: 0, targetUids: [] });
+    expect(r1).toBe(resolved);
+    // the OPPONENT can never use another player's sovereign abilities
+    resolved.pending = { kind: 'priority', player: active === 0 ? 1 : 0, prompt: 'Respond' };
+    const r2 = applyAction(resolved, {
+      t: 'activate',
+      sourceUid: resolved.players[active].sovereign.uid,
+      index: 0,
+      targetUids: [],
+    });
+    expect(r2).toBe(resolved);
   });
 
-  it('every Sovereign power resolves its data-defined effects', () => {
-    for (const sov of SOVEREIGNS) {
-      const s = makeGame({ sovereignA: sov.id, sovereignB: sov.id });
-      const active = s.active;
-      s.players[active].echoes = 4;
-      const out = applyAction(s, { t: 'power' });
-      expect(out).not.toBe(s);
-      expect(out.stack[out.stack.length - 1].name).toContain(sov.power.name);
-    }
+  it('sovereign exhaustion starts ready and resets every turn', () => {
+    const s = makeGame({ sovereignA: 'NAT-C16', sovereignB: 'NAT-C16' });
+    expect(s.players[0].sovereign.exhausted).toBe(false);
+    // simulate an exhausted Sovereign, then begin the next turn
+    s.players[0].sovereign.exhausted = true;
+    s.step = 'turn-start';
+    s.pending = null; // nextTurn's invariant: turn-start has no pending window
+    const out = applyAction(s, { t: 'proceed' });
+    expect(out.players[0].sovereign.exhausted).toBe(false);
   });
 });
 

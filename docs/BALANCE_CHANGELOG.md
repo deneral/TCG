@@ -367,3 +367,33 @@ Added lore database, world bible, style guide, design tokens, art manifest and i
 ## Phase 2 completion and Phase 3
 - Phase 2 finished: fonts self-hosted (@fontsource), flavor text for all 198 cards (data overlay in `lore.ts`), art index so missing illustrations never trigger network requests.
 - Phase 3: app shell, play/decks/deckbuilder/settings screens, local persistence, match layout and two-step touch play, result screen, collection restyle. 331 tests, tsc, eslint and build (with and without base path) pass. No balance changes except deck description text.
+
+## Phase 4 (colored Echo identities & multicolor deckbuilding)
+
+**Scope**: multicolor deckbuilding (one lead Sovereign + any set of Echo identities)
+with all 40-card construction rules preserved. No card was nerfed or buffed: the
+engine, card costs and Echo economy are untouched (Echo colors are descriptive
+accounting, not colored mana). Full data: `docs/BALANCE_MULTICOLOR.md`
+(`npm run simulate:multi`, 1,372 games: 70 multicolor-vs-single pairings + 28
+mirrors, level-3 AI, fixed seeds).
+
+**Measured outcome**:
+
+- Pooled multicolor win rate vs the ten tuned single-identity archetypes:
+  **35.7%** — the wider card pool is a *sidegrade*, not an advantage. No
+  structural nerf was warranted (per directive §3.7: investigate, don't nerf).
+- Well-built two-color decks land in the competitive band: M Dawnlight Grove
+  (Wilds/Radiant) 48.0%, K Starlit Legion (Flame/Astral) 47.2%, L Ashen Toll
+  (Umbral/Flame) 46.0% over 252 games each.
+- Changes made during the phase were **test-deck tuning only** (list quality,
+  not card power): O Astral Bastion gained proactive fliers and lost passive
+  walls (21.8% → ~35%); M gained early drops and the Radiant anthems
+  (36.5% → 48.0%); N gained early aggression (36.5% → 41.7%); Q Concord was
+  rebuilt as an aggressive midrange harmony (31.7% → ~40%).
+- Open watch items (documented, not nerfed): O (33.7%) and Q (34.5%) remain
+  below the 40% line — consistent with the known level-3-pilot weakness on
+  control/goodstuff archetypes (see single-identity deck H's band position in
+  BALANCE_REPORT.md).
+- First-player advantage across multicolor rounds: 43.6% (single-identity
+  baseline ~61%); draws 0.1%; stalls 0. The single-identity balance matrix was
+  regenerated after the change and is byte-identical to the pre-phase report.

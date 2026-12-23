@@ -4,10 +4,10 @@ import { useState } from 'react';
 import type { GameState, PlayerId } from '@/lib/game/types';
 import { getCard } from '@/lib/game/registry';
 import { DOMAIN_THEMES } from '@/components/ui/tokens';
-import { SovereignPortrait } from '@/components/ui/CardArtwork';
+import { ChampionPortrait } from '@/components/ui/CardArtwork';
 
 // ============================================================
-// MatchReport — victory / defeat presentation with per-Sovereign
+// MatchReport — victory / defeat presentation with per-Champion
 // statistics and key moments.
 // ============================================================
 
@@ -22,7 +22,7 @@ export function MatchReport({
 }) {
   const [showLog, setShowLog] = useState(false);
   const report = s.stats;
-  const sovs = [getCard(s.players[0].sovereign.cardId), getCard(s.players[1].sovereign.cardId)];
+  const sovs = [getCard(s.players[0].champion.cardId), getCard(s.players[1].champion.cardId)];
   const iWon = report.winner === 0;
   const draw = report.winner === 'draw';
 
@@ -37,8 +37,9 @@ export function MatchReport({
     ['Creatures destroyed (enemy)', ...report.stats.map((st) => String(st.creaturesKilled))],
     ['Spells cast', ...report.stats.map((st) => String(st.spellsCast))],
     ['Interventions cast', ...report.stats.map((st) => String(st.interventionsCast))],
-    ['Sovereign abilities', ...report.stats.map((st) => String(st.sovereignAbilities))],
-    ['Damage dealt to Sovereign', ...report.stats.map((st) => String(st.damageDealtToSovereign))],
+    ['Champion abilities', ...report.stats.map((st) => String(st.championAbilities))],
+    ['Damage dealt to Champion', ...report.stats.map((st) => String(st.damageDealtToChampion))],
+    ['Mulligans taken', ...report.mulligans.map((m) => String(m))],
   ];
 
   const p = (i: PlayerId) => (i === 0 ? 'you' : 'AI');
@@ -60,7 +61,7 @@ export function MatchReport({
               textShadow: '0 2px 12px rgba(212,175,55,0.35)',
             }}
           >
-            {draw ? 'A draw — the Sovereigns withdraw' : iWon ? 'Victory' : 'Defeat'}
+            {draw ? 'A draw — the Champions withdraw' : iWon ? 'Victory' : 'Defeat'}
           </div>
           <div className="glow-line my-3" style={{ maxWidth: 260, margin: '10px auto' }} />
           <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>
@@ -70,7 +71,7 @@ export function MatchReport({
           </div>
         </div>
 
-        {/* sovereigns face-off */}
+        {/* champions face-off */}
         <div className="flex items-center justify-center gap-4 my-5">
           {sovs.map((sov, i) => {
             const theme = DOMAIN_THEMES[sov.domain];
@@ -87,7 +88,7 @@ export function MatchReport({
                     opacity: report.winner === null || report.winner === i || draw ? 1 : 0.5,
                   }}
                 >
-                  <SovereignPortrait domain={sov.domain} seedKey={`sov-${sov.id}`} />
+                  <ChampionPortrait domain={sov.domain} seedKey={`sov-${sov.id}`} />
                 </div>
                 <span className="text-xs font-semibold" style={{ color: theme.soft }}>
                   {sov.name.split(',')[0]}
@@ -103,7 +104,7 @@ export function MatchReport({
         <div className="divider my-3" />
         <div className="report-tiles" aria-label="Match highlights">
           {rows
-            .filter((r) => ['Damage dealt to Sovereign', 'Creatures destroyed (enemy)', 'Spells cast', 'Ascendant Powers'].includes(r[0]))
+            .filter((r) => ['Damage dealt to Champion', 'Creatures destroyed (enemy)', 'Spells cast', 'Interventions cast'].includes(r[0]))
             .map((r) => (
               <div key={r[0]} className="report-tile">
                 <div className="report-tile-label">{r[0].replace(' (enemy)', '')}</div>

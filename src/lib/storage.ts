@@ -4,19 +4,18 @@
 // mode, blocked), empty, corrupted or from an older version, and
 // the game must still start. Data is namespaced and versioned.
 //
-// Phase 5 migration (docs/PHASE5_IMPLEMENTATION_REPORT.md):
-//  - Sovereigns are now creature cards. Saved decks that still name a
+// Core-set migration (The Five Realms):
+//  - Champions are creature cards. Saved decks that still name a
 //    legacy roster Sovereign ('aureth', …) are migrated to a domain
 //    flagship creature and flagged `migrated: true` for review.
-//  - Old 40-card lists are preserved card-for-card; nothing is deleted.
-//    validateDeck explains exactly why a migrated deck is illegal
-//    (40 cards instead of 39, off-color cards after the identity change,
-//    or the Sovereign appearing in the main deck).
+//  - Card ids from the previous card pool no longer resolve and are
+//    dropped from saved lists (the registry no longer knows them);
+//    validateDeck explains any resulting illegality.
 // ------------------------------------------------------------
-import { CARD_MAP, isSovereignCandidate } from './game/registry';
+import { CARD_MAP, isChampionCandidate } from './game/registry';
 import { CFG } from './game/constants';
 
-const NS = 'eoe:v1:';
+const NS = 'eoe:v2:';
 
 export interface StorageLike {
   getItem(k: string): string | null;
@@ -109,11 +108,11 @@ export function parseSettings(raw: unknown): Settings {
 export interface CustomDeck {
   id: string;
   name: string;
-  /** Phase 5: a creature card id — the deck's Sovereign. */
-  sovereign: string;
+  /** a creature card id — the deck's Champion. */
+  champion: string;
   /**
-   * True when the deck was migrated from a pre-Phase-5 save: the stored
-   * Sovereign was a removed roster identity and has been replaced by a
+   * True when the deck was migrated from an older save: the stored
+   * Champion was a removed roster identity and has been replaced by a
    * domain flagship creature. The card list is untouched — validateDeck
    * reports any new illegality.
    */
@@ -123,22 +122,22 @@ export interface CustomDeck {
 }
 
 /**
- * Legacy roster Sovereigns (removed in Phase 5) → domain flagship
- * creatures used as the migration fallback.
+ * Legacy roster Sovereigns (removed by the core-set rework) → domain
+ * flagship creatures used as the migration fallback.
  */
-export const LEGACY_SOVEREIGN_FALLBACK: Record<string, string> = {
-  aureth: 'WAR-C16', // Koreth, Avatar of War (Flame)
-  sylvara: 'NAT-C16', // Ylva, Avatar of the Wild (Wilds)
-  morvath: 'DEA-C16', // Thane of the Last Silence (Umbral)
-  zephyrion: 'AST-C12', // Echo of Eternity (Astral)
-  luminara: 'RAD-C16', // Lumen, Avatar of Dawn (Radiant)
+export const LEGACY_CHAMPION_FALLBACK: Record<string, string> = {
+  aureth: 'EMB-C021', // Koreth, Avatar of War (Ember)
+  sylvara: 'VRD-C020', // Ylva, Avatar of the Wild (Verdant)
+  morvath: 'UMB-C020', // Thane of the Last Silence (Umbral)
+  zephyrion: 'ARC-C020', // Echo of Eternity (Arcane)
+  luminara: 'RAD-C022', // Lumen, Avatar of Dawn (Radiant)
 };
 
 /**
  * Parse + migrate saved decks. Never deletes cards:
- *  - Sovereign already a creature card → kept as-is;
+ *  - Champion already a creature card → kept as-is;
  *  - legacy roster Sovereign → domain flagship creature + `migrated` flag;
- *  - unknown Sovereign → kept only when it is a valid creature id,
+ *  - unknown Champion → kept only when it is a valid creature id,
  *    otherwise the deck is skipped entirely (undecodable, not migrated).
  * Card lists are clamped to per-card copy limits but entries are never
  * dropped — an over-limit copy count stays visible for validateDeck.
@@ -149,7 +148,8 @@ export function parseDecks(raw: unknown): CustomDeck[] {
   for (const d of raw) {
     if (!d || typeof d !== 'object') continue;
     const o = d as Record<string, unknown>;
-    if (typeof o.id !== 'string' || typeof o.name !== 'string' || typeof o.sovereign !== 'string') continue;
+    const storedChampion = typeof o.champion === 'string' ? o.champion : typeof o.sovereign === 'string' ? o.sovereign : '';
+    if (typeof o.id !== 'string' || typeof o.name !== 'string' || !storedChampion) continue;
     const list: [string, number][] = [];
     if (Array.isArray(o.list)) {
       for (const e of o.list) {
@@ -159,13 +159,13 @@ export function parseDecks(raw: unknown): CustomDeck[] {
         if (n > 0) list.push([e[0], n]);
       }
     }
-    // Phase 5 Sovereign migration
-    let sovereign = o.sovereign;
+    // Champion migration
+    let champion = storedChampion;
     let migrated = false;
-    if (!isSovereignCandidate(sovereign)) {
-      const fallback = LEGACY_SOVEREIGN_FALLBACK[sovereign];
+    if (!isChampionCandidate(champion)) {
+      const fallback = LEGACY_CHAMPION_FALLBACK[champion];
       if (fallback) {
-        sovereign = fallback;
+        champion = fallback;
         migrated = true;
       } else {
         continue; // undecodable deck (not a creature, not legacy)
@@ -174,7 +174,7 @@ export function parseDecks(raw: unknown): CustomDeck[] {
     out.push({
       id: o.id,
       name: o.name.slice(0, 40) || 'Untitled deck',
-      sovereign,
+      champion,
       migrated: migrated || undefined,
       list,
       updatedAt: typeof o.updatedAt === 'number' ? o.updatedAt : 0,

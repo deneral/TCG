@@ -5,9 +5,10 @@ import type {
   Perm,
   PlayerId,
   PlayerState,
-  SovereignState,
+  ChampionState,
   StackItem,
   TriggerSpec,
+  TargetSpec,
 } from './types';
 import { CFG } from './constants';
 import { getCard, CARD_MAP } from './registry';
@@ -15,7 +16,7 @@ import { nextRand } from './rng';
 
 // ============================================================
 // Shared engine helpers. This module must stay dependency-free
-// (types / constants / registry / rng only) so effects, combat,
+// (types / constants / registry / rng only) so effects, battle,
 // sba and engine can all build on it without import cycles.
 // The effect interpreter is injected by effects.ts via
 // installEffectRunner (dependency inversion for triggers).
@@ -60,33 +61,33 @@ export function myTemples(s: GameState, player: PlayerId): Perm[] {
 }
 
 // ------------------------------------------------------------
-// The Sovereign zone (Phase 5)
+// The Champion zone
 // ------------------------------------------------------------
 
-/** The player's Sovereign state (never undefined after game creation). */
-export function sovereignOf(s: GameState, player: PlayerId): SovereignState {
-  return s.players[player].sovereign;
+/** The player's Champion state (never undefined after game creation). */
+export function championOf(s: GameState, player: PlayerId): ChampionState {
+  return s.players[player].champion;
 }
 
 /** The card definition commanding a player's deck. */
-export function sovereignDefOf(s: GameState, player: PlayerId): CardDef {
-  return getCard(s.players[player].sovereign.cardId);
+export function championDefOf(s: GameState, player: PlayerId): CardDef {
+  return getCard(s.players[player].champion.cardId);
 }
 
-/** Player display name: the Sovereign creature's name. */
+/** Player display name: the Champion creature's name. */
 export function sName(s: GameState, player: PlayerId): string {
-  const def = CARD_MAP[s.players[player].sovereign.cardId];
+  const def = CARD_MAP[s.players[player].champion.cardId];
   return def ? def.name : `Player ${player + 1}`;
 }
 
-/** True when a uid belongs to a Sovereign in the command zone (not the battlefield). */
-export function isSovereignUid(s: GameState, uid: number): boolean {
-  return s.players.some((p) => p.sovereign.uid === uid);
+/** True when a uid belongs to a Champion in the command zone (not the battlefield). */
+export function isChampionUid(s: GameState, uid: number): boolean {
+  return s.players.some((p) => p.champion.uid === uid);
 }
 
 // ------------------------------------------------------------
-// Effective stats: base + buffs + statics (temples / relics /
-// equipment — and the controller's Sovereign, Phase 5)
+// Effective stats: base + buffs + statics (temples — and the
+// controller's Champion, commanding from the Champion zone)
 // ------------------------------------------------------------
 
 export interface Eff {
@@ -95,14 +96,16 @@ export interface Eff {
   kws: Keyword[];
 }
 
-/** Apply a static spec to a perm if its subtype filter matches. Mutates the accumulators. */
+/** Apply a static spec to a perm if its subtype / keyword filters match.
+ * Mutates the accumulators. */
 function applyStatic(
-  st: { atk?: number; hp?: number; grantKw?: Keyword[]; subtypes?: string[] },
+  st: { atk?: number; hp?: number; grantKw?: Keyword[]; subtypes?: string[]; hasKw?: import('./types').KeywordId[] },
   perm: Perm,
   kws: Keyword[],
   acc: { atk: number; hp: number },
 ): void {
   if (st.subtypes && !st.subtypes.some((sub) => perm.subtypes.includes(sub))) return;
+  if (st.hasKw && !st.hasKw.some((k) => kws.some((own) => own.id === k))) return;
   acc.atk += st.atk ?? 0;
   acc.hp += st.hp ?? 0;
   if (st.grantKw) kws.push(...st.grantKw);
@@ -119,20 +122,19 @@ export function eff(s: GameState, perm: Perm): Eff {
   for (const p of s.battlefield) {
     if (p.uid === perm.uid) continue;
     if (p.controller !== perm.controller) continue;
-    if (p.equipment && p.attachedTo !== perm.uid) continue;
     const pdef = getCard(p.cardId);
     if (!pdef.static) continue;
     applyStatic(pdef.static, perm, kws, acc);
   }
-  // Sovereign statics (Phase 5): a Sovereign's passive/static effects are
-  // permanently active for its controller. The Sovereign is not on the
+  // Champion statics: a Champion's passive/static effects are
+  // permanently active for its controller. The Champion is not on the
   // battlefield, so its bonuses apply to every matching creature its
   // controller owns (there is no "other creatures" self-exclusion).
   for (const p of s.players) {
     if (p.id !== perm.controller) continue;
-    const sovDef = CARD_MAP[p.sovereign.cardId];
-    if (!sovDef || !sovDef.static) continue;
-    applyStatic(sovDef.static, perm, kws, acc);
+    const champDef = CARD_MAP[p.champion.cardId];
+    if (!champDef || !champDef.static) continue;
+    applyStatic(champDef.static, perm, kws, acc);
   }
   return { atk: acc.atk, hp: acc.hp, kws };
 }
@@ -147,7 +149,7 @@ export function kwVal(e: Eff, id: Keyword['id']): number {
 }
 
 // ------------------------------------------------------------
-// Resources — Essence is the only resource (Phase 5)
+// Resources — Essence is the only resource
 // ------------------------------------------------------------
 
 export function spendEssence(s: GameState, player: PlayerId, n: number): boolean {
@@ -166,13 +168,13 @@ export function gainEssence(s: GameState, player: PlayerId, n: number, temp: boo
   log(s, `${sName(s, player)} gains ${n} ${temp ? 'temporary ' : ''}Essence.`, 'effect', player);
 }
 
-export function healSovereign(s: GameState, player: PlayerId, n: number): void {
+export function healChampion(s: GameState, player: PlayerId, n: number): void {
   const p = s.players[player];
   p.health = Math.min(CFG.startingHealth, p.health + n);
   log(s, `${sName(s, player)} heals ${n} (${p.health}/${CFG.startingHealth}).`, 'life', player);
 }
 
-export function damageSovereign(
+export function damageChampion(
   s: GameState,
   target: PlayerId,
   n: number,
@@ -182,16 +184,16 @@ export function damageSovereign(
 ): void {
   const p = s.players[target];
   p.health -= n;
-  if (source !== undefined) s.stats.stats[source].damageDealtToSovereign += n;
+  if (source !== undefined) s.stats.stats[source].damageDealtToChampion += n;
   log(
     s,
     `${source !== undefined ? sName(s, source) : 'Something'} deals ${n} damage to ${sName(s, target)} (${Math.max(0, p.health)} left).`,
-    combat ? 'combat' : 'life',
+    combat ? 'battle' : 'life',
     source,
   );
-  // 'dealtDamageToSovereign' triggers of the attacking creature
+  // 'dealtDamageToChampion' triggers of the attacking creature
   if (combat && source !== undefined && source === other(target) && attackerUid !== undefined) {
-    fireEvent(s, source, 'dealtDamageToSovereign', { permUid: attackerUid });
+    fireEvent(s, source, 'dealtDamageToChampion', { permUid: attackerUid });
   }
   checkDefeat(s);
 }
@@ -222,7 +224,7 @@ export function discardRandomCards(s: GameState, player: PlayerId, n: number): v
     if (p.hand.length === 0) return;
     const idx = Math.floor(rand(s) * p.hand.length);
     const c = p.hand.splice(idx, 1)[0];
-    p.discard.push(c);
+    p.graveyard.push(c);
     log(s, `${sName(s, player)} discards ${getCard(c.cardId).name} at random.`, 'action', player);
   }
 }
@@ -236,7 +238,7 @@ export function discardWorstCard(s: GameState, player: PlayerId): boolean {
     if (getCard(p.hand[i].cardId).essence > getCard(p.hand[worst].cardId).essence) worst = i;
   }
   const c = p.hand.splice(worst, 1)[0];
-  p.discard.push(c);
+  p.graveyard.push(c);
   log(s, `${sName(s, player)} discards ${getCard(c.cardId).name}.`, 'action', player);
   return true;
 }
@@ -250,9 +252,9 @@ export function discardWorstCard(s: GameState, player: PlayerId): boolean {
  * player controls and push them onto the Stack. Triggered abilities
  * resolve through the Stack.
  *
- * Phase 5: triggers explicitly marked `sovereignZone: true` on the player's
- * SOVEREIGN card also fire from the Sovereign zone — battlefield-dependent
- * triggers never do unless the card says so.
+ * Champion zone: triggers explicitly marked `championZone: true` on the
+ * player's CHAMPION card also fire from the Champion zone —
+ * battlefield-dependent triggers never do unless the card says so.
  */
 export function fireEvent(
   s: GameState,
@@ -264,34 +266,36 @@ export function fireEvent(
   for (const perm of s.battlefield) {
     if (perm.controller !== controller) continue;
     if (excludeUid !== undefined && perm.uid === excludeUid) continue;
+    // 'anyCreatureDied' never fires for the permanent that died itself
+    if (event === 'anyCreatureDied' && ctx?.permUid === perm.uid) continue;
     const def = getCard(perm.cardId);
     if (!def.triggers) continue;
     def.triggers.forEach((tr, idx) => {
       if (tr.event !== event) return;
       const key = `trig-${idx}`;
       if (tr.oncePerTurn && perm.usedThisTurn.includes(key)) return;
-      if (!checkCond(s, controller, tr)) return;
+      if (!checkCond(s, controller, tr, ctx)) return;
       if (tr.costEssence && s.players[controller].essence < tr.costEssence) return;
       if (tr.oncePerTurn) perm.usedThisTurn.push(key);
       if (tr.costEssence) spendEssence(s, controller, tr.costEssence);
       pushTriggerItem(s, def, perm.uid, controller, tr, ctx, false);
     });
   }
-  // Sovereign-zone triggers (Phase 5): only triggers explicitly designed to
-  // function from the Sovereign zone fire there.
-  const sov = s.players[controller].sovereign;
-  const sovDef = CARD_MAP[sov.cardId];
-  if (sovDef?.triggers) {
-    sovDef.triggers.forEach((tr, idx) => {
+  // Champion-zone triggers: only triggers explicitly designed to
+  // function from the Champion zone fire there.
+  const champ = s.players[controller].champion;
+  const champDef = CARD_MAP[champ.cardId];
+  if (champDef?.triggers) {
+    champDef.triggers.forEach((tr, idx) => {
       if (tr.event !== event) return;
-      if (!tr.sovereignZone) return;
-      const key = `sov-trig-${idx}`;
-      if (tr.oncePerTurn && sov.usedThisTurn.includes(key)) return;
-      if (!checkCond(s, controller, tr)) return;
+      if (!tr.championZone) return;
+      const key = `champ-trig-${idx}`;
+      if (tr.oncePerTurn && champ.usedThisTurn.includes(key)) return;
+      if (!checkCond(s, controller, tr, ctx)) return;
       if (tr.costEssence && s.players[controller].essence < tr.costEssence) return;
-      if (tr.oncePerTurn) sov.usedThisTurn.push(key);
+      if (tr.oncePerTurn) champ.usedThisTurn.push(key);
       if (tr.costEssence) spendEssence(s, controller, tr.costEssence);
-      pushTriggerItem(s, sovDef, sov.uid, controller, tr, ctx, true);
+      pushTriggerItem(s, champDef, champ.uid, controller, tr, ctx, true);
     });
   }
 }
@@ -330,7 +334,7 @@ function pushTriggerItem(
   controller: PlayerId,
   tr: TriggerSpec,
   ctx?: { permUid?: number },
-  fromSovereign = false,
+  fromChampion = false,
 ): void {
   const item: StackItem = {
     uid: newUid(s),
@@ -339,20 +343,35 @@ function pushTriggerItem(
     controller,
     cardId: def.id,
     sourceUid,
-    fromSovereign,
+    fromChampion,
     targetUids: ctx?.permUid !== undefined ? [ctx.permUid] : [],
     effects: tr.effects,
   };
   s.stack.push(item);
-  log(s, `Trigger: ${item.name}${fromSovereign ? ' (Sovereign zone)' : ''}`, 'effect', controller);
+  log(s, `Trigger: ${item.name}${fromChampion ? ' (Champion zone)' : ''}`, 'effect', controller);
 }
 
-function checkCond(s: GameState, controller: PlayerId, tr: TriggerSpec): boolean {
+function checkCond(
+  s: GameState,
+  controller: PlayerId,
+  tr: TriggerSpec,
+  ctx?: { permUid?: number },
+): boolean {
   switch (tr.cond) {
     case 'creatureDestroyedThisTurn':
       return s.creatureDestroyedThisTurn;
     case 'control3Creatures':
       return myCreatures(s, controller).length >= 3;
+    case 'graveyardHasCreature':
+      return s.players[controller].graveyard.some((c) => getCard(c.cardId).type === 'creature');
+    case 'summonedCost4': {
+      const summoned = ctx?.permUid !== undefined ? getPerm(s, ctx.permUid) : undefined;
+      return !!summoned && getCard(summoned.cardId).essence >= 4;
+    }
+    case 'summonedHasHaste': {
+      const summoned = ctx?.permUid !== undefined ? getPerm(s, ctx.permUid) : undefined;
+      return !!summoned && summoned.type === 'creature' && hasKw(eff(s, summoned), 'haste');
+    }
     default:
       return true;
   }
@@ -372,21 +391,17 @@ export interface DeathCause {
 export function destroyPerm(s: GameState, perm: Perm, cause: DeathCause): void {
   if (!s.battlefield.includes(perm)) return;
   const def = getCard(perm.cardId);
-  // detach equipment attached to this creature (equipment stays on battlefield)
-  for (const e of s.battlefield) {
-    if (e.attachedTo === perm.uid) e.attachedTo = undefined;
-  }
   s.battlefield = s.battlefield.filter((p) => p.uid !== perm.uid);
   const owner = perm.owner;
   const p = s.players[owner];
   if (perm.cameFrom === 'effect' && perm.cardId.startsWith('TKN-')) {
-    log(s, `${def.name} token is destroyed.`, 'combat', owner);
+    log(s, `${def.name} token is destroyed.`, 'battle', owner);
   } else if (cause.sacrifice) {
-    p.discard.push({ uid: perm.uid, cardId: perm.cardId, owner });
+    p.graveyard.push({ uid: perm.uid, cardId: perm.cardId, owner });
     log(s, `${def.name} is sacrificed.`, 'action', owner);
   } else {
-    p.discard.push({ uid: perm.uid, cardId: perm.cardId, owner });
-    log(s, `${def.name} is destroyed.`, 'combat', owner);
+    p.graveyard.push({ uid: perm.uid, cardId: perm.cardId, owner });
+    log(s, `${def.name} is destroyed.`, 'battle', owner);
   }
   if (perm.type === 'creature') {
     s.creatureDestroyedThisTurn = true;
@@ -394,11 +409,20 @@ export function destroyPerm(s: GameState, perm: Perm, cause: DeathCause): void {
     if (cause.by !== undefined && cause.by !== owner) {
       s.stats.stats[cause.by].creaturesKilled++;
     }
+    // pending Bloodbrand mark: the marked creature dies this turn
+    if (perm.deathMark) {
+      const marker = perm.deathMark.by;
+      const victim = other(marker);
+      damageChampion(s, victim, perm.deathMark.dmg, marker);
+      perm.deathMark = undefined;
+    }
     // 'died' triggers of the destroyed perm itself
     pushDiedTrigger(s, perm);
     // other permanents' triggers
     fireEvent(s, owner, 'allyDied', { permUid: perm.uid });
     fireEvent(s, other(owner), 'enemyCreatureDied', { permUid: perm.uid });
+    fireEvent(s, owner, 'anyCreatureDied', { permUid: perm.uid });
+    fireEvent(s, other(owner), 'anyCreatureDied', { permUid: perm.uid });
     if (cause.inCombat && cause.attackerUid !== undefined) {
       const attacker = getPerm(s, cause.attackerUid);
       if (attacker && attacker.type === 'creature') {
@@ -440,20 +464,20 @@ export function checkDefeat(s: GameState): void {
 }
 
 // ------------------------------------------------------------
-// Player state (Sovereign Zone)
+// Player state (Champion zone)
 // ------------------------------------------------------------
 
 export function emptyPlayerState(
   id: PlayerId,
-  sovereignCardId: string,
-  sovereignUid: number,
+  championCardId: string,
+  championUid: number,
   deck: { uid: number; cardId: string; owner: PlayerId }[],
 ): PlayerState {
   return {
     id,
-    sovereign: {
-      cardId: sovereignCardId,
-      uid: sovereignUid,
+    champion: {
+      cardId: championCardId,
+      uid: championUid,
       exhausted: false,
       usedThisTurn: [],
     },
@@ -464,10 +488,12 @@ export function emptyPlayerState(
     tempEssence: 0,
     deck,
     hand: [],
-    discard: [],
+    graveyard: [],
     exile: [],
     passed: false,
     lost: false,
+    mulligans: 0,
+    mulliganKept: false,
   };
 }
 
@@ -475,3 +501,6 @@ export function emptyPlayerState(
 export function isTokenCard(cardId: string): boolean {
   return !!CARD_MAP[cardId] && cardId.startsWith('TKN-');
 }
+
+/** Re-exported for harness ergonomics. */
+export type { TargetSpec };

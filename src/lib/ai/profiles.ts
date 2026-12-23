@@ -1,11 +1,11 @@
-import type { CombatAssignment, GameAction, GameState, PlayerId } from '../game/types';
+import type { BattleAssignment, GameAction, GameState, PlayerId } from '../game/types';
 import { eff, myCreatures, other, getPerm } from '../game/core';
 import { getCard } from '../game/registry';
 import { applyAction } from '../game/engine';
-import { canAttack, canBlock } from '../game/combat';
+import { canAttack, canBlock } from '../game/battle';
 import { castTargetRequirement, counterTargetNeeded } from '../game/engine';
 import { validPermTargets, canPlayCardNow } from '../game/legality';
-import { sovereignOf } from '../game/core';
+import { championOf } from '../game/core';
 import { botAction } from './bot';
 import { expertAction } from './expert';
 
@@ -63,7 +63,7 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
     if (needStack) {
       for (const st of s.stack) {
         if (st.kind !== 'spell') continue;
-        if (needStack === 'miracle' && st.isSpellType !== 'miracle' && st.isSpellType !== 'intervention') continue;
+        if (st.isSpellType !== 'intervention') continue;
         out.push({ t: 'playCard', cardUid: c.uid, targetUids: [st.uid] });
       }
       continue;
@@ -72,8 +72,8 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
     if (spec) {
       const uids = validPermTargets(s, me, spec);
       for (const uid of uids) out.push({ t: 'playCard', cardUid: c.uid, targetUids: [uid] });
-      if (spec.kind === 'chosen-creature-or-sovereign' && uids.length === 0) {
-        // Sovereign is always targetable for creature-or-Sovereign spells
+      if (spec.kind === 'chosen-creature-or-champion' && uids.length === 0) {
+        // the Champion is always targetable for creature-or-Champion spells
         out.push({ t: 'playCard', cardUid: c.uid, targetUids: [], targetPlayer: other(me) });
       }
     } else {
@@ -85,8 +85,8 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
     if (perm.controller !== me) continue;
     const def = getCard(perm.cardId);
     (def.activated ?? []).forEach((ab, index) => {
-      const isMyCreation = me === s.active && s.phase === 'creation';
-      if (ab.timing === 'creation' && !isMyCreation) return;
+      const isMyMain = me === s.active && (s.phase === 'dawn' || (s.phase === 'dusk' && s.step === 'dusk-window'));
+      if (ab.timing === 'dawn' && !isMyMain) return;
       if (ab.oncePerTurn && perm.usedThisTurn.includes(ab.name)) return;
       if (ab.exhaust && (perm.exhausted || perm.sick)) return;
       if ((ab.essence ?? 0) > s.players[me].essence) return;
@@ -99,14 +99,14 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
       }
     });
   }
-  // Phase 5: Sovereign-zone abilities (as though on the battlefield)
+  // Champion-zone abilities (as though on the battlefield)
   {
-    const sov = sovereignOf(s, me);
+    const sov = championOf(s, me);
     const def = getCard(sov.cardId);
-    const isMyCreation = me === s.active && s.phase === 'creation';
+    const isMyMain = me === s.active && (s.phase === 'dawn' || (s.phase === 'dusk' && s.step === 'dusk-window'));
     (def.activated ?? []).forEach((ab, index) => {
-      if (ab.timing === 'creation' && !isMyCreation) return;
-      if (ab.sacrifice) return; // Sovereigns cannot be sacrificed
+      if (ab.timing === 'dawn' && !isMyMain) return;
+      if (ab.sacrifice) return; // Champions cannot be sacrificed
       if (ab.oncePerTurn && sov.usedThisTurn.includes(ab.name)) return;
       if (ab.exhaust && sov.exhausted) return;
       if ((ab.essence ?? 0) > s.players[me].essence) return;
@@ -114,7 +114,7 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
         for (const uid of validPermTargets(s, me, ab.target)) {
           out.push({ t: 'activate', sourceUid: sov.uid, index, targetUids: [uid] });
         }
-        if (ab.target.kind === 'chosen-creature-or-sovereign') {
+        if (ab.target.kind === 'chosen-creature-or-champion') {
           out.push({ t: 'activate', sourceUid: sov.uid, index, targetUids: [], targetPlayer: other(me) });
         }
       } else {
@@ -125,11 +125,11 @@ export function legalPriorityOptions(s: GameState, me: PlayerId): GameAction[] {
   return out;
 }
 
-function randomAttacks(s: GameState, rand: () => number): CombatAssignment[] {
+function randomAttacks(s: GameState, rand: () => number): BattleAssignment[] {
   const attackable = myCreatures(s, s.active).filter((c) => canAttack(s, c));
-  const attacks: CombatAssignment[] = [];
+  const attacks: BattleAssignment[] = [];
   for (const c of attackable) {
-    if (rand() < 0.5) attacks.push({ uid: c.uid, target: 'sovereign' });
+    if (rand() < 0.5) attacks.push({ uid: c.uid, target: 'champion' });
   }
   return attacks;
 }
@@ -137,6 +137,8 @@ function randomAttacks(s: GameState, rand: () => number): CombatAssignment[] {
 function beginnerAction(s: GameState, me: PlayerId, rand: () => number): GameAction {
   const p = s.pending!;
   switch (p.kind) {
+    case 'mulligan':
+      return { t: 'mulligan', player: me, take: rand() < 0.5 };
     case 'priority': {
       const opts = legalPriorityOptions(s, me);
       return opts[Math.floor(rand() * opts.length)] ?? { t: 'pass' };
@@ -157,7 +159,7 @@ function beginnerAction(s: GameState, me: PlayerId, rand: () => number): GameAct
         const used = new Set<number>();
         for (const b of myCreatures(s, me)) {
           if (b.exhausted || used.has(b.uid)) continue;
-          const attackers = (s.combat?.attackers ?? [])
+          const attackers = (s.battle?.attackers ?? [])
             .map((a) => getPerm(s, a.uid))
             .filter((x): x is NonNullable<typeof x> => !!x && x.controller !== me);
           const canBlockList = attackers.filter((a) => canBlock(s, b, a) && !used.has(a.uid));
@@ -172,14 +174,14 @@ function beginnerAction(s: GameState, me: PlayerId, rand: () => number): GameAct
       }
       return { t: 'blockers', blocks: [] };
     }
-    case 'discard-dawn': {
+    case 'discard-dusk': {
       const excess = s.players[me].hand.length - 7;
       const uids = [...s.players[me].hand].map((c) => c.uid);
       const picks: number[] = [];
       while (picks.length < excess && uids.length > 0) {
         picks.push(uids.splice(Math.floor(rand() * uids.length), 1)[0]);
       }
-      return { t: 'discard-dawn', cardUids: picks };
+      return { t: 'discard-dusk', cardUids: picks };
     }
   }
   return { t: 'pass' };
@@ -201,7 +203,7 @@ function casualAction(s: GameState, me: PlayerId, rand: () => number): GameActio
     if (rand() < 0.5) {
       const all = myCreatures(s, s.active)
         .filter((c) => canAttack(s, c))
-        .map((c) => ({ uid: c.uid, target: 'sovereign' as const }));
+        .map((c) => ({ uid: c.uid, target: 'champion' as const }));
       const test = applyAction(s, { t: 'attackers', attacks: all });
       if (test !== s) return { t: 'attackers', attacks: all };
     }
@@ -237,7 +239,7 @@ function candidateActions(s: GameState, me: PlayerId): GameAction[] {
   } else if (p.kind === 'attackers') {
     const ready = myCreatures(s, s.active).filter((c) => canAttack(s, c));
     add({ t: 'attackers', attacks: [] });
-    add({ t: 'attackers', attacks: ready.map((c) => ({ uid: c.uid, target: 'sovereign' as const })) });
+    add({ t: 'attackers', attacks: ready.map((c) => ({ uid: c.uid, target: 'champion' as const })) });
     const base = botAction(s);
     if (base.t === 'attackers') {
       add(base);
@@ -250,7 +252,7 @@ function candidateActions(s: GameState, me: PlayerId): GameAction[] {
       add(base);
       base.blocks.forEach((_, i) => add({ t: 'blockers', blocks: base.blocks.filter((_, j) => j !== i) }));
       for (const b of myCreatures(s, me)) {
-        for (const a of s.combat?.attackers ?? []) {
+        for (const a of s.battle?.attackers ?? []) {
           const attacker = getPerm(s, a.uid);
           if (!attacker) continue;
           if (canBlock(s, b, attacker)) {
@@ -283,7 +285,7 @@ function outcome(s: GameState, a: GameAction, me: PlayerId): number {
   if (n === s) return -Infinity;
   for (let i = 0; i < 30 && n.winner === null; i++) {
     const k = n.pending?.kind;
-    const busy = n.stack.length > 0 || (a.t === 'attackers' && n.phase === 'combat');
+    const busy = n.stack.length > 0 || (a.t === 'attackers' && n.phase === 'battle');
     if (!busy) break;
     const next = applyAction(n, k === 'priority' ? { t: 'pass' } : botAction(n));
     if (next === n) break;

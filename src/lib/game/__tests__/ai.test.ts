@@ -16,13 +16,14 @@ function freshGame(seed = 7): GameState {
   return createGame({
     deckA: TEST_DECKS[0].list.flatMap(([id, n]) => Array(n).fill(id)),
     deckB: TEST_DECKS[4].list.flatMap(([id, n]) => Array(n).fill(id)),
-    sovereignA: 'WAR-C16',
-    sovereignB: 'DEA-C16',
+    championA: TEST_DECKS[0].champion,
+    championB: TEST_DECKS[4].champion,
     seed,
     startingPlayer: 0,
     humanPlayer: 0,
     vsAi: true,
     silent: true,
+    noMulligan: true,
   });
 }
 
@@ -123,8 +124,16 @@ describe('levels behave measurably differently', () => {
   });
 
   it('ladder: level 4 is at least on par with level 2', () => {
-    const r = simulateLadder(4, 2, 10, 320);
-    expect(r.winsA).toBeGreaterThanOrEqual(r.winsB);
+    // two 10-game blocks aggregated: the level-4 edge over level-2 is small,
+    // so a single small sample can flip on deck-pair luck
+    let winsA = 0;
+    let winsB = 0;
+    for (const baseSeed of [320, 420]) {
+      const r = simulateLadder(4, 2, 10, baseSeed);
+      winsA += r.winsA;
+      winsB += r.winsB;
+    }
+    expect(winsA).toBeGreaterThanOrEqual(winsB);
   });
 });
 

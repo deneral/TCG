@@ -3,7 +3,7 @@ import type { GameState, PlayerId } from '../types';
 import { createGame, applyAction } from '../engine';
 import { profileAction } from '../../ai/profiles';
 import { mulberry } from '../../util/rand';
-import { SOVEREIGN_CANDIDATES, ALL_CARDS } from '../registry';
+import { CHAMPION_CANDIDATES, ALL_CARDS } from '../registry';
 import { TEST_DECKS } from '../decks';
 
 // ============================================================
@@ -14,17 +14,17 @@ import { TEST_DECKS } from '../decks';
 
 const GAMES = 60;
 
-function randomDeck(rand: () => number): { cards: string[]; sovereign: string } {
-  // Sovereigns with at least one color (a colorless Sovereign's legal pool —
-  // Neutral cards only, 9 × 3 = 27 — cannot reach 39 cards)
-  const pool = SOVEREIGN_CANDIDATES.filter((c) => (c.colors ?? [c.domain]).some((x) => x !== 'neutral'));
-  const sov = pool[Math.floor(rand() * pool.length)];
-  const sovColors = new Set(sov.colors ?? [sov.domain]);
-  // legal pool: cards sharing at least one color with the Sovereign + Neutral
+function randomDeck(rand: () => number): { cards: string[]; champion: string } {
+  // any creature may lead a deck — even a Neutral one (the 20-card Neutral
+  // pool reaches 39 main-deck cards at 3 copies each)
+  const pool = CHAMPION_CANDIDATES;
+  const champ = pool[Math.floor(rand() * pool.length)];
+  const champColors = new Set(champ.colors ?? (champ.domain !== 'neutral' ? [champ.domain] : []));
+  // legal pool: cards sharing at least one color with the Champion + Neutral
   const domainCards = ALL_CARDS.filter((c) => {
-    if (c.id === sov.id) return false; // the Sovereign never appears in its own deck
+    if (c.id === champ.id) return false; // the Champion never appears in its own deck
     const colors = c.colors ?? (c.domain !== 'neutral' ? [c.domain] : []);
-    return colors.length === 0 || colors.some((x) => sovColors.has(x as never));
+    return colors.length === 0 || colors.some((x) => champColors.has(x as never));
   });
   const cards: string[] = [];
   let guard = 0;
@@ -35,17 +35,17 @@ function randomDeck(rand: () => number): { cards: string[]; sovereign: string } 
     if (copies >= 3) continue;
     cards.push(pick.id);
   }
-  if (cards.length < 39) return { cards: [], sovereign: sov.id }; // caller retries
-  return { cards, sovereign: sov.id };
+  if (cards.length < 39) return { cards: [], champion: champ.id }; // caller retries
+  return { cards, champion: champ.id };
 }
 
-function randomLegalDeck(rand: () => number): { cards: string[]; sovereign: string } {
+function randomLegalDeck(rand: () => number): { cards: string[]; champion: string } {
   for (let attempt = 0; attempt < 20; attempt++) {
     const d = randomDeck(rand);
     if (d.cards.length === 39) return d;
   }
   // deterministic fallback: the first mono test deck's shell
-  return { cards: Array(39).fill('WAR-C01'), sovereign: 'WAR-C16' };
+  return { cards: Array(39).fill('EMB-C001'), champion: 'EMB-C021' };
 }
 
 function invariantCheck(s: GameState, seed: number): void {
@@ -56,8 +56,8 @@ function invariantCheck(s: GameState, seed: number): void {
     expect(p.tempEssence, `seed ${seed}: negative temp Essence`).toBeGreaterThanOrEqual(0);
     expect(p.tempEssence, `seed ${seed}: temp exceeds total Essence`).toBeLessThanOrEqual(p.essence);
     expect(p.health, `seed ${seed}: health above max`).toBeLessThanOrEqual(27);
-    // ownership: every hand/discard/exile card is owned by the right player
-    for (const zone of [p.hand, p.discard, p.exile] as const) {
+    // ownership: every hand/Graveyard/exile card is owned by the right player
+    for (const zone of [p.hand, p.graveyard, p.exile] as const) {
       for (const c of zone) {
         expect(c.owner, `seed ${seed}: card in wrong player's zone`).toBe(p.id);
       }
@@ -76,7 +76,7 @@ function invariantCheck(s: GameState, seed: number): void {
   for (const p of s.players) {
     collect(p.deck);
     collect(p.hand);
-    collect(p.discard);
+    collect(p.graveyard);
     collect(p.exile);
   }
   collect(s.battlefield);
@@ -88,7 +88,7 @@ function invariantCheck(s: GameState, seed: number): void {
     expect(perm.markedDamage).toBeGreaterThanOrEqual(0);
   }
   // phase graph
-  expect(['creation', 'combat', 'dawn', 'gameover']).toContain(s.phase);
+  expect(['mulligan', 'dawn', 'battle', 'dusk', 'gameover']).toContain(s.phase);
   // game over implies a winner was recorded
   if (s.phase === 'gameover') {
     expect(s.winner).not.toBeNull();
@@ -107,13 +107,14 @@ describe('property-based games (suite K)', () => {
       const s = createGame({
         deckA: a.cards,
         deckB: b.cards,
-        sovereignA: a.sovereign,
-        sovereignB: b.sovereign,
+        championA: a.champion,
+        championB: b.champion,
         seed: 4000 + g,
         startingPlayer: (g % 2) as PlayerId,
         humanPlayer: 0,
         vsAi: true,
         silent: true,
+        noMulligan: true,
       });
       const aiRand = mulberry(8800 + g);
       let cur: GameState = s;
@@ -149,13 +150,14 @@ describe('property-based games (suite K)', () => {
       const s = createGame({
         deckA: deck.list.flatMap(([id, n]) => Array(n).fill(id)),
         deckB: opp.list.flatMap(([id, n]) => Array(n).fill(id)),
-        sovereignA: deck.sovereign,
-        sovereignB: opp.sovereign,
+        championA: deck.champion,
+        championB: opp.champion,
         seed: 6060 + g,
         startingPlayer: 0,
         humanPlayer: 0,
         vsAi: false,
         silent: true,
+        noMulligan: true,
       });
       // fuzz random actions that are almost always illegal
       for (let i = 0; i < 40; i++) {
@@ -179,13 +181,14 @@ describe('property-based games (suite K)', () => {
       const s = createGame({
         deckA: a.cards,
         deckB: b.cards,
-        sovereignA: a.sovereign,
-        sovereignB: b.sovereign,
+        championA: a.champion,
+        championB: b.champion,
         seed,
         startingPlayer: 0,
         humanPlayer: 0,
         vsAi: true,
         silent: true,
+        noMulligan: true,
       });
       const ai = mulberry(seed * 3);
       let cur = s;

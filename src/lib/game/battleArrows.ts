@@ -1,21 +1,21 @@
-import type { CombatState, PlayerId } from './types';
+import type { BattleState, PlayerId } from './types';
 import { other } from './core';
 
 // ============================================================
-// Combat arrow resolution (Phase 4) — pure data-level logic.
-// Normalizes the authoritative combat assignments (plus the human
+// Battle arrow resolution — pure data-level logic.
+// Normalizes the authoritative battle assignments (plus the human
 // player's provisional blocker assignments) into arrow descriptors
-// the CombatOverlay renders. Destinations are resolved from the
+// the BattleOverlay renders. Destinations are resolved from the
 // ACTUAL controller of each attacking creature — never from screen
 // position or the viewer's seat. Shared by the UI and the data-level
-// regression tests (directive §5, §6, §7.4).
+// regression tests.
 // ============================================================
 
-export interface CombatArrow {
+export interface BattleArrow {
   key: string;
   fromUid: number;
-  toUid: number | 'sovereign';
-  /** resolved Sovereign seat when toUid === 'sovereign' */
+  toUid: number | 'champion';
+  /** resolved Champion seat when toUid === 'champion' */
   toPlayer?: PlayerId;
   kind: 'attack' | 'block';
   /** provisional arrows come from the UI's pending assignments, not the game state */
@@ -27,35 +27,35 @@ export interface BlockPair {
   attackerUid: number;
 }
 
-export function combatArrows(
-  combat: CombatState | undefined,
+export function battleArrows(
+  battle: BattleState | undefined,
   /** controller of a battlefield uid (undefined when the perm is gone) */
   controllerOf: (uid: number) => PlayerId | undefined,
   /** whether a uid is still on the battlefield */
   permExists: (uid: number) => boolean,
   provisionalBlocks: BlockPair[] = [],
-): CombatArrow[] {
-  const out: CombatArrow[] = [];
+): BattleArrow[] {
+  const out: BattleArrow[] = [];
   const seen = new Set<string>();
-  const push = (a: CombatArrow) => {
+  const push = (a: BattleArrow) => {
     if (seen.has(a.key)) return;
     seen.add(a.key);
     out.push(a);
   };
 
-  if (combat) {
+  if (battle) {
     // attack arrows: attacker → its actual assigned target
-    for (const atk of combat.attackers) {
-      if (!permExists(atk.uid)) continue; // creature left the battlefield mid-combat
-      if (atk.target === 'sovereign') {
-        // the attacked Sovereign is the one OPPOSITE the attacker's controller —
+    for (const atk of battle.attackers) {
+      if (!permExists(atk.uid)) continue; // creature left the battlefield mid-battle
+      if (atk.target === 'champion') {
+        // the attacked Champion is the one OPPOSITE the attacker's controller —
         // never inferred from the viewer's seat or screen position
         const controller = controllerOf(atk.uid);
         if (controller === undefined) continue;
         push({
-          key: `attack:${atk.uid}:sov`,
+          key: `attack:${atk.uid}:champ`,
           fromUid: atk.uid,
-          toUid: 'sovereign',
+          toUid: 'champion',
           toPlayer: other(controller),
           kind: 'attack',
           provisional: false,
@@ -73,7 +73,7 @@ export function combatArrows(
       }
     }
     // confirmed blocker arrows: blocker → attacker
-    for (const [blockerUid, attackerUid] of Object.entries(combat.blocks)) {
+    for (const [blockerUid, attackerUid] of Object.entries(battle.blocks)) {
       const b = Number(blockerUid);
       if (!permExists(b) || !permExists(attackerUid)) continue;
       push({
@@ -88,8 +88,8 @@ export function combatArrows(
 
   // provisional blocker assignments (UI-only; never mutate game state to draw them).
   // Skip pairs already confirmed so the confirm transition never duplicates arrows.
-  // When combat has ended there are no combat arrows at all — provisional ones included.
-  if (combat) {
+  // When battle has ended there are no battle arrows at all — provisional ones included.
+  if (battle) {
     for (const { blockerUid, attackerUid } of provisionalBlocks) {
       if (!permExists(blockerUid) || !permExists(attackerUid)) continue; // cancelled / removed creatures
       const key = `block:${blockerUid}:${attackerUid}`;

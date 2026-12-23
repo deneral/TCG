@@ -12,7 +12,7 @@ import { useCardInteraction } from '@/components/ui/useCardInteraction';
 // ============================================================
 // BattlefieldZone — a side of the battlefield: creature row
 // (art-forward battle cards) + non-creature permanents row
-// (compact temple/relic/ritual wafers). State-rich, tap-aware.
+// (compact temple/rite/rite wafers). State-rich, tap-aware.
 // ============================================================
 
 export interface PermSlotProps {
@@ -26,6 +26,9 @@ export interface PermSlotProps {
   blocking?: boolean;
   label?: string;
   cardRef?: (el: HTMLDivElement | null) => void;
+  /** drag & drop: this perm accepts a dragged Intervention */
+  dropTargettable?: boolean;
+  onDrop?: (e: React.DragEvent<HTMLDivElement>) => void;
 }
 
 /** Creature slot — battle-variant collectible card. */
@@ -40,6 +43,8 @@ export function CreatureSlot({
   blocking,
   label,
   cardRef,
+  dropTargettable,
+  onDrop,
 }: PermSlotProps) {
   const view = getCard(perm.cardId);
   const e = eff(s, perm);
@@ -63,8 +68,15 @@ export function CreatureSlot({
         blocking ? 'blocking' : '',
         isToken ? 'card-token' : '',
         onClick ? 'tappable' : '',
+        dropTargettable ? 'drop-target' : '',
       ].join(' ')}
       style={{ ['--cw' as string]: 'var(--cw-xs, 116px)', ['--frame-a' as string]: tint.a, ['--frame-b' as string]: tint.b }}
+      onDragOver={(e) => {
+        if (!onDrop) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }}
+      onDrop={(e) => onDrop?.(e)}
       {...interaction}
       role="button"
       aria-label={`${view.name}, ${e.atk} attack ${e.hp} health${label ? `, ${label}` : ''}`}
@@ -88,6 +100,24 @@ export function CreatureSlot({
             </span>
           ))}
         </div>
+        {(() => {
+          // the full rules text is ALWAYS visible on the battlefield card,
+          // auto-fit to the card width (never truncated)
+          const text = view.text ?? '';
+          const scale = text.length > 160 ? 0.72 : text.length > 90 ? 0.82 : 1;
+          return (
+            <div
+              className="tcg-rules-battle-text"
+              style={{
+                fontSize: `calc(var(--cw) * ${(0.036 * scale).toFixed(3)})`,
+                lineHeight: 1.25,
+                overflowWrap: 'break-word',
+              }}
+            >
+              {text || '\u00a0'}
+            </div>
+          );
+        })()}
       </div>
       <div className="tcg-stats">
         <span className="tcg-stat tcg-atk">{e.atk}</span>
@@ -100,20 +130,12 @@ export function CreatureSlot({
       </div>
       {perm.markedDamage > 0 ? <div className="dmg-badge">−{perm.markedDamage}</div> : null}
       {perm.counters > 0 ? <div className="counter-badge">{perm.counters}</div> : null}
-      {perm.equipment ? (
-        <span
-          className="kw-pip"
-          style={{ position: 'absolute', right: 'calc(var(--cw) * 0.05)', top: 'calc(var(--cw) * 0.11)', fontSize: 'calc(var(--cw) * 0.042)' }}
-        >
-          ⚒ {perm.attachedTo === undefined ? 'unattached' : 'equipped'}
-        </span>
-      ) : null}
       </div>
     </div>
   );
 }
 
-/** Temple / Relic / Ritual slot — compact wafer. */
+/** Temple / Rite / Rite slot — compact wafer. */
 export function NoncreatureSlot({
   s,
   perm,
@@ -122,6 +144,8 @@ export function NoncreatureSlot({
   targetable,
   selected,
   cardRef,
+  dropTargettable,
+  onDrop,
 }: PermSlotProps) {
   void s;
   const view = getCard(perm.cardId);
@@ -136,11 +160,18 @@ export function NoncreatureSlot({
         selected ? 'wafer-selected' : '',
         perm.exhausted ? 'wafer-exhausted' : '',
         onClick ? 'tappable' : '',
+        dropTargettable ? 'drop-target' : '',
       ].join(' ')}
       style={{
         borderColor: `${theme.accent}66`,
         background: `linear-gradient(120deg, ${theme.deep}, #141110)`,
       }}
+      onDragOver={(e) => {
+        if (!onDrop) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }}
+      onDrop={(e) => onDrop?.(e)}
       {...interaction}
       role="button"
       aria-label={`${view.name}, ${perm.type}`}
@@ -158,9 +189,6 @@ export function NoncreatureSlot({
         </span>
       </span>
       {perm.counters > 0 ? <span className="wafer-counters num">{perm.counters}</span> : null}
-      {perm.equipment ? (
-        <span className="wafer-counters" style={{ color: 'var(--gold)' }}>⚒</span>
-      ) : null}
     </div>
   );
 }

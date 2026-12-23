@@ -1,39 +1,43 @@
 import type { CardDef, CardType, DomainDef, DomainId, ExpansionDef } from './types';
 import { COLOR_IDS } from './types';
-import { FLAME_CARDS } from './cards/flame';
-import { WILDS_CARDS } from './cards/wilds';
+import { EMBER_CARDS } from './cards/ember';
+import { VERDANT_CARDS } from './cards/verdant';
 import { UMBRAL_CARDS } from './cards/umbral';
-import { ASTRAL_CARDS } from './cards/astral';
+import { ARCANE_CARDS } from './cards/arcane';
 import { RADIANT_CARDS } from './cards/radiant';
 import { NEUTRAL_CARDS } from './cards/neutral';
 import { MULTICOLOR_CARDS } from './cards/multicolor';
 import { CARD_LORE, FLAVOR, REGION_MAP, FACTION_MAP, SPECIES_MAP, CHARACTER_MAP, PLANE, speciesFromSubtypes } from './lore';
 
 // ============================================================
-// Content registry — cards, Sovereigns, domains and expansions
+// Content registry — cards, Champions, domains and expansions
 // are pure data. Tests and reports discover content through
 // these registries, so new content is covered automatically.
+//
+// The Five Realms core set: exactly 300 collectible cards
+// (5 × 40 mono-domain + 80 multicolor + 20 neutral) with four
+// card types: Creature, Temple, Intervention, Rite.
 // ============================================================
 
 export const ALL_CARDS: CardDef[] = [
-  ...FLAME_CARDS,
-  ...WILDS_CARDS,
+  ...EMBER_CARDS,
+  ...VERDANT_CARDS,
   ...UMBRAL_CARDS,
-  ...ASTRAL_CARDS,
+  ...ARCANE_CARDS,
   ...RADIANT_CARDS,
   ...NEUTRAL_CARDS,
   ...MULTICOLOR_CARDS,
 ];
 
 // ------------------------------------------------------------
-// Sovereigns (Phase 5) — any creature card may be selected as a
-// deck's Sovereign. This registry exposes the eligible pool.
+// Champions — any creature card may be selected as a deck's
+// Champion. This registry exposes the eligible pool.
 // ------------------------------------------------------------
 
-/** Every creature card eligible for selection as a Sovereign. */
-export const SOVEREIGN_CANDIDATES: CardDef[] = ALL_CARDS.filter((c) => c.type === 'creature');
+/** Every creature card eligible for selection as a Champion. */
+export const CHAMPION_CANDIDATES: CardDef[] = ALL_CARDS.filter((c) => c.type === 'creature');
 
-export function isSovereignCandidate(cardId: string): boolean {
+export function isChampionCandidate(cardId: string): boolean {
   const c = CARD_MAP[cardId];
   return !!c && c.type === 'creature';
 }
@@ -48,6 +52,7 @@ for (const c of ALL_CARDS) {
 /** Token pseudo-cards (not part of the deckbuilding pool). */
 export const TOKEN_CARDS: CardDef[] = [
   { id: 'TKN-SPIRIT', name: 'Spirit', type: 'creature', domain: 'neutral', subtypes: ['Spirit'], expansion: 'core', essence: 0, atk: 1, hp: 1, rarity: 'common', text: '' },
+  { id: 'TKN-BEASTCUB', name: 'Beast Cub', type: 'creature', domain: 'neutral', subtypes: ['Beast'], expansion: 'core', essence: 0, atk: 1, hp: 1, rarity: 'common', text: '' },
   { id: 'TKN-AMBUSH', name: 'Ambush Beast', type: 'creature', domain: 'neutral', subtypes: ['Beast'], expansion: 'core', essence: 0, atk: 2, hp: 2, rarity: 'common', text: '' },
   { id: 'TKN-FORGED', name: 'Forged Colossus', type: 'creature', domain: 'neutral', subtypes: ['Construct'], expansion: 'core', essence: 0, atk: 4, hp: 4, rarity: 'common', text: '' },
   { id: 'TKN-TREANT', name: 'Grown Treant', type: 'creature', domain: 'neutral', subtypes: ['Plant', 'Titan'], expansion: 'core', essence: 0, atk: 5, hp: 5, rarity: 'common', text: '' },
@@ -69,49 +74,49 @@ export function getCard(id: string): CardDef {
 
 export const DOMAINS: DomainDef[] = [
   {
-    id: 'flame',
-    name: 'Dominion of Flame',
-    tagline: 'Aggression, destruction and combat superiority',
-    mechanics: ['Direct damage', 'Explosive effects', 'Temporary power increases'],
+    id: 'ember',
+    name: 'The Ember Dominion',
+    tagline: 'Aggression, fire-magic and the fastest path to victory',
+    mechanics: ['Direct damage', 'Haste and First Strike', 'Attack bonuses', 'Damage-based removal'],
     color: '#e2543e',
-    sigil: 'flame',
+    sigil: 'ember',
   },
   {
-    id: 'wilds',
-    name: 'Wilds of the Eternal',
+    id: 'verdant',
+    name: 'The Verdant Wilds',
     tagline: 'Growth, swarms and overwhelming board presence',
-    mechanics: ['Creature development', 'Tokens', 'Regeneration', 'Transformation'],
+    mechanics: ['Essence ramp', 'Tokens and swarms', 'Permanent buffs', 'Large creatures'],
     color: '#58b368',
-    sigil: 'wilds',
+    sigil: 'verdant',
   },
   {
     id: 'umbral',
     name: 'The Umbral Court',
     tagline: 'Death, sacrifice and the long game of attrition',
-    mechanics: ['Sacrifice', 'Recursion', 'Graveyard manipulation', 'Resource from destruction'],
+    mechanics: ['Creature destruction', 'Sacrifice', 'Graveyard recursion', 'Discard and life drain'],
     color: '#9b8ec4',
     sigil: 'umbral',
   },
   {
-    id: 'astral',
-    name: 'The Astral Conclave',
-    tagline: 'Spellcraft, foresight and control of the stack',
-    mechanics: ['Spellcasting rewards', 'Card manipulation', 'Tactical reactions', 'Echo manipulation'],
+    id: 'arcane',
+    name: 'The Arcane Assembly',
+    tagline: 'Knowledge, tempo and control of the stack',
+    mechanics: ['Card draw and filtering', 'CounterInterventions', 'Bounce and Ward', 'Intervention synergies'],
     color: '#7fc4c9',
-    sigil: 'astral',
+    sigil: 'arcane',
   },
   {
     id: 'radiant',
     name: 'The Radiant Order',
-    tagline: 'Protection, resilience and coordinated armies',
-    mechanics: ['Protection', 'Healing', 'Defensive mechanics', 'Battlefield support'],
+    tagline: 'Protection, healing and coordinated armies',
+    mechanics: ['Healing', 'Guard and Ward', 'Defensive buffs', 'Board resilience'],
     color: '#f0d48a',
     sigil: 'radiant',
   },
   {
     id: 'neutral',
     name: 'Neutral',
-    tagline: 'Mercenaries, artifacts and beings of no single domain',
+    tagline: 'Mercenaries, travelers and beings of no single domain',
     mechanics: ['Domainless cards playable in any deck'],
     color: '#b0a58c',
     sigil: 'neutral',
@@ -122,7 +127,7 @@ export const DOMAIN_MAP: Record<DomainId, DomainDef> = Object.fromEntries(
   DOMAINS.map((d) => [d.id, d]),
 ) as Record<DomainId, DomainDef>;
 
-export const PRIMARY_DOMAINS: DomainId[] = ['flame', 'wilds', 'umbral', 'astral', 'radiant'];
+export const PRIMARY_DOMAINS: DomainId[] = ['ember', 'verdant', 'umbral', 'arcane', 'radiant'];
 
 export const DOMAIN_LABEL: Record<DomainId, string> = Object.fromEntries(
   DOMAINS.map((d) => [d.id, d.name]),
@@ -135,37 +140,37 @@ export const DOMAIN_LABEL: Record<DomainId, string> = Object.fromEntries(
 export const EXPANSIONS: ExpansionDef[] = [
   {
     id: 'core',
-    name: 'The Shattered Realms',
+    name: 'The Five Realms',
     description:
-      'The world after the cataclysm: five domains, the foundational Sovereigns and the core civilizations.',
+      'The 300-card core set: five civilizations, ten two-realm alliances and the travelers between them.',
     available: true,
   },
   {
-    id: 'hollowgreen',
-    name: 'The Hollowgreen',
+    id: 'frostmarch',
+    name: 'The Frostmarch',
     description:
-      'An ancient forest that changes its nature over generations — faeries, predatory beasts and living vegetation. Themes: swarms, transformation, ambush, regeneration.',
+      'The frozen north beyond the Emberlands: ice-barbarians, frost drakes and the sleeping things under the snow. Themes: control, freeze, attrition.',
     available: false,
   },
   {
-    id: 'drowned',
-    name: 'The Drowned Empire',
+    id: 'sunken-coasts',
+    name: 'The Sunken Coasts',
     description:
-      'A civilization buried beneath an endless ocean. Themes: resource manipulation, delayed effects, relics, control.',
+      'Drowned harbor-kingdoms and reef-cities. Themes: tempo, bounce, treasure, naval swarms.',
     available: false,
   },
   {
-    id: 'iron-dominion',
-    name: 'The Iron Dominion',
+    id: 'dragonspine',
+    name: 'The Dragonspine Reaches',
     description:
-      'Militaristic artificers and mechanical monsters. Themes: equipment, constructs, armor, persistent battlefield effects.',
+      'High mountain aeries where the last dragonflights keep their hoards. Themes: flying, big creatures, treasures.',
     available: false,
   },
   {
-    id: 'astral-expanse',
-    name: 'The Astral Expanse',
+    id: 'hollow-crown',
+    name: 'The Hollow Crown',
     description:
-      'Cosmic entities manipulating reality beyond the known world. Themes: spell interactions, echo manipulation, copying, alternate costs.',
+      'Succession wars in the old central kingdoms: politics, mercenaries and siege warfare. Themes: equipment-like creature abilities, forts, tokens.',
     available: false,
   },
 ];
@@ -177,27 +182,23 @@ export const EXPANSION_MAP: Record<string, ExpansionDef> = Object.fromEntries(
 export const TYPE_LABEL: Record<CardType, string> = {
   creature: 'Creature',
   temple: 'Temple',
-  relic: 'Relic',
-  miracle: 'Miracle',
   intervention: 'Intervention',
-  ritual: 'Ritual',
+  rite: 'Rite',
 };
 
 export function countByType(domain: DomainId): Record<CardType, number> {
   const out: Record<CardType, number> = {
     creature: 0,
     temple: 0,
-    relic: 0,
-    miracle: 0,
     intervention: 0,
-    ritual: 0,
+    rite: 0,
   };
   for (const c of ALL_CARDS) if (c.domain === domain) out[c.type]++;
   return out;
 }
 
 // ------------------------------------------------------------
-// Content validation — every registered card, Sovereign, domain
+// Content validation — every registered card, Champion, domain
 // and expansion is checked. Invalid definitions produce
 // descriptive errors (no silent breakage). Runs lazily once per
 // process; tests assert a clean result.
@@ -216,10 +217,12 @@ export function contentErrors(): string[] {
     if (!EXPANSION_MAP[c.expansion]) errs.push(`${tag}: unknown expansion '${c.expansion}'`);
     if (!TYPE_LABEL[c.type]) errs.push(`${tag}: unknown type '${c.type}'`);
     if (!c.name) errs.push(`${tag}: empty name`);
-    // colors (Phase 5): optional multicolor declaration; every id must be a
+    // colors: optional multicolor declaration; every id must be a
     // valid color, duplicates are rejected, and Neutral cards stay colorless
     if (c.colors) {
       if (c.colors.length === 0) errs.push(`${tag}: colors must not be empty when present`);
+      if (c.colors.length === 1) errs.push(`${tag}: multicolor cards must declare at least two colors`);
+      if (c.colors.length > 2) errs.push(`${tag}: the core set has no three-color cards`);
       for (const id of c.colors) {
         if (!(COLOR_IDS as readonly string[]).includes(id)) {
           errs.push(`${tag}: unknown color '${id}'`);
@@ -228,6 +231,10 @@ export function contentErrors(): string[] {
       if (new Set(c.colors).size !== c.colors.length) errs.push(`${tag}: duplicate colors`);
       if (c.domain === 'neutral' && c.colors.length > 0) {
         errs.push(`${tag}: Neutral cards cannot declare colors`);
+      }
+      // multicolor cards live in the multicolor domain of the registry
+      if (c.colors.length >= 2 && !c.colors.includes(c.domain as never)) {
+        errs.push(`${tag}: domain '${c.domain}' must be one of the declared colors`);
       }
     }
     // lore metadata: every card has a plane, region, faction and art brief; references must resolve
@@ -243,19 +250,21 @@ export function contentErrors(): string[] {
       if (!c.hp || c.hp <= 0) errs.push(`${tag}: creature must have positive Health`);
       if (c.essence < 1) errs.push(`${tag}: creature must cost at least 1 Essence`);
       if (c.essence > 8) errs.push(`${tag}: creature cost above the 8-Essence band`);
-    } else if (c.type === 'miracle' || c.type === 'intervention') {
+    } else if (c.type === 'intervention') {
       if (!c.effects || c.effects.length === 0) errs.push(`${tag}: spell without effects`);
     } else {
-      // temple / relic / ritual
+      // temple / rite
       if (c.essence < 1) errs.push(`${tag}: permanent must cost at least 1 Essence`);
     }
-    if (c.equipment && c.type !== 'relic') errs.push(`${tag}: equipment must be a Relic`);
-    if (c.type === 'ritual' && !c.ritual) errs.push(`${tag}: ritual card without ritual spec`);
-    if (c.ritual && c.type !== 'ritual' && !c.triggers) {
-      errs.push(`${tag}: ritual spec on a non-ritual card without triggers`);
+    if (c.type === 'rite' && !c.rite) errs.push(`${tag}: rite card without rite spec`);
+    if (c.rite && c.type !== 'rite' && !c.triggers) {
+      errs.push(`${tag}: rite spec on a non-rite card without triggers`);
     }
-    if (c.ritual?.interval && c.ritual.model !== 'countdown') {
-      errs.push(`${tag}: only countdown rituals may have an interval`);
+    if (c.rite?.interval && c.rite.model !== 'countdown') {
+      errs.push(`${tag}: only countdown rites may have an interval`);
+    }
+    if (c.rite?.model === 'countdown' && !c.rite.interval) {
+      errs.push(`${tag}: countdown rites must declare their interval`);
     }
     for (const t of c.triggers ?? []) {
       if (t.event === 'blocked' && t.effects.some((e) => 'target' in e && e.target?.kind === 'chosen')) {
@@ -283,12 +292,12 @@ export function contentErrors(): string[] {
     if (t.essence !== 0) errs.push(`Token ${t.id} must have zero Essence cost`);
   }
 
-  // --- domains / Sovereign viability (Phase 5) ---
+  // --- domains / Champion viability ---
   for (const d of PRIMARY_DOMAINS) {
     const creatures = ALL_CARDS.filter((c) => c.domain === d && c.type === 'creature').length;
-    if (creatures < 1) errs.push(`Domain '${d}' has no creatures — no Sovereign candidates`);
+    if (creatures < 1) errs.push(`Domain '${d}' has no creatures — no Champion candidates`);
   }
-  if (SOVEREIGN_CANDIDATES.length === 0) errs.push('No creature cards: the Sovereign pool is empty');
+  if (CHAMPION_CANDIDATES.length === 0) errs.push('No creature cards: the Champion pool is empty');
 
   return errs;
 }

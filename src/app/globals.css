@@ -1,5 +1,5 @@
 /* ============================================================
-   Echoes of Eternity — The Shattered Realms
+   Echoes of Eternity — The Five Realms
    Design system: carved stone, aged gold, weathered parchment,
    five domain identities. iPad-first.
    ============================================================ */
@@ -250,7 +250,8 @@ input.ctl {
   --pad: calc(var(--cw) * 0.032);
   position: relative;
   width: var(--cw);
-  height: var(--ch);
+  min-height: var(--ch);
+  height: auto;
   border-radius: calc(var(--cw) * 0.055);
   /* domain frame metal, tinted at runtime via --frame-a/--frame-b */
   background:
@@ -403,7 +404,7 @@ input.ctl {
   font-family: var(--serif);
   font-size: calc(var(--cw) * 0.05);
   line-height: 1.32;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
 }
@@ -415,8 +416,9 @@ input.ctl {
   font-size: calc(var(--cw) * 0.044);
   color: #5c4a26;
   opacity: 0.85;
-  overflow: hidden;
+  overflow: visible;
 }
+.tcg-rules-battle-text { color: #e8dbb4; }
 
 /* keyword pips */
 .tcg-kws {
@@ -557,6 +559,7 @@ input.ctl {
   box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.55);
   border: 1px solid rgba(212, 175, 55, 0.16);
 }
+.tcg-card-battle .tcg-art { height: calc(var(--cw) * 0.36); }
 .tcg-card-battle .tcg-kws .kw-pip {
   background: linear-gradient(180deg, rgba(212, 175, 55, 0.3), rgba(212, 175, 55, 0.1));
   font-size: calc(var(--cw) * 0.05);

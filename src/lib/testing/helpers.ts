@@ -7,15 +7,15 @@ import { createPermFromId } from '../game/effects';
 // the per-card harness and the coverage report generator.
 // ============================================================
 
-/** A vanilla test creature: 3 Essence 3/4 with no abilities. */
-export const VANILLA = 'DEA-C03';
+/** A vanilla test creature: 3 Essence 3/3 Briarback Bear (no abilities). */
+export const VANILLA = 'VRD-C009';
 
-/** Default test Sovereign: the vanilla creature itself (any creature works). */
-export const DEFAULT_SOVEREIGN = 'DEA-C03';
+/** Default test Champion: the vanilla creature itself (any creature works). */
+export const DEFAULT_CHAMPION = 'VRD-C009';
 
 export function makeGame(opts?: {
-  sovereignA?: string;
-  sovereignB?: string;
+  championA?: string;
+  championB?: string;
   deckA?: string[];
   deckB?: string[];
   seed?: number;
@@ -25,12 +25,13 @@ export function makeGame(opts?: {
   return createGame({
     deckA,
     deckB,
-    sovereignA: opts?.sovereignA ?? DEFAULT_SOVEREIGN,
-    sovereignB: opts?.sovereignB ?? DEFAULT_SOVEREIGN,
+    championA: opts?.championA ?? DEFAULT_CHAMPION,
+    championB: opts?.championB ?? DEFAULT_CHAMPION,
     seed: opts?.seed ?? 42,
     startingPlayer: 0,
     humanPlayer: 0,
     vsAi: false,
+    noMulligan: true,
   });
 }
 
@@ -55,7 +56,7 @@ export function mkGuard(s: GameState, player: PlayerId, atk = 1, hp = 3): Perm {
   return perm;
 }
 
-/** Pass through windows until the game reaches the given turn's Creation. */
+/** Pass through windows until the game reaches the given turn's Dawn. */
 export function skipToTurn(s0: GameState, turn: number): GameState {
   let s = s0;
   let guard = 0;
@@ -63,26 +64,26 @@ export function skipToTurn(s0: GameState, turn: number): GameState {
     s = applyAction(s, { t: 'pass' });
     if (s.pending?.kind === 'attackers') s = applyAction(s, { t: 'attackers', attacks: [] });
     if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks: [] });
-    if (s.pending?.kind === 'discard-dawn') {
+    if (s.pending?.kind === 'discard-dusk') {
       const uids = (s.pending.cardUids ?? []).slice(0, s.players[s.pending.player].hand.length - 7);
-      s = applyAction(s, { t: 'discard-dawn', cardUids: uids });
+      s = applyAction(s, { t: 'discard-dusk', cardUids: uids });
     }
   }
   return s;
 }
 
-/** Pass through the Creation and Before-Conflict windows to the attack declaration. */
-export function startCombat(s0: GameState): GameState {
+/** Pass through the Dawn and Before-Battle windows to the attack declaration. */
+export function startBattle(s0: GameState): GameState {
   let s = s0;
   for (let i = 0; i < 4; i++) s = applyAction(s, { t: 'pass' });
   return s;
 }
 
-/** Keep passing until the Conflict phase ends (auto-declines empty attackers/blockers). */
-export function finishCombat(s0: GameState): GameState {
+/** Keep passing until the Battle phase ends (auto-declines empty attackers/blockers). */
+export function finishBattle(s0: GameState): GameState {
   let s = s0;
   let guard = 0;
-  while (s.phase === 'combat' && guard++ < 80) {
+  while (s.phase === 'battle' && guard++ < 80) {
     if (s.pending?.kind === 'attackers') {
       s = applyAction(s, { t: 'attackers', attacks: [] });
       continue;
@@ -99,7 +100,7 @@ export function finishCombat(s0: GameState): GameState {
 /** Declare attackers, then pass through the attackers-response window. */
 export function attackWith(
   s0: GameState,
-  attacks: { uid: number; target: number | 'sovereign' }[],
+  attacks: { uid: number; target: number | 'champion' }[],
 ): GameState {
   let s = s0;
   s = applyAction(s, { t: 'attackers', attacks } as never);
@@ -124,9 +125,9 @@ export function resolveStack(s0: GameState): GameState {
     s = applyAction(s, { t: 'pass' });
     if (s.pending?.kind === 'attackers') s = applyAction(s, { t: 'attackers', attacks: [] });
     if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks: [] });
-    if (s.pending?.kind === 'discard-dawn') {
+    if (s.pending?.kind === 'discard-dusk') {
       const uids = (s.pending.cardUids ?? []).slice(0, s.players[s.pending.player].hand.length - 7);
-      s = applyAction(s, { t: 'discard-dawn', cardUids: uids });
+      s = applyAction(s, { t: 'discard-dusk', cardUids: uids });
     }
   }
   return s;
@@ -141,12 +142,5 @@ export function giveCard(s: GameState, player: PlayerId, cardId: string, uid: nu
 export function maxEssence(s: GameState, player: PlayerId): void {
   s.players[player].essence = 12;
   s.players[player].maxEssence = 12;
+  s.players[player].tempEssence = 0;
 }
-
-/** Standard board for card scenarios: one own creature + one opposing creature. */
-export function standardBoard(s: GameState): { own: Perm; opp: Perm } {
-  const own = mkCreature(s, 0, 3, 3);
-  const opp = mkCreature(s, 1, 3, 3);
-  return { own, opp };
-}
-

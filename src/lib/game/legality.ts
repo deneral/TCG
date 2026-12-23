@@ -1,16 +1,17 @@
 import type { CardDef, GameState, PlayerId, TargetSpec } from './types';
 import { getCard } from './registry';
-import { myTemples, getPerm, myCreatures, kwVal, eff, sovereignOf } from './core';
+import { myTemples, getPerm, myCreatures, kwVal, eff, championOf } from './core';
 import { wardCostFor } from './effects';
 import { castTargetRequirement, counterTargetNeeded } from './engine';
-import { canAttack, canBlock } from './combat';
+import { canAttack, canBlock } from './battle';
 import { CFG } from './constants';
 
 // ============================================================
 // Legal-action enumeration for the UI (highlighting) and the bot.
 // Mirrors the engine's validation in doPlayCard / doActivate.
-// Phase 5: Sovereign abilities are legal actions from the command
-// zone (costs, timing and restrictions as though on the battlefield).
+// Champions are any creature card; their abilities are legal
+// actions from the command zone (costs, timing and restrictions
+// as though on the battlefield).
 // ============================================================
 
 export interface CardPlayOption {
@@ -19,8 +20,8 @@ export interface CardPlayOption {
   playable: boolean;
   reason?: string;
   targetSpec?: TargetSpec | null;
-  needStackTarget?: 'miracle' | 'any' | null;
-  sovereignTargettable?: boolean;
+  needStackTarget?: 'any' | null;
+  championTargettable?: boolean;
   wardCost: number;
 }
 
@@ -34,8 +35,17 @@ export interface AbilityPlayOption {
   targetSpec?: TargetSpec | null;
   wardCost: number;
   costEssence: number;
-  /** true when the source is the player's Sovereign in the command zone */
-  fromSovereign?: boolean;
+  /** true when the source is the player's Champion in the command zone */
+  fromChampion?: boolean;
+}
+
+/** True when the active player may play non-Intervention cards right
+ * now: their own Dawn window, or their Dusk window. */
+function ownMainWindow(s: GameState, player: PlayerId): boolean {
+  if (player !== s.active) return false;
+  if (s.phase === 'dawn') return true;
+  if (s.phase === 'dusk') return s.step === 'dusk-window';
+  return false;
 }
 
 export function canPlayCardNow(
@@ -47,17 +57,21 @@ export function canPlayCardNow(
   const inst = p.hand.find((c) => c.uid === cardUid);
   if (!inst) return { cardUid, cardId: '', playable: false, reason: 'not in hand', wardCost: 0 };
   const def = getCard(inst.cardId);
-  // Miracles and Interventions are response-speed: castable by either player
-  // in every priority window. Everything else needs your own Creation.
-  const isResponse = def.type === 'miracle' || def.type === 'intervention';
+  // Interventions are response-speed: castable by either player
+  // in every priority window. Everything else needs your own Dawn or Dusk.
+  const isResponse = def.type === 'intervention';
   const inWindow = s.pending?.kind === 'priority' && s.pending.player === player;
-  const isCreation = player === s.active && s.phase === 'creation';
+  const inMain = ownMainWindow(s, player);
 
   let reason: string | undefined;
   if (!inWindow) reason = 'no priority window';
-  else if (!isResponse && !isCreation) reason = 'own Creation only';
+  else if (!isResponse && !inMain) reason = 'own Dawn or Dusk only';
   else if (def.type === 'temple' && myTemples(s, player).length >= CFG.maxTemples) {
     reason = `temple limit ${CFG.maxTemples}`;
+  } else if (def.castCond === 'control3Creatures' && myCreatures(s, player).length < 3) {
+    reason = 'needs 3+ creatures';
+  } else if (def.castCond === 'needOwnCreature' && myCreatures(s, player).length === 0) {
+    reason = 'needs a creature you control';
   }
 
   const targetSpec = castTargetRequirement(def);
@@ -69,7 +83,7 @@ export function canPlayCardNow(
 
   // target availability (a targeted card with no legal target is not playable)
   if (!reason && targetSpec && !needStack) {
-    if (targetSpec.kind === 'chosen-creature-or-sovereign') {
+    if (targetSpec.kind === 'chosen-creature-or-champion') {
       const anyCreature = validPermTargets(s, player, targetSpec).length > 0;
       if (!anyCreature) reason = 'no legal target';
     } else if (validPermTargets(s, player, targetSpec).length === 0) {
@@ -78,11 +92,9 @@ export function canPlayCardNow(
   }
   if (!reason && needStack) {
     const anySpell = s.stack.some(
-      (st) =>
-        st.kind === 'spell' &&
-        (needStack === 'any' || st.isSpellType === 'miracle' || st.isSpellType === 'intervention'),
+      (st) => st.kind === 'spell' && st.isSpellType === 'intervention',
     );
-    if (!anySpell) reason = 'no spell to counter';
+    if (!anySpell) reason = 'no Intervention to counter';
   }
 
   return {
@@ -92,7 +104,7 @@ export function canPlayCardNow(
     reason,
     targetSpec,
     needStackTarget: needStack,
-    sovereignTargettable: targetSpec?.kind === 'chosen-creature-or-sovereign',
+    championTargettable: targetSpec?.kind === 'chosen-creature-or-champion',
     wardCost: 0, // ward is computed at target selection time
   };
 }
@@ -101,25 +113,25 @@ export function abilityOptions(s: GameState, player: PlayerId): AbilityPlayOptio
   const out: AbilityPlayOption[] = [];
   const inWindow = s.pending?.kind === 'priority' && s.pending.player === player;
   if (!inWindow) return out;
-  const isCreation = player === s.active && s.phase === 'creation';
+  const inMain = ownMainWindow(s, player);
   const push = (
     sourceUid: number,
     index: number,
     def: CardDef,
     ab: NonNullable<CardDef['activated']>[number],
-    opts: { onceUsed: boolean; sourceReady: boolean; fromSovereign: boolean },
+    opts: { onceUsed: boolean; sourceReady: boolean; fromChampion: boolean },
   ) => {
     let reason: string | undefined;
-    if (ab.timing === 'creation' && !isCreation) reason = 'own Creation only';
+    if (ab.timing === 'dawn' && !inMain) reason = 'own Dawn or Dusk only';
     if (opts.onceUsed) reason = 'already used this turn';
     if (ab.exhaust && !opts.sourceReady) reason = 'source is exhausted';
-    if (opts.fromSovereign && ab.sacrifice) reason = 'Sovereigns cannot be sacrificed';
+    if (opts.fromChampion && ab.sacrifice) reason = 'Champions cannot be sacrificed';
     const essenceNeeded = ab.essence ?? 0;
     if (!reason && s.players[player].essence < essenceNeeded) reason = `needs ${essenceNeeded} Essence`;
-    if (!reason && ab.target && validPermTargets(s, player, ab.target).length === 0 && ab.target.kind !== 'chosen-creature-or-sovereign') {
+    if (!reason && ab.target && validPermTargets(s, player, ab.target).length === 0 && ab.target.kind !== 'chosen-creature-or-champion') {
       reason = 'no legal target';
     }
-    if (!reason && ab.target?.kind === 'chosen-creature-or-sovereign') {
+    if (!reason && ab.target?.kind === 'chosen-creature-or-champion') {
       const anyCreature = validPermTargets(s, player, ab.target).length > 0;
       if (!anyCreature) reason = 'no legal target';
     }
@@ -133,7 +145,7 @@ export function abilityOptions(s: GameState, player: PlayerId): AbilityPlayOptio
       targetSpec: ab.target ?? null,
       wardCost: 0,
       costEssence: essenceNeeded,
-      fromSovereign: opts.fromSovereign || undefined,
+      fromChampion: opts.fromChampion || undefined,
     });
   };
 
@@ -145,20 +157,20 @@ export function abilityOptions(s: GameState, player: PlayerId): AbilityPlayOptio
       push(perm.uid, index, def, ab, {
         onceUsed: !!ab.oncePerTurn && perm.usedThisTurn.includes(ab.name),
         sourceReady: !(perm.exhausted || perm.sick),
-        fromSovereign: false,
+        fromChampion: false,
       });
     });
   }
 
-  // Phase 5: Sovereign-zone abilities — the Sovereign's activated abilities
+  // Champion-zone abilities — the Champion's activated abilities
   // are usable as though the creature were on the battlefield.
-  const sovereign = sovereignOf(s, player);
-  const sovDef = getCard(sovereign.cardId);
-  (sovDef.activated ?? []).forEach((ab, index) => {
-    push(sovereign.uid, index, sovDef, ab, {
-      onceUsed: !!ab.oncePerTurn && sovereign.usedThisTurn.includes(ab.name),
-      sourceReady: !sovereign.exhausted,
-      fromSovereign: true,
+  const champion = championOf(s, player);
+  const champDef = getCard(champion.cardId);
+  (champDef.activated ?? []).forEach((ab, index) => {
+    push(champion.uid, index, champDef, ab, {
+      onceUsed: !!ab.oncePerTurn && champion.usedThisTurn.includes(ab.name),
+      sourceReady: !champion.exhausted,
+      fromChampion: true,
     });
   });
   return out;
@@ -194,14 +206,14 @@ export function validPermTargets(
       case 'attacking-or-blocking':
         ok =
           perm.type === 'creature' &&
-          ((s.combat?.attackers.some((a) => a.uid === perm.uid) ?? false) ||
-            s.combat?.blocks[perm.uid] !== undefined ||
-            (s.combat?.attackers.some((a) => a.target === perm.uid) ?? false));
+          ((s.battle?.attackers.some((a) => a.uid === perm.uid) ?? false) ||
+            s.battle?.blocks[perm.uid] !== undefined ||
+            (s.battle?.attackers.some((a) => a.target === perm.uid) ?? false));
         break;
       case 'chosen-attacker':
-        ok = perm.type === 'creature' && (s.combat?.attackers.some((a) => a.uid === perm.uid) ?? false);
+        ok = perm.type === 'creature' && (s.battle?.attackers.some((a) => a.uid === perm.uid) ?? false);
         break;
-      case 'chosen-creature-or-sovereign':
+      case 'chosen-creature-or-champion':
         ok = perm.type === 'creature';
         break;
       default:
@@ -233,9 +245,9 @@ export function attackableCreatures(s: GameState): number[] {
 export function possibleBlocks(s: GameState): { blockerUid: number; attackerUid: number }[] {
   const defender = (s.active === 0 ? 1 : 0) as PlayerId;
   const out: { blockerUid: number; attackerUid: number }[] = [];
-  if (!s.combat) return out;
+  if (!s.battle) return out;
   for (const blocker of myCreatures(s, defender)) {
-    for (const atk of s.combat.attackers) {
+    for (const atk of s.battle.attackers) {
       const attacker = getPerm(s, atk.uid);
       if (!attacker) continue;
       if (canBlock(s, blocker, attacker)) out.push({ blockerUid: blocker.uid, attackerUid: atk.uid });

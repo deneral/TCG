@@ -105,7 +105,15 @@ export function CardFrame({
   const width = SIZE_WIDTH[size];
   const cw = `var(--cw-${size}, ${width}px)`;
   const isBattle = variant === 'battle';
-  const rules = compactRules ? truncateRules(def.text, isBattle ? 30 : size === 'xs' ? 46 : 90) : def.text;
+  // Rules text is NEVER truncated — the text box always shows the full
+  // wording; the font auto-fits long texts and the card grows to fit.
+  const rules = def.text;
+  const textLen = rules.length;
+  const fontScale =
+    isBattle
+      ? textLen > 160 ? 0.72 : textLen > 90 ? 0.82 : 1
+      : textLen > 200 ? 0.68 : textLen > 150 ? 0.76 : textLen > 100 ? 0.86 : textLen > 60 ? 0.93 : 1;
+  void compactRules;
 
   return (
     <div
@@ -168,11 +176,31 @@ export function CardFrame({
           </div>
         ) : null}
 
-        {/* rules text (full) / keyword pips only (battle) */}
+        {/* rules text — always fully visible (auto-fit font, no truncation) */}
         <div className="tcg-rules">
           <KeywordPips kws={def.keywords ?? []} />
-          {isBattle ? null : (
-            <div style={{ overflow: 'hidden' }}>{rules || '\u00a0'}</div>
+          {isBattle ? (
+            <div
+              className="tcg-rules-battle-text"
+              style={{
+                fontSize: `calc(var(--cw) * ${0.036 * fontScale})`,
+                lineHeight: 1.25,
+                overflowWrap: 'break-word',
+              }}
+            >
+              {rules || '\u00a0'}
+            </div>
+          ) : (
+            <div
+              style={{
+                fontSize: `calc(var(--cw) * ${0.05 * fontScale})`,
+                lineHeight: 1.3,
+                overflowWrap: 'break-word',
+                whiteSpace: 'pre-line',
+              }}
+            >
+              {rules || '\u00a0'}
+            </div>
           )}
           {showFlavor && def.flavor && !isBattle ? <div className="flavor">{def.flavor}</div> : null}
         </div>
@@ -197,7 +225,6 @@ export function CardFrame({
         ) : (
           <div className="tcg-stats" style={{ minHeight: 'calc(var(--cw) * 0.045)' }}>
             <span style={{ fontSize: 'calc(var(--cw) * 0.04)', color: 'var(--ink-faint)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
-              {def.equipment ? 'Equipment' : ''}
             </span>
           </div>
         )}
@@ -212,10 +239,4 @@ export function CardFrame({
       <span className={['tcg-rarity', RARITY_CLASS[def.rarity] ?? 'tcg-rarity-common'].join(' ')} />
     </div>
   );
-}
-
-function truncateRules(text: string, max: number): string {
-  if (!text) return '';
-  if (text.length <= max) return text;
-  return `${text.slice(0, max - 1).trimEnd()}…`;
 }

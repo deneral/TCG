@@ -26,8 +26,8 @@ function candidates(s: GameState): GameAction[] {
   } else if (base.t === 'attackers') {
     const mine = myCreatures(s, me);
     out.push({ t: 'attackers', attacks: [] });
-    out.push({ t: 'attackers', attacks: mine.map((c) => ({ uid: c.uid, target: 'sovereign' as const })) });
-    for (const c of mine) out.push({ t: 'attackers', attacks: [{ uid: c.uid, target: 'sovereign' }] });
+    out.push({ t: 'attackers', attacks: mine.map((c) => ({ uid: c.uid, target: 'champion' as const })) });
+    for (const c of mine) out.push({ t: 'attackers', attacks: [{ uid: c.uid, target: 'champion' }] });
     base.attacks.forEach((_, i) => out.push({ t: 'attackers', attacks: base.attacks.filter((__, j) => j !== i) }));
   } else if (base.t === 'blockers') {
     out.push({ t: 'blockers', blocks: [] });

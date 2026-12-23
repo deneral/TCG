@@ -7,7 +7,7 @@ import type { AbilityPlayOption } from '@/lib/game/legality';
 // ============================================================
 // ActionBar — contextual action interface. Only relevant actions
 // are displayed: Pass / Resolve / Confirm attackers / Confirm
-// blockers / End turn / Sovereign and permanent abilities.
+// blockers / End turn / Champion and permanent abilities.
 // ============================================================
 
 export function ActionBar({
@@ -85,11 +85,11 @@ export function ActionBar({
     );
   }
 
-  // 3. discard-dawn: handled by modal
-  if (pending?.kind === 'discard-dawn' && pending.player === humanId) {
+  // 3. discard-dusk: handled by modal
+  if (pending?.kind === 'discard-dusk' && pending.player === humanId) {
     return (
       <ActionCluster>
-        <span className="action-hint">Dawn — choose cards to discard</span>
+        <span className="action-hint">Dusk — choose cards to discard (hand limit)</span>
       </ActionCluster>
     );
   }
@@ -102,7 +102,7 @@ export function ActionBar({
     return (
       <ActionCluster>
         {myTurn && stackEmpty ? (
-          <button className="btn btn-primary" onClick={onEndTurn} title="Pass priority through Combat and end the turn">
+          <button className="btn btn-primary" onClick={onEndTurn} title="Pass priority through Battle and end the turn">
             End turn ▸
           </button>
         ) : null}
@@ -119,17 +119,20 @@ export function ActionBar({
           .map((a) => (
             <button
               key={`${a.sourceUid}-${a.index}`}
-              className={['btn', a.fromSovereign ? 'btn-power' : ''].join(' ')}
+              className={['btn', a.fromChampion ? 'btn-power' : ''].join(' ')}
               onClick={() => onAbility(a.sourceUid, a.index)}
-              title={a.fromSovereign ? 'Sovereign ability — usable from the Sovereign zone' : undefined}
+              title={a.fromChampion ? 'Champion ability — usable from the Champion zone' : undefined}
             >
-              {a.fromSovereign ? '★ ' : ''}
+              {a.fromChampion ? '★ ' : ''}
               {a.cardName}: {a.name} ({a.costEssence}◆)
             </button>
           ))}
         {!myTurn ? (
           <span className="action-hint">{pending.prompt}</span>
         ) : null}
+        <span className="action-hint italic" style={{ fontSize: 11 }}>
+          tip: drag an Intervention from your hand onto a target to cast it
+        </span>
       </ActionCluster>
     );
   }

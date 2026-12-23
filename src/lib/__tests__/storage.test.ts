@@ -23,8 +23,8 @@ describe('local persistence', () => {
     s.saveSettings({ ...DEFAULT_SETTINGS, masterVolume: 0.3, textScale: 1.15, aiLevel: 5 });
     expect(s.loadSettings().masterVolume).toBe(0.3);
     expect(s.loadSettings().aiLevel).toBe(5);
-    s.saveDecks([{ id: 'x1', name: 'Mine', sovereign: 'WAR-C16', list: [['WAR-C02', 3]], updatedAt: 5 }]);
-    expect(s.loadDecks()[0].list).toEqual([['WAR-C02', 3]]);
+    s.saveDecks([{ id: 'x1', name: 'Mine', champion: 'EMB-C021', list: [['EMB-C003', 3]], updatedAt: 5 }]);
+    expect(s.loadDecks()[0].list).toEqual([['EMB-C003', 3]]);
     s.addMatch({ ts: 1, myDeck: 'A', oppDeck: 'B', aiLevel: 3, result: 'win', turns: 12 });
     s.addMatch({ ts: 2, myDeck: 'A', oppDeck: 'C', aiLevel: 3, result: 'loss', turns: 9 });
     expect(s.loadHistory().map((m) => m.ts)).toEqual([2, 1]);
@@ -32,9 +32,9 @@ describe('local persistence', () => {
 
   it('survives corrupted JSON and falls back to defaults', () => {
     const mem = new Mem();
-    mem.setItem('eoe:v1:settings', '{not json');
-    mem.setItem('eoe:v1:decks', '"oops"');
-    mem.setItem('eoe:v1:history', '42');
+    mem.setItem('eoe:v2:settings', '{not json');
+    mem.setItem('eoe:v2:decks', '"oops"');
+    mem.setItem('eoe:v2:history', '42');
     const s = createStore(mem);
     expect(s.loadSettings()).toEqual(DEFAULT_SETTINGS);
     expect(s.loadDecks()).toEqual([]);
@@ -51,38 +51,38 @@ describe('local persistence', () => {
     expect(p.motion).toBe('full');
   });
 
-  it('migrates legacy roster Sovereigns to flagship creatures without touching card lists', () => {
+  it('migrates legacy sovereign roster entries to flagship Champions without touching card lists', () => {
     const decks = parseDecks([
-      { id: 'a', name: 'legacy flame', sovereign: 'aureth', list: [['WAR-C02', 3], ['WAR-C03', 2]], updatedAt: 1 },
-      { id: 'b', name: 'legacy wilds', sovereign: 'sylvara', identities: ['wilds', 'radiant'], list: [['NAT-C01', 2]], updatedAt: 2 },
+      { id: 'a', name: 'legacy flame', sovereign: 'aureth', list: [['EMB-C003', 3], ['RAD-C008', 2]], updatedAt: 1 },
+      { id: 'b', name: 'legacy wilds', sovereign: 'sylvara', identities: ['wilds', 'radiant'], list: [['VRD-C002', 2]], updatedAt: 2 },
     ]);
     expect(decks).toHaveLength(2);
     // sovereign replaced with the domain flagship creature, flagged migrated
-    expect(decks[0].sovereign).toBe('WAR-C16');
+    expect(decks[0].champion).toBe('EMB-C021');
     expect(decks[0].migrated).toBe(true);
-    expect(decks[1].sovereign).toBe('NAT-C16');
+    expect(decks[1].champion).toBe('VRD-C020');
     expect(decks[1].migrated).toBe(true);
     // card lists preserved card-for-card — nothing silently deleted
-    expect(decks[0].list).toEqual([['WAR-C02', 3], ['WAR-C03', 2]]);
-    expect(decks[1].list).toEqual([['NAT-C01', 2]]);
+    expect(decks[0].list).toEqual([['EMB-C003', 3], ['RAD-C008', 2]]);
+    expect(decks[1].list).toEqual([['VRD-C002', 2]]);
   });
 
-  it('keeps creature Sovereigns as-is and flags old-40-card decks via validation, not deletion', () => {
+  it('keeps creature Champions as-is and flags old-40-card decks via validation, not deletion', () => {
     const decks = parseDecks([
-      { id: 'c', name: 'modern', sovereign: 'MUL-C01', list: [['WAR-C02', 3]], updatedAt: 3 },
+      { id: 'c', name: 'modern', champion: 'MUL-EA-C01', list: [['EMB-C003', 3]], updatedAt: 3 },
     ]);
-    expect(decks[0].sovereign).toBe('MUL-C01');
+    expect(decks[0].champion).toBe('MUL-EA-C01');
     expect(decks[0].migrated).toBeUndefined();
   });
 
-  it('drops undecodable decks (unknown Sovereign, junk rows) and clamps copies', () => {
+  it('drops undecodable decks (unknown Champion, junk rows) and clamps copies', () => {
     const decks = parseDecks([
-      { id: 'a', name: 'ok creature sovereign', sovereign: 'WAR-C16', list: [['WAR-C02', 9], ['NOPE-1', 2], ['WAR-C03', 2]], updatedAt: 1 },
-      { id: 'b', name: 'bad sov', sovereign: 'ghost', list: [] },
+      { id: 'a', name: 'ok creature champion', champion: 'EMB-C021', list: [['EMB-C003', 9], ['NOPE-1', 2], ['RAD-C008', 2]], updatedAt: 1 },
+      { id: 'b', name: 'bad champ', champion: 'ghost', list: [] },
       'junk',
     ]);
     expect(decks).toHaveLength(1);
-    expect(decks[0].list).toEqual([['WAR-C02', 3], ['WAR-C03', 2]]);
+    expect(decks[0].list).toEqual([['EMB-C003', 3], ['RAD-C008', 2]]);
   });
 
   it('ignores malformed history rows', () => {

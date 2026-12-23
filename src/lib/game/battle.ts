@@ -1,18 +1,18 @@
-import type { CombatAssignment, GameState, Perm, PlayerId } from './types';
+import type { BattleAssignment, GameState, Perm, PlayerId } from './types';
 import {
   eff,
   hasKw,
   other,
   log,
   getPerm,
-  damageSovereign,
-  healSovereign,
+  damageChampion,
+  healChampion,
   sName,
 } from './core';
 import { getCard } from './registry';
 
 // ============================================================
-// Combat — attack declaration, blocking, First Strike steps,
+// Battle — attack declaration, blocking, First Strike steps,
 // damage assignment, trample, lifelink, guard forcing.
 // ============================================================
 
@@ -35,7 +35,7 @@ export function guardCreatures(s: GameState, defender: PlayerId): Perm[] {
 }
 
 /** Validate an attackers declaration; throws on illegal ones. */
-export function validateAttackers(s: GameState, attacks: CombatAssignment[]): void {
+export function validateAttackers(s: GameState, attacks: BattleAssignment[]): void {
   const active = s.active;
   const defender = other(active);
   const seen = new Set<number>();
@@ -47,7 +47,7 @@ export function validateAttackers(s: GameState, attacks: CombatAssignment[]): vo
     if (!canAttack(s, perm)) throw new Error(`${getCard(perm.cardId).name} cannot attack`);
     if (seen.has(atk.uid)) throw new Error('Duplicate attacker');
     seen.add(atk.uid);
-    if (atk.target === 'sovereign') {
+    if (atk.target === 'champion') {
       // Guard: opponents must attack Guard creatures before other targets
       const uncovered = guards.filter((g) => !covered.has(g.uid));
       if (uncovered.length > 0) {
@@ -73,6 +73,7 @@ export function canBlock(s: GameState, blocker: Perm, attacker: Perm): boolean {
   if (blocker.exhausted) return false; // sick creatures CAN block
   const be = eff(s, blocker);
   const ae = eff(s, attacker);
+  if (hasKw(be, 'cannotBlock')) return false; // "Cannot block" drawback
   if (hasKw(ae, 'flying') && !hasKw(be, 'flying') && !hasKw(be, 'reach')) return false;
   return true;
 }
@@ -89,45 +90,49 @@ export function orderBlockers(s: GameState, blockers: Perm[]): Perm[] {
 }
 
 /**
- * Resolve one combat damage step ('first-strike' or 'normal').
+ * Resolve one battle damage step ('first-strike' or 'normal').
  * Damage within a step is simultaneous; deaths are handled by the caller
  * through state-based actions.
+ *
+ * Returns the uids of every creature that took combat damage during this
+ * step (the caller fires 'survivedCombat' for the ones still standing).
  */
 export function resolveDamageStep(
   s: GameState,
   step: 'first-strike' | 'normal',
-): void {
-  const combat = s.combat;
-  if (!combat) return;
+): number[] {
+  const battle = s.battle;
+  if (!battle) return [];
   const active = s.active;
   const defender = other(active);
   const isFS = step === 'first-strike';
+  const damaged = new Set<number>();
 
   const dealsInStep = (perm: Perm): boolean => {
     const e = eff(s, perm);
     return isFS ? hasKw(e, 'firstStrike') : !hasKw(e, 'firstStrike');
   };
 
-  for (const attack of combat.attackers) {
+  for (const attack of battle.attackers) {
     const attacker = getPerm(s, attack.uid);
-    if (!attacker) continue; // already destroyed earlier this combat
+    if (!attacker) continue; // already destroyed earlier this battle
     const aEff = eff(s, attacker);
     if (aEff.atk <= 0 && !dealsInStep(attacker)) continue;
     const attackerDeals = dealsInStep(attacker) && aEff.atk > 0;
 
-    if (attack.target === 'sovereign') {
-      const blockerUids = Object.entries(combat.blocks)
+    if (attack.target === 'champion') {
+      const blockerUids = Object.entries(battle.blocks)
         .filter(([, atkUid]) => atkUid === attacker.uid)
         .map(([bUid]) => Number(bUid));
       if (blockerUids.length === 0) {
-        // unblocked: damage to the defending Sovereign
+        // unblocked: damage to the defending Champion
         if (attackerDeals) {
-          damageSovereign(s, defender, aEff.atk, active, true, attacker.uid);
-          if (hasKw(aEff, 'lifelink')) healSovereign(s, active, aEff.atk);
+          damageChampion(s, defender, aEff.atk, active, true, attacker.uid);
+          if (hasKw(aEff, 'lifelink')) healChampion(s, active, aEff.atk);
         }
       } else {
         // blocked: assign damage to blockers in order, lethal first
-        const order = combat.order[attacker.uid] ?? blockerUids;
+        const order = battle.order[attacker.uid] ?? blockerUids;
         let dealt = 0;
         let remaining = attackerDeals ? aEff.atk : 0;
         for (const bUid of order) {
@@ -144,19 +149,20 @@ export function resolveDamageStep(
             blocker.lastDamageCombat = true;
             blocker.lastCombatSource = attacker.uid;
             if (hasKw(aEff, 'deathtouch')) blocker.deathTouched = true;
+            damaged.add(blocker.uid);
             dealt += assigned;
             remaining -= assigned;
           }
         }
         if (remaining > 0 && hasKw(aEff, 'trample')) {
-          damageSovereign(s, defender, remaining, active, true, attacker.uid);
+          damageChampion(s, defender, remaining, active, true, attacker.uid);
           dealt += remaining;
         }
         if (dealt > 0) {
           log(
             s,
             `${getCard(attacker.cardId).name} deals ${dealt} combat damage${blockerUids.length > 1 ? ` across ${blockerUids.length} blockers` : ''}.`,
-            'combat',
+            'battle',
             active,
           );
         }
@@ -171,20 +177,18 @@ export function resolveDamageStep(
           attacker.lastDamager = defender;
           attacker.lastDamageCombat = true;
           attacker.lastCombatSource = blocker.uid;
-          // BUG-2026-11 fix: Deathtouch is symmetric — a blocking creature with
+          // Deathtouch is symmetric — a blocking creature with
           // Deathtouch marks the attacker as death-touched, exactly as an
-          // attacking one marks its blocker. Previously a Deathtouch blocker
-          // could never actually destroy the attacker it damaged, which made
-          // the Umbral deathtouch walls (and the bot's trade math built on
-          // them) systematically wrong.
+          // attacking one marks its blocker.
           if (hasKw(bEff, 'deathtouch')) attacker.deathTouched = true;
+          damaged.add(attacker.uid);
           log(
             s,
             `${getCard(blocker.cardId).name} deals ${bEff.atk} combat damage to ${getCard(attacker.cardId).name}.`,
-            'combat',
+            'battle',
             defender,
           );
-          if (hasKw(bEff, 'lifelink')) healSovereign(s, defender, bEff.atk);
+          if (hasKw(bEff, 'lifelink')) healChampion(s, defender, bEff.atk);
         }
       }
     } else {
@@ -197,13 +201,14 @@ export function resolveDamageStep(
         target.lastDamageCombat = true;
         target.lastCombatSource = attacker.uid;
         if (hasKw(aEff, 'deathtouch')) target.deathTouched = true;
+        damaged.add(target.uid);
         log(
           s,
           `${getCard(attacker.cardId).name} deals ${aEff.atk} combat damage to ${getCard(target.cardId).name}.`,
-          'combat',
+          'battle',
           active,
         );
-        if (hasKw(aEff, 'lifelink')) healSovereign(s, active, aEff.atk);
+        if (hasKw(aEff, 'lifelink')) healChampion(s, active, aEff.atk);
       }
       if (dealsInStep(target)) {
         const tEff = eff(s, target);
@@ -212,20 +217,22 @@ export function resolveDamageStep(
           attacker.lastDamager = target.controller;
           attacker.lastDamageCombat = true;
           attacker.lastCombatSource = target.uid;
-          // BUG-2026-11 (cont.): symmetric Deathtouch for Guard creatures
+          // symmetric Deathtouch for Guard creatures
           // fighting back against a direct attack
           if (hasKw(tEff, 'deathtouch')) attacker.deathTouched = true;
+          damaged.add(attacker.uid);
           log(
             s,
             `${getCard(target.cardId).name} deals ${tEff.atk} combat damage to ${getCard(attacker.cardId).name}.`,
-            'combat',
+            'battle',
             target.controller,
           );
-          if (hasKw(tEff, 'lifelink')) healSovereign(s, target.controller, tEff.atk);
+          if (hasKw(tEff, 'lifelink')) healChampion(s, target.controller, tEff.atk);
         }
       }
     }
   }
+  return [...damaged];
 }
 
 /** Utility for the UI / bot: potential damage an unblocked attack would deal. */

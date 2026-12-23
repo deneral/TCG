@@ -4,14 +4,14 @@ import type { GameState } from '@/lib/game/types';
 
 // ============================================================
 // PhaseBar — the three-phase turn is always obvious:
-// Creation → Combat → Dawn, with the live Combat step
+// Dawn → Battle → Dusk, with the live Battle step
 // and a contextual prompt for the pending decision.
 // ============================================================
 
 const PHASES = [
-  { id: 'creation', label: 'Creation', hint: 'Turn start — Essence refills, then deploy, cast, activate' },
-  { id: 'combat', label: 'Combat', hint: 'Attackers, blockers, damage' },
-  { id: 'dawn', label: 'Dawn', hint: 'End of turn — response window and hand limit' },
+  { id: 'dawn', label: 'Dawn', hint: 'Turn start — Essence refills, rites tick, then deploy, cast, activate' },
+  { id: 'battle', label: 'Battle', hint: 'Attackers, blockers, damage' },
+  { id: 'dusk', label: 'Dusk', hint: 'End of turn — response window; Dawn-playable cards are still castable, then the hand limit' },
 ] as const;
 
 const STEP_LABEL: Record<string, string> = {
@@ -21,11 +21,11 @@ const STEP_LABEL: Record<string, string> = {
   'blockers-response': 'response window',
   'first-strike': 'first strike damage',
   'pre-normal-damage': 'damage assignment',
-  'normal-damage': 'combat damage',
-  'post-combat': 'combat ends',
-  'before-combat': 'muster',
-  'dawn-window': 'end of turn',
-  'dawn-hand': 'hand limit',
+  'normal-damage': 'battle damage',
+  'post-battle': 'battle ends',
+  'before-battle': 'muster',
+  'dusk-window': 'end of turn',
+  'dusk-hand': 'hand limit',
 };
 
 export function PhaseBar({
@@ -50,7 +50,7 @@ export function PhaseBar({
           const past = idx >= 0 && i < idx;
           return (
             <span
-              key={p.id}
+              key={p.id + i}
               className="phase-seg display"
               data-state={active ? 'active' : past ? 'past' : 'future'}
               title={p.hint}
@@ -60,7 +60,7 @@ export function PhaseBar({
           );
         })}
       </div>
-      {stepLabel && (s.phase === 'combat' || s.phase === 'dawn') ? (
+      {stepLabel && (s.phase === 'battle' || s.phase === 'dusk') ? (
         <span className="chip shrink-0 phase-step-chip" style={{ color: 'var(--flame)', borderColor: 'rgba(226,84,62,0.4)' }}>
           {stepLabel}
         </span>

@@ -45,7 +45,7 @@ export function customToTestDeck(d: CustomDeck): TestDeck {
   return {
     id: `custom:${d.id}`,
     name: d.name,
-    sovereign: d.sovereign,
+    champion: d.champion,
     archetype: 'Custom',
     description: d.migrated ? 'Your own build (migrated from a previous rules version — review it).' : 'Your own build.',
     list: d.list,

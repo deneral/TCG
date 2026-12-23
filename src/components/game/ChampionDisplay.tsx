@@ -4,19 +4,20 @@ import type { GameState, PlayerId, PlayerState } from '@/lib/game/types';
 import { getCard } from '@/lib/game/registry';
 import { colorsOfCard, COLOR_META } from '@/lib/game/colors';
 import { DOMAIN_THEMES } from '@/components/ui/tokens';
-import { SovereignPortrait } from '@/components/ui/CardArtwork';
-import { DomainSigil } from '@/components/CardView';
+import { ChampionPortrait } from '@/components/ui/CardArtwork';
+import { CardView, DomainSigil } from '@/components/CardView';
 import { useCardInteraction } from '@/components/ui/useCardInteraction';
 import { CFG } from '@/lib/game/constants';
 
 // ============================================================
-// SovereignDisplay — the Sovereign as a major character element:
-// portrait, name, colors, health bar, Essence pips, sovereign
-// ability state. Phase 5: the Sovereign is any creature card
-// commanding from the Sovereign zone; there are no Echoes.
+// ChampionDisplay — the Champion as a major character element:
+// the FULL champion card (with its rules text always visible),
+// name, colors, health bar, Essence pips, champion ability state.
+// The Champion is any creature card commanding from the Champion
+// zone.
 // ============================================================
 
-export function SovereignDisplay({
+export function ChampionDisplay({
   s,
   player,
   aiLevelName,
@@ -24,6 +25,8 @@ export function SovereignDisplay({
   onClick,
   targetable,
   bannerRef,
+  dropTargettable,
+  onDrop,
 }: {
   s: GameState;
   player: PlayerId;
@@ -32,14 +35,17 @@ export function SovereignDisplay({
   onClick?: () => void;
   targetable?: boolean;
   bannerRef?: React.Ref<HTMLDivElement>;
+  /** drag & drop: this Champion accepts a dropped creature-or-Champion Intervention */
+  dropTargettable?: boolean;
+  onDrop?: (e: React.DragEvent<HTMLDivElement>) => void;
 }) {
   const p: PlayerState = s.players[player];
-  const def = getCard(p.sovereign.cardId);
+  const def = getCard(p.champion.cardId);
   const theme = DOMAIN_THEMES[def.domain];
   const health = Math.max(0, p.health);
   const colors = colorsOfCard(def);
   const interaction = useCardInteraction({ onTap: onClick, onLongPress: onInspect });
-  const exhausted = p.sovereign.exhausted;
+  const exhausted = p.champion.exhausted;
 
   const essencePips: React.ReactNode[] = [];
   for (let i = 0; i < CFG.maxEssence; i++) {
@@ -56,15 +62,22 @@ export function SovereignDisplay({
   return (
     <div
       ref={bannerRef}
-      className={['zone sov-banner', targetable ? 'sov-targetable' : '', exhausted ? 'power-spent' : ''].join(' ')}
+      className={['zone sov-banner', targetable ? 'sov-targetable' : '', dropTargettable ? 'drop-target' : '', exhausted ? 'power-spent' : ''].join(' ')}
       style={{
         borderColor: targetable ? 'var(--gold)' : `${theme.accent}55`,
         background: `linear-gradient(100deg, ${theme.deep}cc, rgba(20,16,12,0.9) 65%), radial-gradient(circle at 0% 50%, ${theme.glow}, transparent 55%)`,
       }}
+      onDragOver={(e) => {
+        if (!onDrop) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      }}
+      onDrop={(e) => onDrop?.(e)}
       {...interaction}
     >
-      <div className="sov-portrait" aria-hidden="true">
-        <SovereignPortrait domain={def.domain} seedKey={`sov-${def.id}`} />
+      {/* the full Champion card — rules text always visible */}
+      <div className="sov-card-slot" aria-label={`${def.name} — Champion card`}>
+        <CardView def={def} size="xs" dimmed={exhausted} onInspect={onInspect} />
       </div>
       <div className="sov-main">
         <div className="flex items-center gap-2 min-w-0">
@@ -109,7 +122,7 @@ export function SovereignDisplay({
       <div className="sov-side">
         <div className="pip-row">{essencePips}</div>
         <div className="text-[10px] num" style={{ color: 'var(--ink-dim)' }}>
-          hand {p.hand.length} · deck {p.deck.length} · disc {p.discard.length}
+          hand {p.hand.length} · deck {p.deck.length} · grave {p.graveyard.length}
         </div>
       </div>
     </div>

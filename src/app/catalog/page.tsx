@@ -8,8 +8,8 @@ import { CardView, DomainSigil, kwLabel } from '@/components/CardView';
 import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
 import type { CardDef, DomainId, KeywordId } from '@/lib/game/types';
 
-const DOMAINS: DomainId[] = ['flame', 'wilds', 'umbral', 'astral', 'radiant', 'neutral'];
-const TYPES = ['creature', 'temple', 'relic', 'miracle', 'intervention', 'ritual'] as const;
+const DOMAINS: DomainId[] = ['ember', 'verdant', 'umbral', 'arcane', 'radiant', 'neutral'];
+const TYPES = ['creature', 'temple', 'rite', 'intervention', 'intervention', 'rite'] as const;
 const KEYWORDS: KeywordId[] = [
   'trample', 'flying', 'reach', 'vigilance', 'haste', 'firstStrike', 'lifelink', 'deathtouch', 'guard', 'ward',
 ];
@@ -117,7 +117,7 @@ export default function Catalog() {
         <div className="screen-title">
           <div className="display">Collection</div>
           <div className="screen-sub">
-            {ALL_CARDS.length} cards · every creature can be a Sovereign · The Shattered Realms
+            {ALL_CARDS.length} cards · every creature can be a Champion · The Five Realms
           </div>
         </div>
         <div className="screen-actions">
@@ -178,7 +178,7 @@ export default function Catalog() {
                 key={cid}
                 className={btn(colorFilter === cid)}
                 onClick={() => setColorFilter(cid)}
-                title={`Cards sharing the ${COLOR_META[cid].name} color (legal with a ${COLOR_META[cid].name} Sovereign)`}
+                title={`Cards sharing the ${COLOR_META[cid].name} color (legal with a ${COLOR_META[cid].name} Champion)`}
               >
                 <span
                   style={{
@@ -246,7 +246,7 @@ export default function Catalog() {
             No cards match these filters
           </div>
           <div className="text-xs mb-4" style={{ color: 'var(--ink-faint)' }}>
-            The archives of the Shattered Realms hold nothing for that combination.
+            The archives of Elarion hold nothing for that combination.
           </div>
           <button className="btn btn-ghost" onClick={clearAll}>
             Clear filters
@@ -262,5 +262,5 @@ export default function Catalog() {
 
 function shortDomain(d: DomainId): string {
   const name = DOMAIN_MAP[d].name;
-  return name.replace('The ', '').replace('Dominion of ', '').replace('Wilds of the Eternal', 'Wilds');
+  return name.replace('The ', '').replace('The Ember ', 'Ember ').replace('The Verdant ', 'Verdant ');
 }

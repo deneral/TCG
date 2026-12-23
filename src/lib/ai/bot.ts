@@ -1,16 +1,19 @@
-import type { CombatAssignment, GameAction, GameState, ActivatedSpec, Perm, PlayerId, TargetSpec } from '../game/types';
-import { eff, hasKw, other, getPerm, myCreatures, sovereignOf } from '../game/core';
+import type { BattleAssignment, GameAction, GameState, ActivatedSpec, Perm, PlayerId, TargetSpec } from '../game/types';
+import { eff, hasKw, other, getPerm, myCreatures, championOf } from '../game/core';
 import { getCard } from '../game/registry';
-import { castTargetRequirement, counterTargetNeeded } from '../game/engine';
+import { castTargetRequirement, counterTargetNeeded, mulliganCostFor } from '../game/engine';
 import { validPermTargets } from '../game/legality';
-import { canAttack, canBlock, guardCreatures } from '../game/combat';
-import { bestDiscardCreature, wardCostFor } from '../game/effects';
+import { canAttack, canBlock, guardCreatures } from '../game/battle';
+import { bestGraveyardCreature, wardCostFor } from '../game/effects';
+import { CFG } from '../game/constants';
 
 // ============================================================
-// Heuristic AI opponent ("Astral Echo"). Fully deterministic:
-// plays curve, holds Interventions, blocks sensibly, uses the
-// Ascendant Power. This is the Level-3 (Intermediate) profile of
-// the five-level ladder — see ai/profiles.ts.
+// Heuristic AI opponent ("the Astral Echo"). Fully deterministic:
+// plays curve, mulligans bad hands, holds Interventions, blocks
+// sensibly, uses the Champion's powers, and spends its Dusk
+// window on anything the Dawn could not fit. This is the Level-3
+// (Intermediate) profile of the five-level ladder — see
+// ai/profiles.ts.
 // ============================================================
 
 export function botAction(s0: GameState): GameAction {
@@ -23,8 +26,10 @@ export function botAction(s0: GameState): GameAction {
       return { t: 'attackers', attacks: botAttackers(s, me) };
     case 'blockers':
       return { t: 'blockers', blocks: botBlockers(s, me) };
-    case 'discard-dawn':
-      return { t: 'discard-dawn', cardUids: botDiscardUids(s, me) };
+    case 'discard-dusk':
+      return { t: 'discard-dusk', cardUids: botDiscardUids(s, me) };
+    case 'mulligan':
+      return { t: 'mulligan', player: me, take: botMulliganTake(s, me) };
     case 'priority':
       return botPriority(s, me);
   }
@@ -32,17 +37,44 @@ export function botAction(s0: GameState): GameAction {
 }
 
 // ------------------------------------------------------------
+// Opening mulligan: redraw a hand that cannot play the first turns
+// ------------------------------------------------------------
+
+function botMulliganTake(s: GameState, me: PlayerId): boolean {
+  const p = s.players[me];
+  const cost = mulliganCostFor(p);
+  if (cost === null) return false;
+  if (p.health - cost < 10) return false; // never gamble life the midrange plans need
+  // playable early cards: anything castable by turn 3
+  const early = p.hand.filter((c) => getCard(c.cardId).essence <= 3);
+  const cheap = p.hand.filter((c) => getCard(c.cardId).essence <= 1);
+  const creatures = p.hand.filter((c) => getCard(c.cardId).type === 'creature');
+  // keep when the curve is sane: at least two early plays, at least one
+  // creature, and at most two expensive stragglers
+  const stragglers = p.hand.filter((c) => getCard(c.cardId).essence >= 6).length;
+  return early.length < 2 || creatures.length === 0 || stragglers >= 3 || cheap.length === 0;
+}
+
+// ------------------------------------------------------------
 // Main phase + response windows
 // ------------------------------------------------------------
 
-/** Propose a cast with a legal target when the card requires one (the
- *  historical stall class BUG-2026-09: a targeted spell proposed with no
- *  target is rejected by the engine and the bot loops forever). */
+/** True when the active player may play non-Intervention cards right now. */
+function ownMainWindow(s: GameState, me: PlayerId): boolean {
+  if (s.active !== me) return false;
+  if (s.phase === 'dawn') return true;
+  if (s.phase === 'dusk') return s.step === 'dusk-window';
+  return false;
+}
+
+/** Propose a cast with a legal target when the card requires one (a
+ *  targeted spell proposed with no target is rejected by the engine
+ *  and the bot loops forever). */
 function withTarget(s: GameState, me: PlayerId, cardUid: number): GameAction | null {
   const def = getCard(s.players[me].hand.find((c) => c.uid === cardUid)!.cardId);
   const spec = castTargetRequirement(def);
   if (!spec) return { t: 'playCard', cardUid, targetUids: [] };
-  if (spec.kind === 'chosen-creature-or-sovereign') {
+  if (spec.kind === 'chosen-creature-or-champion') {
     const uids = validPermTargets(s, me, spec);
     if (uids.length > 0) return { t: 'playCard', cardUid, targetUids: [uids[0]] };
     return { t: 'playCard', cardUid, targetUids: [], targetPlayer: other(me) };
@@ -61,12 +93,14 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     return findCounter(s, me, stackTop) ?? { t: 'pass' };
   }
 
-  // defender windows during combat: removal before damage
-  if (!isMyTurn && s.phase === 'combat' && s.combat) {
+  // defender windows during Battle: removal before damage
+  if (!isMyTurn && s.phase === 'battle' && s.battle) {
     return maybeRemovalWindow(s, me) ?? { t: 'pass' };
   }
 
-  if (!isMyTurn || s.phase !== 'creation') return { t: 'pass' };
+  // main windows: the bot's own Dawn, or its Dusk window — any card
+  // playable during Dawn is also playable during Dusk
+  if (!ownMainWindow(s, me)) return { t: 'pass' };
 
   // --- main phase on my own turn ---
   const hand = s.players[me].hand;
@@ -76,13 +110,12 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
   const temple = hand.find(
     (c) => getCard(c.cardId).type === 'temple' && getCard(c.cardId).essence <= essence,
   );
-  if (temple && s.battlefield.filter((p) => p.controller === me && p.type === 'temple').length < 3) {
+  if (temple && s.battlefield.filter((p) => p.controller === me && p.type === 'temple').length < CFG.maxTemples) {
     return { t: 'playCard', cardUid: temple.uid, targetUids: [] };
   }
 
   // 2) best affordable creature (highest cost first), including the Ward
-  //    surcharge of the intended target (BUG-2026-09 fix: the bot looped on
-  //    unaffordable warded targets and stalled the game)
+  //    surcharge of the intended target
   const creatures = hand
     .filter((c) => getCard(c.cardId).type === 'creature' && getCard(c.cardId).essence <= essence)
     .sort((a, b) => getCard(b.cardId).essence - getCard(a.cardId).essence);
@@ -99,38 +132,29 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     return { t: 'playCard', cardUid: pick.uid, targetUids: [] };
   }
 
-  // 3) equipment when a creature exists
-  const equip = hand.find(
-    (c) => getCard(c.cardId).equipment && getCard(c.cardId).essence <= essence,
+  // 3) rites early
+  const rite = hand.find(
+    (c) => getCard(c.cardId).type === 'rite' && getCard(c.cardId).essence <= essence,
   );
-  if (equip && myCreatures(s, me).length > 0) {
-    return { t: 'playCard', cardUid: equip.uid, targetUids: [] };
-  }
+  if (rite) return { t: 'playCard', cardUid: rite.uid, targetUids: [] };
 
-  // 4) relic / ritual early
-  const ritual = hand.find(
-    (c) =>
-      (getCard(c.cardId).type === 'ritual' || getCard(c.cardId).type === 'relic') &&
-      getCard(c.cardId).essence <= essence,
-  );
-  if (ritual) return { t: 'playCard', cardUid: ritual.uid, targetUids: [] };
-
-  // 5) targeted removal on the biggest opposing creature — destroy/damage
+  // 4) targeted removal on the biggest opposing creature — destroy/damage
   // spells kill it, bounce spells reset it (tempo answer: a bounced threat
-  // costs the opponent a full turn of development). Miracles and Interventions
-  // are both castable during the active player's own Creation.
+  // costs the opponent a full turn of development).
   const oppBig = biggestOpponentCreature(s, me);
   if (oppBig && eff(s, oppBig).atk >= 4) {
     const ward = wardCostFor(s, oppBig, me);
     const removal = hand.find((c) => {
       const def = getCard(c.cardId);
-      if ((def.type !== 'miracle' && def.type !== 'intervention') || def.essence + ward > essence) return false;
+      if (def.type !== 'intervention' || def.essence + ward > essence) return false;
+      if (def.castCond === 'needOwnCreature' && myCreatures(s, me).length === 0) return false;
+      if (def.castCond === 'control3Creatures' && myCreatures(s, me).length < 3) return false;
       return (def.effects ?? []).some((e) => {
         const spec = (e as { target?: TargetSpec }).target;
         // 'damaged-only' removal (Sudden Reaping) needs a pre-damaged
         // target, or the cast is rejected in an endless loop
         if (spec?.damaged && oppBig.markedDamage <= 0) return false;
-        if (['chosen-creature', 'chosen-creature-or-sovereign'].includes(spec?.kind ?? '')) {
+        if (['chosen-creature', 'chosen-creature-opp', 'chosen-creature-or-champion'].includes(spec?.kind ?? '')) {
           return e.t === 'destroy' || e.t === 'damage' || e.t === 'bounce';
         }
         return e.t === 'bounce' && spec?.kind === 'chosen-creature';
@@ -156,17 +180,17 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     }
   }
 
-  // 5.5) graveyard hate: unwritten ledgers — when the opponent's discard pile
-  // has become a resource (recursion engines), remove the fuel
-  const oppDiscardCreatures = s.players[other(me)].discard.filter(
+  // 4.5) graveyard hate: when the opponent's Graveyard has become a
+  // resource (recursion engines), remove the fuel
+  const oppGraveyardCreatures = s.players[other(me)].graveyard.filter(
     (c) => getCard(c.cardId).type === 'creature',
   ).length;
-  if (oppDiscardCreatures >= 3) {
+  if (oppGraveyardCreatures >= 3) {
     const hate = hand.find((c) => {
       const def = getCard(c.cardId);
       if (def.essence > essence) return false;
       return (def.effects ?? []).some(
-        (e) => e.t === 'exileDiscard' && e.who === 'opp',
+        (e) => e.t === 'exileGraveyard' && e.who === 'opp',
       );
     });
     if (hate) {
@@ -174,13 +198,13 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     }
   }
 
-  // 5.6) pre-combat protection: cast Guard/Ward buffs on the best blocker when
+  // 4.6) pre-battle protection: cast Guard/Ward buffs on the best blocker when
   // the opponent's board threatens (defense is an active decision)
   const myBlockers = myCreatures(s, me);
   if (myBlockers.length >= 2 && myCreatures(s, other(me)).length >= 2) {
     const protect = hand.find((c) => {
       const def = getCard(c.cardId);
-      if ((def.type !== 'miracle' && def.type !== 'intervention') || def.essence > essence) return false;
+      if (def.type !== 'intervention' || def.essence > essence) return false;
       return (def.effects ?? []).some(
         (e) =>
           e.t === 'grantKw' &&
@@ -196,11 +220,11 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     }
   }
 
-  // 6) heal when low
+  // 5) heal when low
   const heal = hand.find((c) => {
     const def = getCard(c.cardId);
     return (
-      def.type === 'miracle' &&
+      def.type === 'intervention' &&
       def.essence <= essence &&
       (def.effects ?? []).some((e) => e.t === 'heal' && e.n >= 3)
     );
@@ -210,11 +234,11 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     if (act) return act;
   }
 
-  // 7) draw when out of cards
+  // 6) draw when out of cards
   const draw = hand.find((c) => {
     const def = getCard(c.cardId);
     return (
-      def.type === 'miracle' &&
+      def.type === 'intervention' &&
       def.essence <= essence &&
       (def.effects ?? []).some((e) => e.t === 'draw' && e.n >= 2)
     );
@@ -224,41 +248,43 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     if (act) return act;
   }
 
-  // 7.5) spare-mana spells: cheap burn, Sovereign damage, sacrifice outlets and
-  // single draws were previously never cast by this profile, which starved the
-  // decks built on them (Phase 1 content pass)
+  // 6.5) spare-mana spells: cheap burn, Champion damage, sacrifice outlets
+  // and single draws keep resource-light decks moving
   const spare = botSpareSpell(s, me);
   if (spare) return spare;
 
-  // 8) useful activated abilities on rituals
+  // 7) useful activated abilities on permanents
   const ab = botAbility(s, me);
   if (ab) return ab;
 
-  // 9) Sovereign ability from the command zone (Phase 5)
-  const sovAbility = botSovereignAbility(s, me);
-  if (sovAbility) return sovAbility;
+  // 8) Champion ability from the command zone
+  const champAbility = botChampionAbility(s, me);
+  if (champAbility) return champAbility;
 
   return { t: 'pass' };
 }
 
 function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
-  if (s.phase !== 'creation' || s.active !== me) return null;
+  if (!ownMainWindow(s, me)) return null;
   const p = s.players[me];
   const foe = other(me);
   const opp = myCreatures(s, foe);
   const mine = myCreatures(s, me);
   const options: { score: number; action: GameAction }[] = [];
+
   for (const c of p.hand) {
     const def = getCard(c.cardId);
-    if (def.type !== 'miracle' && def.type !== 'intervention') continue;
+    if (def.type !== 'intervention') continue;
     if (def.essence > p.essence) continue;
+    if (def.castCond === 'needOwnCreature' && mine.length === 0) continue;
+    if (def.castCond === 'control3Creatures' && mine.length < 3) continue;
     const effs = def.effects ?? [];
     if (effs.some((e) => e.t === 'counter' || e.t === 'bounce')) continue; // reactive tools stay in hand
     const spec = castTargetRequirement(def);
-    // Sovereign damage (no target needed)
-    const sovDmg = effs.reduce((n, e) => n + (e.t === 'damageSovereign' && e.who === 'opp' ? e.n : 0), 0);
-    if (!spec && sovDmg > 0 && !effs.some((e) => e.t === 'sacrifice')) {
-      options.push({ score: 4 + sovDmg - def.essence * 0.3, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
+    // Champion damage (no target needed)
+    const champDmg = effs.reduce((n, e) => n + (e.t === 'damageChampion' && e.who === 'opp' ? e.n : 0), 0);
+    if (!spec && champDmg > 0 && !effs.some((e) => e.t === 'sacrifice')) {
+      options.push({ score: 4 + champDmg - def.essence * 0.3, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
       continue;
     }
     // sacrifice outlets: only feed cheap fodder
@@ -281,8 +307,23 @@ function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
         .sort((a, b) => getCard(b.cardId).essence - getCard(a.cardId).essence)[0];
       if (killable && validPermTargets(s, me, spec).includes(killable.uid)) {
         options.push({ score: 6 + getCard(killable.cardId).essence * 0.3, action: { t: 'playCard', cardUid: c.uid, targetUids: [killable.uid] } });
-      } else if (spec.kind === 'chosen-creature-or-sovereign' && p.essence - def.essence >= 0 && (opp.length === 0 || s.players[foe].health <= dmg.n * 3)) {
+      } else if (spec.kind === 'chosen-creature-or-champion' && p.essence - def.essence >= 0 && (opp.length === 0 || s.players[foe].health <= dmg.n * 3)) {
         options.push({ score: 3, action: { t: 'playCard', cardUid: c.uid, targetUids: [], targetPlayer: foe } });
+      }
+      continue;
+    }
+    // discard pressure: shrink the opponent's options once they hold cards
+    if (!spec && effs.some((e) => e.t === 'discardRandom' && e.who === 'opp')) {
+      if (s.players[foe].hand.length >= 2) {
+        options.push({ score: 2.6, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
+      }
+      continue;
+    }
+    // cantrip burn: small damage + a card is a fine way to spend spare Essence
+    const smallDmg = effs.find((e) => e.t === 'damageChampion' && e.who === 'opp' && e.n <= 1);
+    if (spec?.kind === 'chosen-creature-or-champion' && smallDmg && effs.some((e) => e.t === 'draw')) {
+      if (opp.length === 0 || s.players[foe].hand.length >= 3 || p.essence >= 6) {
+        options.push({ score: 2.4, action: { t: 'playCard', cardUid: c.uid, targetUids: [], targetPlayer: foe } });
       }
       continue;
     }
@@ -302,40 +343,17 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
     const list = def.activated ?? [];
     for (let index = 0; index < list.length; index++) {
       const ab = list[index];
-      // 'any'-timing abilities are usable during the bot's own Creation too
-      // (the 2026 identity rework: response-speed engines like Bone Altar
-      // were previously unreachable — the AI never sacrificed, so the Umbral
-      // economy did not exist under AI play)
       if (ab.timing === 'response') continue;
+      if (!ownMainWindow(s, me)) return null;
       if (ab.oncePerTurn && perm.usedThisTurn.includes(ab.name)) continue;
       if (ab.exhaust && (perm.exhausted || perm.sick)) continue;
       if ((ab.essence ?? 0) > s.players[me].essence) continue;
-      if (ab.name === 'remember' && perm.counters > 0) {
+      // Rite of the Forgotten: spend the memories while counters remain
+      if (ab.name === 'Remember' && perm.counters > 0) {
         return { t: 'activate', sourceUid: perm.uid, index, targetUids: [] };
       }
-      if ((ab.name === 'stoke' || ab.name === 'tend' || ab.name === 'channel' || ab.name === 'consecrate') && s.players[me].essence > (ab.essence ?? 0)) {
-        return { t: 'activate', sourceUid: perm.uid, index, targetUids: [] };
-      }
-      // Ossuary wither: -2/-2 the biggest enemy creature before combat
-      // (BUG-2026-10 fix: the Ward surcharge of the target must be included in
-      // affordability — Stellar Nexus boards previously caused an infinite
-      // rejected-action loop, detected as a simulation stall)
-      if (ab.name === 'wither' && ab.target) {
-        const targets = validPermTargets(s, me, ab.target);
-        const big = targets
-          .map((uid) => getPerm(s, uid))
-          .filter((x): x is Perm => !!x)
-          .sort((x, y) => eff(s, y).atk - eff(s, x).atk)[0];
-        if (big && eff(s, big).atk >= 4) {
-          const ward = wardCostFor(s, big, me);
-          if ((ab.essence ?? 0) + ward <= s.players[me].essence) {
-            return { t: 'activate', sourceUid: perm.uid, index, targetUids: [big.uid] };
-          }
-        }
-      }
-      // Bone Altar offering: sacrifice fodder to draw (the value engine of
-      // the Umbral sacrifice archetype)
-      if (ab.name === 'offering' && ab.target) {
+      // sacrifice engines (Bone Altar): feed cheap fodder to the value outlets
+      if (ab.effects.some((e) => e.t === 'sacrifice') && ab.target) {
         const fodder = validPermTargets(s, me, ab.target)
           .map((uid) => getPerm(s, uid))
           .filter((x): x is Perm => !!x)
@@ -347,16 +365,18 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
           return { t: 'activate', sourceUid: perm.uid, index, targetUids: [fodder.uid] };
         }
       }
-      // draw engines: loot when Essence is spare or the hand is empty
-      if (ab.name === 'gaze' || ab.name === 'consult') {
-        const spare = s.players[me].essence >= 4 || s.players[me].hand.length <= 1;
-        if (spare) {
+      // draw / heal / token engines: use them with spare Essence
+      if (
+        ab.effects.length > 0 &&
+        ab.effects.every((e) => e.t === 'draw' || e.t === 'discardWorst' || e.t === 'heal' || e.t === 'token' || e.t === 'discardRandom')
+      ) {
+        const spare = s.players[me].essence >= (ab.essence ?? 0) + 2 || s.players[me].hand.length <= 1;
+        if (spare && !ab.effects.some((e) => e.t === 'discardRandom')) {
           return { t: 'activate', sourceUid: perm.uid, index, targetUids: [] };
         }
       }
-      // generic own-creature buff abilities (sparring, shelter, blessing,
-      // warden, bless): pump the strongest ready creature with spare Essence —
-      // the pre-combat trick cadence. Attach-only abilities (rearm) are skipped.
+      // generic own-creature buff abilities: pump the strongest ready
+      // creature with spare Essence — the pre-battle trick cadence
       if (
         ab.target?.kind === 'chosen-creature-own' &&
         ab.effects.length > 0 &&
@@ -376,17 +396,17 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
 }
 
 // ------------------------------------------------------------
-// Sovereign abilities (Phase 5): use the Sovereign's activated
+// Champion abilities: use the Champion's activated
 // abilities from the command zone with sensible targeting.
 // ------------------------------------------------------------
 
-function sovereignAbilityUseful(s: GameState, me: PlayerId, ab: ActivatedSpec): boolean {
+function championAbilityUseful(s: GameState, me: PlayerId, ab: ActivatedSpec): boolean {
   const p = s.players[me];
   for (const e of ab.effects) {
     switch (e.t) {
       case 'damage':
         return true; // pings/removal are live with any target
-      case 'damageSovereign':
+      case 'damageChampion':
         return true; // burn is always live: reach over walls
       case 'token':
         return true;
@@ -399,9 +419,9 @@ function sovereignAbilityUseful(s: GameState, me: PlayerId, ab: ActivatedSpec): 
         if (myCreatures(s, me).length >= 2) return true;
         break;
       case 'damageAllCreatures':
-        return true; // sweep clears the path or punishes a wide board
-      case 'returnFromDiscard':
-        if (bestDiscardCreature(s, me, e.maxEssence) !== null) return true;
+        return true; // a sweep clears the path or punishes a wide board
+      case 'returnFromGraveyard':
+        if (bestGraveyardCreature(s, me, e.maxEssence) !== null) return true;
         break;
       case 'discardRandom':
         if (e.who === 'opp') return s.players[other(me)].hand.length > 0;
@@ -415,17 +435,17 @@ function sovereignAbilityUseful(s: GameState, me: PlayerId, ab: ActivatedSpec): 
   return false;
 }
 
-function botSovereignAbility(s: GameState, me: PlayerId): GameAction | null {
-  if (s.phase !== 'creation' || s.active !== me) return null;
-  const sov = sovereignOf(s, me);
-  const def = getCard(sov.cardId);
+function botChampionAbility(s: GameState, me: PlayerId): GameAction | null {
+  if (!ownMainWindow(s, me)) return null;
+  const champ = championOf(s, me);
+  const def = getCard(champ.cardId);
   const list = def.activated ?? [];
   for (let index = 0; index < list.length; index++) {
     const ab = list[index];
     if (ab.timing === 'response') continue;
-    if (ab.sacrifice) continue; // sacrifice-cost abilities never work from the Sovereign zone
-    if (ab.oncePerTurn && sov.usedThisTurn.includes(ab.name)) continue;
-    if (ab.exhaust && sov.exhausted) continue;
+    if (ab.sacrifice) continue; // sacrifice-cost abilities never work from the Champion zone
+    if (ab.oncePerTurn && champ.usedThisTurn.includes(ab.name)) continue;
+    if (ab.exhaust && champ.exhausted) continue;
     const cost = ab.essence ?? 0;
     const p = s.players[me];
     if (cost > p.essence) continue;
@@ -434,11 +454,11 @@ function botSovereignAbility(s: GameState, me: PlayerId): GameAction | null {
     if (cost > 0 && p.essence - cost < 2) {
       const pendingPlay = p.hand.some((c) => {
         const d = getCard(c.cardId);
-        return d.essence <= p.essence - cost && d.type !== 'miracle' && d.type !== 'intervention';
+        return d.essence <= p.essence - cost && d.type !== 'intervention';
       });
       if (pendingPlay) continue;
     }
-    if (!sovereignAbilityUseful(s, me, ab)) continue;
+    if (!championAbilityUseful(s, me, ab)) continue;
     // targeted abilities: pick sensible targets
     if (ab.target) {
       if (ab.target.kind === 'chosen-creature-own') {
@@ -453,22 +473,22 @@ function botSovereignAbility(s: GameState, me: PlayerId): GameAction | null {
               return (e.atk <= 2 && e.hp <= 2) || x.cardId.startsWith('TKN-') || x.markedDamage >= e.hp - 1;
             })
           : [...candidates].sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
-        if (pick) return { t: 'activate', sourceUid: sov.uid, index, targetUids: [pick.uid] };
+        if (pick) return { t: 'activate', sourceUid: champ.uid, index, targetUids: [pick.uid] };
         continue;
       }
-      if (ab.target.kind === 'chosen-creature-or-sovereign') {
+      if (ab.target.kind === 'chosen-creature-or-champion') {
         const targets = validPermTargets(s, me, ab.target)
           .map((uid) => getPerm(s, uid))
           .filter((x): x is Perm => !!x);
         const ping = ab.effects.find((e) => e.t === 'damage');
         const n = ping && 'n' in ping ? ping.n : 1;
         const killable = targets.find((x) => eff(s, x).hp - x.markedDamage <= n && eff(s, x).atk >= 2);
-        if (killable) return { t: 'activate', sourceUid: sov.uid, index, targetUids: [killable.uid] };
-        return { t: 'activate', sourceUid: sov.uid, index, targetUids: [], targetPlayer: other(me) };
+        if (killable) return { t: 'activate', sourceUid: champ.uid, index, targetUids: [killable.uid] };
+        return { t: 'activate', sourceUid: champ.uid, index, targetUids: [], targetPlayer: other(me) };
       }
       if (validPermTargets(s, me, ab.target).length === 0) continue;
     }
-    return { t: 'activate', sourceUid: sov.uid, index, targetUids: [] };
+    return { t: 'activate', sourceUid: champ.uid, index, targetUids: [] };
   }
   return null;
 }
@@ -481,15 +501,12 @@ function findCounter(
   const p = s.players[me];
   for (const c of p.hand) {
     const def = getCard(c.cardId);
-    // Miracles and Interventions are both castable in response windows
-    if (def.type !== 'intervention' && def.type !== 'miracle') continue;
+    if (def.type !== 'intervention') continue;
     if (!(def.effects ?? []).some((e) => e.t === 'counter')) continue;
-    const restr = counterTargetNeeded(def);
-    const t = target.isSpellType;
-    if (restr === 'miracle' && t !== 'miracle' && t !== 'intervention') continue;
+    void counterTargetNeeded(def);
     if (def.essence > p.essence) continue;
-    // counter big creatures, rituals, or dangerous spells
-    if (t === 'creature' && getCard(target.cardId!).essence < 5) continue;
+    // counter large creatures, rites, or dangerous spells
+    if (target.isSpellType === 'creature' && getCard(target.cardId!).essence < 4) continue;
     return { t: 'playCard', cardUid: c.uid, targetUids: [target.uid] };
   }
   return null;
@@ -497,7 +514,7 @@ function findCounter(
 
 function maybeRemovalWindow(s: GameState, me: PlayerId): GameAction | null {
   const p = s.players[me];
-  const attackers = (s.combat?.attackers ?? [])
+  const attackers = (s.battle?.attackers ?? [])
     .map((a) => getPerm(s, a.uid))
     .filter((x): x is Perm => !!x && x.controller !== me);
   if (attackers.length === 0) return null;
@@ -511,7 +528,7 @@ function maybeRemovalWindow(s: GameState, me: PlayerId): GameAction | null {
   const wardBig = wardCostFor(s, big, me);
   for (const c of p.hand) {
     const def = getCard(c.cardId);
-    if ((def.type !== 'intervention' && def.type !== 'miracle') || def.essence + wardBig > p.essence) continue;
+    if (def.type !== 'intervention' || def.essence + wardBig > p.essence) continue;
     const destroy = (def.effects ?? []).find(
       (e) =>
         e.t === 'destroy' &&
@@ -523,20 +540,37 @@ function maybeRemovalWindow(s: GameState, me: PlayerId): GameAction | null {
       const destroySpec = (destroy as { target?: TargetSpec }).target;
       const withinCost =
         !destroySpec?.maxEssenceCost || getCard(big.cardId).essence <= destroySpec.maxEssenceCost;
-      if (withinCost && bigEff.atk >= 4) {
+      if (withinCost && bigEff.atk >= 3) {
         return { t: 'playCard', cardUid: c.uid, targetUids: [big.uid] };
       }
     }
   }
-  if (bigEff.atk < 5) return null;
+  if (bigEff.atk < 4) return null;
   const ward = wardCostFor(s, big, me);
   for (const c of p.hand) {
     const def = getCard(c.cardId);
-    if ((def.type !== 'intervention' && def.type !== 'miracle') || def.essence + ward > p.essence) continue;
+    if (def.type !== 'intervention' || def.essence + ward > p.essence) continue;
     const dmg = (def.effects ?? []).find((e) => e.t === 'damage');
     if (!dmg || (dmg.target?.kind !== 'attacking-or-blocking' && dmg.target?.kind !== 'chosen-attacker')) continue;
     if ('n' in dmg && dmg.n >= bigEff.hp - big.markedDamage) {
       return { t: 'playCard', cardUid: c.uid, targetUids: [big.uid] };
+    }
+  }
+  // tempo bounce: reset an expensive attacker the hand cannot kill
+  if (getCard(big.cardId).essence >= 5) {
+    for (const c of p.hand) {
+      const def = getCard(c.cardId);
+      if (def.type !== 'intervention' || def.essence + ward > p.essence) continue;
+      const b = (def.effects ?? []).find(
+        (e) =>
+          e.t === 'bounce' &&
+          ['attacking-or-blocking', 'chosen-attacker', 'chosen-creature', 'chosen-creature-or-champion'].includes(
+            (e as { target?: TargetSpec }).target?.kind ?? '',
+          ),
+      );
+      if (b) {
+        return { t: 'playCard', cardUid: c.uid, targetUids: [big.uid] };
+      }
     }
   }
   return null;
@@ -557,7 +591,8 @@ function botPickSummonTarget(s: GameState, me: PlayerId, spec: TargetSpec): numb
       const best = [...own].sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
       return [best.uid];
     }
-    case 'chosen-creature': {
+    case 'chosen-creature':
+    case 'chosen-creature-opp': {
       const enemies = myCreatures(s, other(me));
       if (enemies.length === 0) return null;
       const best = [...enemies].sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
@@ -572,7 +607,7 @@ function botPickSummonTarget(s: GameState, me: PlayerId, spec: TargetSpec): numb
 // Attack declaration
 // ------------------------------------------------------------
 
-function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
+function botAttackers(s: GameState, me: PlayerId): BattleAssignment[] {
   const opp = other(me);
   const ready = myCreatures(s, me).filter((c) => canAttack(s, c));
   if (ready.length === 0) return [];
@@ -587,9 +622,9 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
 
   // Guard creatures must be attacked before other targets (keyword)
   if (guards.length > 0) {
-    const assignments: CombatAssignment[] = [];
+    const assignments: BattleAssignment[] = [];
     const ready2 = [...ready];
-    // pair the weakest guard with the weakest attacker; keep the rest for the Sovereign
+    // pair the weakest guard with the weakest attacker; keep the rest for the Champion
     const sortedGuards = [...guards].sort((a, b) => eff(s, a).hp - eff(s, b).hp);
     let hopeless = true;
     for (const g of sortedGuards) {
@@ -604,7 +639,7 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
       // attacking would only feed the guards: decline the attack
       return [];
     }
-    // every Guard must be attacked before anything may target the Sovereign
+    // every Guard must be attacked before anything may target the Champion
     if (assignments.length < guards.length) {
       while (raceMode && ready2.length && assignments.length < guards.length) {
         const g = sortedGuards.find((x) => !assignments.some((a) => a.target === x.uid))!;
@@ -613,7 +648,7 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
       return assignments;
     }
     for (const c of ready2) {
-      assignments.push({ uid: c.uid, target: 'sovereign' });
+      assignments.push({ uid: c.uid, target: 'champion' });
     }
     if (!raceMode) {
       // don't send the rest into a wall of blockers
@@ -625,38 +660,37 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
       });
       if (badTrade) {
         // keep only the guard-directed attacks
-        return assignments.filter((a) => a.target !== 'sovereign');
+        return assignments.filter((a) => a.target !== 'champion');
       }
     }
     return assignments;
   }
 
   // no guards: send what likely survives or matters
-  const assignments: CombatAssignment[] = [];
+  const assignments: BattleAssignment[] = [];
   // outnumber logic: a defender can block only one attacker, so when the
   // attacking board outnumbers the possible blockers, the excess attackers
-  // connect regardless — a cowardly hold-back loses the race (2026 identity
-  // rework: aggro decks stopped attacking into any blocker and games stalled)
+  // connect regardless — a cowardly hold-back loses the race
   const possibleBlockers = oppCreatures.filter((b) => !b.exhausted).length;
   const outnumber = ready.length > possibleBlockers;
   for (const c of ready) {
     if (raceMode) {
-      assignments.push({ uid: c.uid, target: 'sovereign' });
+      assignments.push({ uid: c.uid, target: 'champion' });
       continue;
     }
     const e = eff(s, c);
     const danger = oppCreatures.some((b) => {
       if (!canBlock(s, b, c)) return false;
       const be = eff(s, b);
-      // Deathtouch blockers kill this attacker outright (BUG-2026-11 made
-      // blocking Deathtouch symmetric). A trade is still fine — attacking
-      // is only 'danger' when the blocker would survive our damage: a
-      // Deathtouch wall with more Health than our Attack is untradeable.
+      // Deathtouch blockers kill this attacker outright (blocking Deathtouch
+      // is symmetric). A trade is still fine — attacking is only 'danger'
+      // when the blocker would survive our damage: a Deathtouch wall with
+      // more Health than our Attack is untradeable.
       if (hasKw(be, 'deathtouch') && be.atk >= 1) return be.hp > e.atk;
       return be.atk >= e.hp && be.hp > e.atk;
     });
     const threat = e.atk >= 6 || hasKw(e, 'trample') || hasKw(e, 'flying') || oppCreatures.length === 0;
-    if (!danger || threat || outnumber) assignments.push({ uid: c.uid, target: 'sovereign' });
+    if (!danger || threat || outnumber) assignments.push({ uid: c.uid, target: 'champion' });
   }
   return assignments;
 }
@@ -666,19 +700,19 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
 // ------------------------------------------------------------
 
 function botBlockers(s: GameState, me: PlayerId): { blockerUid: number; attackerUid: number }[] {
-  const combat = s.combat;
-  if (!combat) return [];
+  const battle = s.battle;
+  if (!battle) return [];
   const blocks: { blockerUid: number; attackerUid: number }[] = [];
   const used = new Set<number>();
-  const attackers = combat.attackers
+  const attackers = battle.attackers
     .map((a) => ({ a, perm: getPerm(s, a.uid) }))
-    .filter((x): x is { a: CombatAssignment; perm: Perm } => !!x.perm && x.perm.controller !== me);
+    .filter((x): x is { a: BattleAssignment; perm: Perm } => !!x.perm && x.perm.controller !== me);
   const myBlockers = myCreatures(s, me).filter(
     (b) => !b.exhausted && attackers.some((x) => canBlock(s, b, x.perm)),
   );
   const sorted = [...attackers].sort((x, y) => eff(s, y.perm).atk - eff(s, x.perm).atk);
   for (const { a } of sorted) {
-    if (a.target !== 'sovereign') continue; // direct guard attacks cannot be blocked
+    if (a.target !== 'champion') continue; // direct guard attacks cannot be blocked
     const attacker = getPerm(s, a.uid)!;
     const aEff = eff(s, attacker);
     const candidates = myBlockers.filter((b) => !used.has(b.uid) && canBlock(s, b, attacker));
@@ -708,12 +742,12 @@ function botBlockers(s: GameState, me: PlayerId): { blockerUid: number; attacker
 }
 
 // ------------------------------------------------------------
-// Dusk discard
+// Dusk discard (hand limit)
 // ------------------------------------------------------------
 
 function botDiscardUids(s: GameState, me: PlayerId): number[] {
   const p = s.players[me];
-  const excess = p.hand.length - 7;
+  const excess = p.hand.length - CFG.handLimit;
   const sorted = [...p.hand].sort((a, b) => {
     const da = getCard(a.cardId);
     const db = getCard(b.cardId);

@@ -4,9 +4,9 @@ import { getCard } from './registry';
 import { runEffects } from './effects';
 
 // ============================================================
-// State-based actions (spec §37):
-// 1. lethal damage  2. non-positive health  3. legendary uniqueness
-// 4. illegal attachments  5. defeat checks  6. ritual completions
+// State-based actions:
+// 1. lethal damage (unless shielded)  2. non-positive health
+// 3. legendary uniqueness  4. defeat checks  5. rite completions
 // Repeats until stable. New triggered abilities are queued on the Stack.
 // ============================================================
 
@@ -16,12 +16,14 @@ export function runSBA(s: GameState): void {
   while (changed && guard++ < 100) {
     changed = false;
 
-    // 1 & 2: creatures with lethal damage, non-positive health or Deathtouch
+    // 1 & 2: creatures with lethal damage, non-positive health or Deathtouch.
+    // Shielded creatures (Last Stand) cannot be destroyed by damage this turn.
     for (const perm of [...s.battlefield]) {
       if (perm.type !== 'creature') continue;
       if (!s.battlefield.includes(perm)) continue;
       const e = eff(s, perm);
-      if (perm.markedDamage >= e.hp || e.hp <= 0 || (perm.deathTouched && perm.markedDamage > 0)) {
+      const lethalDamage = perm.markedDamage >= e.hp || (perm.deathTouched && perm.markedDamage > 0);
+      if ((lethalDamage && !perm.shielded) || e.hp <= 0) {
         const cause = {
           by: perm.lastDamager,
           inCombat: perm.lastDamageCombat ?? false,
@@ -33,28 +35,18 @@ export function runSBA(s: GameState): void {
       }
     }
 
-    // 4: equipment pointing at a creature that left the battlefield
-    for (const equip of s.battlefield) {
-      if (equip.equipment && equip.attachedTo !== undefined) {
-        if (!getPerm(s, equip.attachedTo)) {
-          equip.attachedTo = undefined;
-          changed = true;
-        }
-      }
-    }
-
-    // 6: rituals that completed
+    // 5: rites that completed
     for (const perm of [...s.battlefield]) {
       if (!s.battlefield.includes(perm)) continue;
       const def = getCard(perm.cardId);
-      const r = def.ritual;
+      const r = def.rite;
       if (!r) continue;
       if (r.autoSac && perm.counters === 0) {
-        runRitualFinal(s, perm, r.final ?? []);
+        runRiteFinal(s, perm, r.final ?? []);
         destroyPerm(s, perm, { by: perm.controller, sacrifice: true });
         changed = true;
       } else if (r.threshold && perm.counters >= r.threshold) {
-        runRitualFinal(s, perm, r.final ?? []);
+        runRiteFinal(s, perm, r.final ?? []);
         destroyPerm(s, perm, { by: perm.controller, sacrifice: true });
         changed = true;
       }
@@ -69,22 +61,22 @@ export function runSBA(s: GameState): void {
       if (seen.has(key)) {
         log(s, `Legendary rule: the second ${def.name} is discarded.`, 'effect', perm.controller);
         s.battlefield = s.battlefield.filter((p) => p.uid !== perm.uid);
-        s.players[perm.owner].discard.push({ uid: perm.uid, cardId: perm.cardId, owner: perm.owner });
+        s.players[perm.owner].graveyard.push({ uid: perm.uid, cardId: perm.cardId, owner: perm.owner });
         changed = true;
       } else {
         seen.add(key);
       }
     }
 
-    // 5: defeat conditions
+    // 4: defeat conditions
     checkDefeat(s);
   }
 }
 
-function runRitualFinal(s: GameState, perm: Perm, effects: Effect[]): void {
+function runRiteFinal(s: GameState, perm: Perm, effects: Effect[]): void {
   if (effects.length === 0) return;
   const def = getCard(perm.cardId);
-  log(s, `${def.name} completes: ${def.ritual?.finalText ?? ''}`, 'effect', perm.controller);
+  log(s, `${def.name} completes: ${def.rite?.finalText ?? ''}`, 'effect', perm.controller);
   const item: StackItem = {
     uid: -1,
     kind: 'trigger',

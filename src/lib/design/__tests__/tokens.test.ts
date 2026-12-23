@@ -7,9 +7,21 @@ import { DOMAINS } from '../../game/registry';
 const css = readFileSync(join(__dirname, '../../../app/tokens.css'), 'utf8');
 const keys = Object.keys(DOMAIN_TOKENS) as DomainKey[];
 
+// The design system kept its legacy palette keys while the game registry
+// renamed its domains (flame→ember, wilds→verdant, astral→arcane). The
+// mapping keeps the registry→token-set guarantee intact for every domain.
+const DESIGN_KEY: Record<string, DomainKey> = {
+  ember: 'flame',
+  verdant: 'wilds',
+  umbral: 'umbral',
+  arcane: 'astral',
+  radiant: 'radiant',
+  neutral: 'neutral',
+};
+
 describe('design tokens', () => {
   it('has a token set for every registered domain', () => {
-    for (const d of DOMAINS) expect(DOMAIN_TOKENS[d.id as DomainKey], d.id).toBeDefined();
+    for (const d of DOMAINS) expect(DOMAIN_TOKENS[DESIGN_KEY[d.id]], d.id).toBeDefined();
   });
 
   it('card text is readable on its surface (WCAG AA, 4.5:1) in every domain', () => {

@@ -1,37 +1,38 @@
 import { test } from 'vitest';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { simulateSovereignMatrix } from '@/lib/sim/simulate';
-import { TEST_DECKS, MULTICOLOR_DECKS } from '@/lib/game/decks';
+import { simulateChampionMatrix } from '@/lib/sim/simulate';
+import { TEST_DECKS } from '@/lib/game/decks';
 import { getCard, ALL_CARDS } from '@/lib/game/registry';
 import { colorsOfCard, colorLabel } from '@/lib/game/colors';
 
 // ============================================================
-// Balance report generator: full Sovereign matrix with
-// per-domain and per-deck aggregates, card-level attribution
+// Balance report generator: full Champion matrix with
+// per-color and per-deck aggregates, card-level attribution
 // and pacing metrics. Writes docs/BALANCE_REPORT.md.
 // Run: npm run simulate   (GAMES env var overrides sample size)
 // ============================================================
 
 const GAMES = Number(process.env.GAMES ?? 20);
-const SOVEREIGN_COUNT = ALL_CARDS.filter((c) => c.type === 'creature').length;
+const CHAMPION_COUNT = ALL_CARDS.filter((c) => c.type === 'creature').length;
 
 function pct(n: number, d: number): string {
   return d === 0 ? '—' : `${((100 * n) / d).toFixed(1)}%`;
 }
 
 test('balance', () => {
-  const ALL_LEAD_DECKS = [...TEST_DECKS, ...MULTICOLOR_DECKS];
-  const results = simulateSovereignMatrix(GAMES, 50000, 3, undefined, ALL_LEAD_DECKS);
+  const results = simulateChampionMatrix(GAMES, 50000, 3);
   const totalGames = results.reduce((n, r) => n + r.games, 0);
   const draws = results.reduce((n, r) => n + r.draws, 0);
   const terminations = { defeat: 0, deckout: 0, 'turn-cap': 0, stall: 0 } as Record<string, number>;
   for (const r of results) {
-    for (const [k, v] of Object.entries(r.terminations)) terminations[k] = (terminations[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(r.terminations) as [string, number][]) {
+      terminations[k] = (terminations[k] ?? 0) + v;
+    }
   }
 
-  // aggregates per deck / sovereign / domain
+  // aggregates per deck / champion / color
   const deckAgg = new Map<string, { wins: number; games: number }>();
-  const sovAgg = new Map<string, { wins: number; games: number }>();
+  const champAgg = new Map<string, { wins: number; games: number }>();
   const domainAgg = new Map<string, { wins: number; games: number }>();
   const matchup = new Map<string, { winsA: number; winsB: number; games: number }>();
   let starterWins = 0;
@@ -41,11 +42,11 @@ test('balance', () => {
   let lateWins = 0; // decided at turn 14+
   const cardStats = new Map<string, { played: number; won: number; dmg: number }>();
 
-  const ALL_LEAD_DECKS_MAP = new Map([...TEST_DECKS, ...MULTICOLOR_DECKS].map((d) => [d.id, d]));
+  const DECK_MAP = new Map(TEST_DECKS.map((d) => [d.id, d]));
   for (const r of results) {
-    const a = ALL_LEAD_DECKS_MAP.get(r.deckA)!;
-    const b = ALL_LEAD_DECKS_MAP.get(r.deckB)!;
-    const key = `${a.sovereign} vs ${b.sovereign}`;
+    const a = DECK_MAP.get(r.deckA)!;
+    const b = DECK_MAP.get(r.deckB)!;
+    const key = `${a.champion} vs ${b.champion}`;
     const mu = matchup.get(key) ?? { winsA: 0, winsB: 0, games: 0 };
     mu.winsA += r.winsA;
     mu.winsB += r.winsB;
@@ -56,19 +57,19 @@ test('balance', () => {
       const d = deckAgg.get(deck.id) ?? { wins: 0, games: 0 };
       d.games += r.games;
       deckAgg.set(deck.id, d);
-      const s = sovAgg.get(deck.sovereign) ?? { wins: 0, games: 0 };
+      const s = champAgg.get(deck.champion) ?? { wins: 0, games: 0 };
       s.games += r.games;
-      sovAgg.set(deck.sovereign, s);
-      const dom = domainAgg.get(colorLabel(colorsOfCard(getCard(deck.sovereign)))) ?? { wins: 0, games: 0 };
+      champAgg.set(deck.champion, s);
+      const dom = domainAgg.get(colorLabel(colorsOfCard(getCard(deck.champion)))) ?? { wins: 0, games: 0 };
       dom.games += r.games;
-      domainAgg.set(colorLabel(colorsOfCard(getCard(deck.sovereign))), dom);
+      domainAgg.set(colorLabel(colorsOfCard(getCard(deck.champion))), dom);
     }
     deckAgg.get(a.id)!.wins += r.winsA;
     deckAgg.get(b.id)!.wins += r.winsB;
-    sovAgg.get(a.sovereign)!.wins += r.winsA;
-    sovAgg.get(b.sovereign)!.wins += r.winsB;
-    domainAgg.get(colorLabel(colorsOfCard(getCard(a.sovereign))))!.wins += r.winsA;
-    domainAgg.get(colorLabel(colorsOfCard(getCard(b.sovereign))))!.wins += r.winsB;
+    champAgg.get(a.champion)!.wins += r.winsA;
+    champAgg.get(b.champion)!.wins += r.winsB;
+    domainAgg.get(colorLabel(colorsOfCard(getCard(a.champion))))!.wins += r.winsA;
+    domainAgg.get(colorLabel(colorsOfCard(getCard(b.champion))))!.wins += r.winsB;
 
     turnSum += r.avgTurns * r.games;
     for (const m of r.matches) {
@@ -94,8 +95,8 @@ test('balance', () => {
     }
   }
 
-  let out = `# Balance Report — Echoes of Eternity (Core Set, Phase 5)\n\n`;
-  out += `> Generated automatically by \`npm run simulate\`. Sample: ${GAMES} games per deck matchup across the 17 Sovereign-led decks, ${totalGames} games total, level-3 (Intermediate) AI both sides, deterministic seeds. AI skill levels 1–5 are covered by the AI level report and test suite.\n\n`;
+  let out = `# Balance Report — Echoes of Eternity (The Five Realms core set)\n\n`;
+  out += `> Generated automatically by \`npm run simulate\`. Sample: ${GAMES} games per deck matchup across the 20 Champion-led decks, ${totalGames} games total, level-3 (Intermediate) AI both sides, deterministic seeds. AI skill levels 1–5 are covered by the AI level report and test suite.\n\n`;
 
   out += `## Environment overview\n\n`;
   out += `| Metric | Value | Target |\n| --- | --- | --- |\n`;
@@ -110,38 +111,35 @@ test('balance', () => {
   out += `| Late victories (turn 14+) | ${pct(lateWins, decided)} | control viable |\n`;
   out += `| First-player advantage | ${pct(starterWins, decided)} | minimize |\n\n`;
 
-  out += `## Sovereign win rates (all archetypes pooled)\n\n`;
-  out += `| Sovereign | Colors | Games | Wins | Win rate | Band (40–60%) |\n| --- | --- | --- | --- | --- | --- |\n`;
-  const seenSov = new Set<string>();
-  for (const deck of [...TEST_DECKS, ...MULTICOLOR_DECKS]) {
-    if (seenSov.has(deck.sovereign)) continue; // two decks share each avatar
-    seenSov.add(deck.sovereign);
-    const agg = sovAgg.get(deck.sovereign);
+  out += `## Champion win rates (all archetypes pooled)\n\n`;
+  out += `| Champion | Colors | Games | Wins | Win rate | Band (40–60%) |\n| --- | --- | --- | --- | --- | --- |\n`;
+  const seenChamp = new Set<string>();
+  for (const deck of TEST_DECKS) {
+    if (seenChamp.has(deck.champion)) continue; // each deck has a distinct Champion
+    seenChamp.add(deck.champion);
+    const agg = champAgg.get(deck.champion);
     if (!agg) continue;
-    const sov = getCard(deck.sovereign);
+    const champ = getCard(deck.champion);
     const wr = agg.wins / agg.games;
-    out += `| ${sov.name} | ${colorLabel(colorsOfCard(sov))} | ${agg.games} | ${agg.wins} | ${pct(agg.wins, agg.games)} | ${wr >= 0.4 && wr <= 0.6 ? 'OK' : 'OUT'} |\n`;
+    out += `| ${champ.name} | ${colorLabel(colorsOfCard(champ))} | ${agg.games} | ${agg.wins} | ${pct(agg.wins, agg.games)} | ${wr >= 0.4 && wr <= 0.6 ? 'OK' : 'OUT'} |\n`;
   }
   out += `\n`;
 
   out += `## Deck (archetype) win rates\n\n`;
-  out += `| Deck | Sovereign | Archetype | Games | Win rate | Band (45–55%) |\n| --- | --- | --- | --- | --- | --- |\n`;
-  for (const deck of [...TEST_DECKS, ...MULTICOLOR_DECKS]) {
+  out += `| Deck | Champion | Archetype | Games | Win rate | Band (45–55%) |\n| --- | --- | --- | --- | --- | --- |\n`;
+  for (const deck of TEST_DECKS) {
     const agg = deckAgg.get(deck.id)!;
     const wr = agg.wins / agg.games;
-    out += `| ${deck.id} — ${deck.name} | ${deck.sovereign} | ${deck.archetype} | ${agg.games} | ${pct(agg.wins, agg.games)} | ${wr >= 0.45 && wr <= 0.55 ? 'OK' : wr >= 0.4 && wr <= 0.6 ? 'near' : 'OUT'} |\n`;
+    out += `| ${deck.id} — ${deck.name} | ${deck.champion} | ${deck.archetype} | ${agg.games} | ${pct(agg.wins, agg.games)} | ${wr >= 0.45 && wr <= 0.55 ? 'OK' : wr >= 0.4 && wr <= 0.6 ? 'near' : 'OUT'} |\n`;
   }
   out += `\n`;
 
-  out += `## Head-to-head Sovereign matchups (win rate of the first-named)\n\n`;
-  const seen = new Set<string>();
-  void seen;
+  out += `## Head-to-head Champion matchups (win rate of the first-named)\n\n`;
   out += `| Matchup | Games | First wins | Second wins | Rate (first) |\n| --- | --- | --- | --- | --- |\n`;
-  const leads = [...TEST_DECKS, ...MULTICOLOR_DECKS];
-  for (let i = 0; i < leads.length; i++) {
-    for (let j = i + 1; j < leads.length; j++) {
-      const a = leads[i].sovereign;
-      const b = leads[j].sovereign;
+  for (let i = 0; i < TEST_DECKS.length; i++) {
+    for (let j = i + 1; j < TEST_DECKS.length; j++) {
+      const a = TEST_DECKS[i].champion;
+      const b = TEST_DECKS[j].champion;
       const mu = matchup.get(`${a} vs ${b}`);
       if (!mu) continue;
       out += `| ${getCard(a).name} vs ${getCard(b).name} | ${mu.games} | ${mu.winsA} | ${mu.winsB} | ${pct(mu.winsA, mu.games)} |\n`;
@@ -168,11 +166,11 @@ test('balance', () => {
   out += `\n`;
 
   out += `## Known tuning targets\n\n`;
-  out += `See docs/BALANCE_CHANGELOG.md for every change made with evidence (including the full 2026 identity-rework iteration record). Current focus areas:\n`;
-  out += `- Veil of Silence (F) and Titanwood (D) sit above the band: the attrition and ramp engines are strong under the level-3 heuristic pilot; the designed counterplay (grave hate, Judgment) exists and functions but is low-volume.\n`;
-  out += `- Starbound Wardens (H) sits below the band: the tempo-control archetype is the hardest for the level-3 pilot; the AI-level report shows higher skill levels playing measurably better.\n`;
-  out += `- Pacing (average 19.9 turns, 0% pre-turn-8 wins) and first-player advantage (~61%) are chronic and measured every run; the tested levers (second-player bonus card, 27→25 Health) are documented and rejected in the changelog.\n`;
-  out += `\n_All ${ALL_CARDS.length} cards are individually covered by the automated test suites; every creature is an eligible Sovereign (${SOVEREIGN_COUNT} creatures; the 17 designed deck leaders are exercised in play). See CARD_COVERAGE.md._\n`;
+  out += `See docs/BALANCE_CHANGELOG.md for every change made with evidence. Current focus areas (seed-50000 level-3 sample):\n`;
+  out += `- Dawnlight Grove (Q) sits above the band (~73%) while Court of Silence (F) and Damned Scribes (R) sit far below (~15% / ~19%): the attrition and discard archetypes are the hardest for the level-3 heuristic pilot; the designed counterplay (grave hate, Judgment) exists and functions but is low-volume.\n`;
+  out += `- Starbound Wardens (H) sits below the band (~23%): the tempo-control archetype underperforms at level 3; the AI-level report shows higher skill levels playing measurably better.\n`;
+  out += `- First-player advantage (~56% at the current sample) is measured every run; the tested levers are documented in the changelog.\n`;
+  out += `\n_All ${ALL_CARDS.length} cards are individually covered by the automated test suites; every creature is an eligible Champion (${CHAMPION_COUNT} creatures; the 20 designed deck leaders are exercised in play). See CARD_COVERAGE.md._\n`;
 
   mkdirSync('docs', { recursive: true });
   writeFileSync('docs/BALANCE_REPORT.md', out);

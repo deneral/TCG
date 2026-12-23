@@ -1,142 +1,105 @@
 import type { CardDef } from '../types';
+import { cardFactory, K, T } from './util';
 
 // ============================================================
-// NEUTRAL cards (9): playable in any domain deck
-// 3 creatures / 1 temple / 2 relics / 1 miracle / 1 intervention / 1 ritual
+// NEUTRAL — 20 cards (The Five Realms core set)
+// Colorless travelers, mercenaries and roadside wonders, legal in
+// every deck. Neutral offers generic utility but never replaces
+// domain strengths: no counters, weak draw, weak healing, weak
+// buffs — everything a step below the domain versions.
+// 9 creatures / 4 temples / 7 interventions.
 // ============================================================
+
+const { C, T: TP, S } = cardFactory('neutral');
 
 export const NEUTRAL_CARDS: CardDef[] = [
-  {
-    id: 'NEU-C01',
-    name: 'Wayfarer Guide',
-    type: 'creature',
-    domain: 'neutral',
+  // ---------- Creatures (9) ----------
+  C('NEU-C001', 'Borderland Scout', 1, 1, 2, 'common', '', { subtypes: ['Mortal', 'Ranger'] }),
+  C('NEU-C002', 'Wayfarer Guide', 2, 2, 3, 'common', '', { subtypes: ['Mortal', 'Ranger'] }),
+  C('NEU-C003', 'Caravan Guard', 3, 2, 4, 'common', 'Guard.', { subtypes: ['Mortal', 'Soldier'], kw: [K.guard()] }),
+  C('NEU-C004', 'Wandering Bard', 3, 2, 3, 'common', 'When summoned, heal 1.', {
     subtypes: ['Mortal'],
-    expansion: 'core',
-    essence: 2,
-    atk: 2,
-    hp: 3,
-    rarity: 'common',
-    text: '',
-    flavor: 'No sovereign owns the road.',
-  },
-  {
-    id: 'NEU-C02',
-    name: 'Hedge Knight',
-    type: 'creature',
-    domain: 'neutral',
-    subtypes: ['Mortal', 'Knight'],
-    expansion: 'core',
-    essence: 4,
-    atk: 4,
-    hp: 4,
-    rarity: 'common',
-    text: '',
-    flavor: 'Loyalty is a coin with two faces; she flips it rarely.',
-  },
-  {
-    id: 'NEU-C03',
-    name: 'Gilded Champion',
-    type: 'creature',
-    domain: 'neutral',
-    subtypes: ['Mortal', 'Champion'],
-    expansion: 'core',
-    essence: 6,
-    atk: 6,
-    hp: 7,
-    keywords: [{ id: 'ward', x: 1 }],
-    rarity: 'uncommon',
-    text: 'Ward 1.',
-  },
-  {
-    id: 'NEU-T01',
-    name: 'Crossroads Shrine',
-    type: 'temple',
-    domain: 'neutral',
-    subtypes: ['Temple'],
-    expansion: 'core',
-    essence: 3,
-    activated: [
-      {
-        name: 'bless',
-        essence: 1,
-        exhaust: true,
-        timing: 'any',
-        target: { kind: 'chosen-creature-own' },
-        effects: [
-          { t: 'buff', atk: 1, target: { kind: 'chosen' }, dur: 'dawn' },
-          { t: 'grantKw', kw: [{ id: 'haste' }], target: { kind: 'chosen' }, dur: 'dawn' },
-        ],
-        text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dawn.',
-      },
-    ],
-    rarity: 'uncommon',
-    text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dawn.',
-  },
-  {
-    id: 'NEU-R01',
-    name: 'Lucky Coin',
-    type: 'relic',
-    domain: 'neutral',
-    subtypes: ['Relic'],
-    expansion: 'core',
-    essence: 2,
-    triggers: [
-      {
-        event: 'creation',
-        effects: [{ t: 'essence', n: 1, temp: true }],
-        text: 'At your Creation, gain 1 temporary Essence.',
-      },
-    ],
-    rarity: 'common',
-    text: 'At your Creation, gain 1 temporary Essence.',
-  },
-  {
-    id: 'NEU-R02',
-    name: "Traveler's Talisman",
-    type: 'relic',
-    domain: 'neutral',
-    subtypes: ['Relic', 'Equipment'],
-    expansion: 'core',
-    essence: 2,
-    equipment: true,
-    static: { atk: 1, hp: 1, text: 'Equipped creature gets +1/+1.' },
-    activated: [
-      {
-        name: 'rearm',
-        essence: 1,
-        timing: 'creation',
-        target: { kind: 'chosen-creature-own' },
-        effects: [{ t: 'attach' }],
-        text: '1 Essence: attach to another creature you control.',
-      },
-    ],
-    rarity: 'common',
-    text: 'Equipped creature gets +1/+1. 1 Essence: attach to another creature you control.',
-  },
-  {
-    id: 'NEU-M01',
-    name: 'Purge the Profane',
-    type: 'miracle',
-    domain: 'neutral',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 3,
-    effects: [{ t: 'destroyPerm', target: { kind: 'chosen-permanent' } }],
-    rarity: 'uncommon',
-    text: 'Destroy target Temple, Relic or Ritual.',
-  },
-  {
-    id: 'NEU-I01',
-    name: 'Unraveling',
-    type: 'intervention',
-    domain: 'neutral',
-    subtypes: ['Intervention'],
-    expansion: 'core',
-    essence: 4,
-    effects: [{ t: 'counter' }],
-    counterRestriction: 'any',
-    rarity: 'rare',
-    text: 'Counter target spell on the stack.',
-  },
+    triggers: [{ event: 'summoned', effects: [{ t: 'heal', n: 1, who: 'self' }], text: 'When summoned, heal 1.' }],
+  }),
+  C('NEU-C005', 'Hedge Knight', 4, 4, 4, 'common', '', { subtypes: ['Mortal', 'Knight'] }),
+  C('NEU-C006', 'Gilded Mercenary', 5, 5, 4, 'uncommon', '', { subtypes: ['Mortal', 'Knight'] }),
+  C('NEU-C007', 'Stone Sentinel', 5, 4, 6, 'uncommon', 'Guard.', { subtypes: ['Construct'], kw: [K.guard()] }),
+  C('NEU-C008', 'Gilded Champion', 6, 6, 7, 'uncommon', 'Ward 1.', { subtypes: ['Mortal', 'Knight', 'Champion'], kw: [K.ward(1)] }),
+  C('NEU-C009', 'Colossus of the Crossroads', 7, 6, 7, 'rare', 'Ward 1.', { subtypes: ['Construct', 'Titan'], kw: [K.ward(1)] }),
+
+  // ---------- Temples (4) ----------
+  TP('NEU-T001', 'Crossroads Shrine', 3, 'uncommon', '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dusk.', {
+    subtypes: ['Shrine'],
+    activated: [{
+      name: 'Blessing of the Road',
+      essence: 1,
+      exhaust: true,
+      timing: 'any',
+      target: T.ownCreature(),
+      effects: [
+        { t: 'buff', atk: 1, target: T.chosen(), dur: 'dusk' },
+        { t: 'grantKw', kw: [K.haste()], target: T.chosen(), dur: 'dusk' },
+      ],
+      text: '1 Essence, exhaust: target creature you control gets +1 Attack and Haste until Dusk.',
+    }],
+  }),
+  TP('NEU-T002', 'Crossroads Observatory', 3, 'uncommon', 'Once per turn, pay 1 Essence: draw a card, then discard a card.', {
+    subtypes: ['Tower'],
+    activated: [{
+      name: 'Star Charts',
+      essence: 1,
+      oncePerTurn: true,
+      timing: 'any',
+      effects: [
+        { t: 'draw', n: 1, who: 'self' },
+        { t: 'discardWorst', n: 1 },
+      ],
+      text: 'Once per turn, pay 1 Essence: draw a card, then discard a card.',
+    }],
+  }),
+  TP('NEU-T003', 'Wayside Inn', 3, 'common', 'Once per turn, pay 1 Essence: heal 1.', {
+    subtypes: ['Holding'],
+    activated: [{
+      name: 'A Warm Meal',
+      essence: 1,
+      oncePerTurn: true,
+      timing: 'any',
+      effects: [{ t: 'heal', n: 1, who: 'self' }],
+      text: 'Once per turn, pay 1 Essence: heal 1.',
+    }],
+  }),
+  TP('NEU-T004', 'Mercenary Outpost', 4, 'uncommon', 'Once per turn, pay 2 Essence: create a 1/1 Spirit creature.', {
+    subtypes: ['Holding'],
+    activated: [{
+      name: 'Hire a Blade',
+      essence: 2,
+      oncePerTurn: true,
+      timing: 'dawn',
+      effects: [{ t: 'token', n: 1, atk: 1, hp: 1, subtypes: ['Spirit'], name: 'Spirit', token: 'TKN-SPIRIT' }],
+      text: 'Once per turn, pay 2 Essence: create a 1/1 Spirit creature.',
+    }],
+  }),
+
+  // ---------- Interventions (7) ----------
+  S('NEU-S001', 'Roadside Repast', 2, 'common', 'Heal 2.', {
+    effects: [{ t: 'heal', n: 2, who: 'self' }],
+  }),
+  S('NEU-S002', 'Traveler\u2019s Resolve', 2, 'common', 'Target creature gets +0/+2 until Dusk.', {
+    effects: [{ t: 'buff', hp: 2, target: T.anyCreature(), dur: 'dusk' }],
+  }),
+  S('NEU-S003', 'Sharpened Steel', 2, 'common', 'Target creature gets +1/+1 permanently.', {
+    effects: [{ t: 'buff', atk: 1, hp: 1, target: T.anyCreature(), dur: 'perm' }],
+  }),
+  S('NEU-S004', 'Purge the Profane', 3, 'uncommon', 'Destroy target Temple or Rite.', {
+    effects: [{ t: 'destroyPerm', target: T.anyPermanent() }],
+  }),
+  S('NEU-S005', 'Scout the Path', 3, 'common', 'Draw a card.', {
+    effects: [{ t: 'draw', n: 1, who: 'self' }],
+  }),
+  S('NEU-S006', 'Second Wind', 3, 'uncommon', 'Heal 4.', {
+    effects: [{ t: 'heal', n: 4, who: 'self' }],
+  }),
+  S('NEU-S007', 'Fortunate Bargain', 2, 'common', 'Gain 1 temporary Essence.', {
+    effects: [{ t: 'essence', n: 1, temp: true }],
+  }),
 ];

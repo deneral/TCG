@@ -1,39 +1,45 @@
 // ============================================================
-// Echoes of Eternity — core type definitions
+// Echoes of Eternity — core type definitions (The Five Realms)
 // All numerical balance values live in constants.ts (configurable).
-// Terminology: Essence (the single resource), Sovereign (player
-// identity — any creature card commanding from the Sovereign zone).
+// Terminology (2026 core-set rework): Essence (the single resource),
+// Champion (player identity — any creature card commanding from the
+// Champion zone), Dawn / Battle / Dusk (the three phases),
+// Intervention (the unified spell type), Graveyard (the discard
+// pile), Rite (the countdown-permanent type).
 //
-// Phase 5 rules (docs/PHASE5_IMPLEMENTATION_REPORT.md):
-//  - Decks are exactly 39 main-deck cards + 1 Sovereign creature.
+// Core-set rules:
+//  - Decks are exactly 39 main-deck cards + 1 Champion creature.
 //  - A card is legal when it shares at least one color with the
-//    Sovereign (Neutral/colorless cards are legal everywhere).
-//  - Essence is the only resource; there are no Echoes.
+//    Champion (Neutral/colorless cards are legal everywhere).
+//  - Essence is the only resource.
+//  - Any card playable during Dawn is also playable during Dusk.
 // ============================================================
 
 export type PlayerId = 0 | 1;
 
 /** The five primary domains + neutral (data-driven, see registry.ts). */
-export type DomainId = 'flame' | 'wilds' | 'umbral' | 'astral' | 'radiant' | 'neutral';
+export type DomainId = 'ember' | 'verdant' | 'umbral' | 'arcane' | 'radiant' | 'neutral';
 
 /**
  * The five colors. Every card carries one or more of them (see
  * `colorsOfCard` in colors.ts); a card is legal in a deck when it
- * shares at least one color with the deck's Sovereign. Neutral
+ * shares at least one color with the deck's Champion. Neutral
  * (colorless) cards carry no color and are legal in every deck.
  */
-export type ColorId = 'flame' | 'wilds' | 'umbral' | 'astral' | 'radiant';
+export type ColorId = 'ember' | 'verdant' | 'umbral' | 'arcane' | 'radiant';
 
 /** Stable display/serialization order of the five colors. */
-export const COLOR_IDS: readonly ColorId[] = ['flame', 'wilds', 'umbral', 'astral', 'radiant'];
+export const COLOR_IDS: readonly ColorId[] = ['ember', 'verdant', 'umbral', 'arcane', 'radiant'];
 
+/**
+ * The four collectible card types of the core set. There are no
+ * Relics and no Miracles: every spell is an Intervention.
+ */
 export type CardType =
   | 'creature'
   | 'temple'
-  | 'relic'
-  | 'miracle'
   | 'intervention'
-  | 'ritual';
+  | 'rite';
 
 export type KeywordId =
   | 'trample'
@@ -45,7 +51,8 @@ export type KeywordId =
   | 'lifelink'
   | 'deathtouch'
   | 'guard'
-  | 'ward';
+  | 'ward'
+  | 'cannotBlock';
 
 /** Ward X carries a value; others are flags. */
 export interface Keyword {
@@ -54,7 +61,7 @@ export interface Keyword {
 }
 
 export const KEYWORD_TEXT: Record<KeywordId, string> = {
-  trample: 'Trample — excess combat damage passes through blockers to the defending Sovereign.',
+  trample: 'Trample — excess combat damage passes through blockers to the defending Champion.',
   flying: 'Flying — can only be blocked by Flying or Reach creatures.',
   reach: 'Reach — can block Flying creatures.',
   vigilance: 'Vigilance — does not exhaust when attacking.',
@@ -64,6 +71,7 @@ export const KEYWORD_TEXT: Record<KeywordId, string> = {
   deathtouch: 'Deathtouch — any positive combat damage dealt to a creature destroys it.',
   guard: 'Guard — opponents must attack this creature if able, before other legal targets.',
   ward: 'Ward — opponents must pay X Essence when targeting this permanent with a spell or ability.',
+  cannotBlock: 'Cannot block — this creature can never be declared as a blocker.',
 };
 
 // ------------------------------------------------------------
@@ -77,11 +85,11 @@ export interface DomainDef {
   mechanics: string[];
   /** UI accent color per domain (shared design system) */
   color: string;
-  sigil: 'flame' | 'wilds' | 'umbral' | 'astral' | 'radiant' | 'neutral';
+  sigil: 'ember' | 'verdant' | 'umbral' | 'arcane' | 'radiant' | 'neutral';
 }
 
 export interface ExpansionDef {
-  id: string; // stable identifier ('core', 'hollowgreen', ...)
+  id: string; // stable identifier ('core', ...)
   name: string;
   description: string;
   /** whether the expansion currently has cards implemented */
@@ -99,15 +107,17 @@ export type TargetKind =
   | 'chosen-creature' // any creature on the battlefield
   | 'chosen-creature-opp'
   | 'chosen-creature-own'
-  | 'chosen-creature-or-sovereign' // creature or a player's Sovereign
+  | 'chosen-creature-or-champion' // creature or a player's Champion
   | 'attacking-or-blocking'
   | 'chosen-attacker'
-  | 'chosen-permanent-opp' // temple / relic / ritual of an opponent
-  | 'chosen-permanent' // any temple / relic / ritual
+  | 'chosen-permanent-opp' // temple / rite of an opponent
+  | 'chosen-permanent' // any temple / rite
   | 'event' // the creature that caused a trigger (captured at trigger time)
   | 'chosen' // the uid(s) chosen when this spell/ability was put on the stack
-  | 'opp-sovereign'
-  | 'self-sovereign';
+  | 'auto-strongest-opp' // resolved at effect time: strongest opposing creatures
+  | 'auto-weakest-own' // resolved at effect time: your weakest creature (sacrifice costs)
+  | 'opp-champion'
+  | 'self-champion';
 
 export interface TargetSpec {
   kind: TargetKind;
@@ -122,20 +132,29 @@ export interface TargetSpec {
 // Effects — the reusable mechanic vocabulary (data-driven cards)
 // ------------------------------------------------------------
 
-export type Dur = 'dawn' | 'perm';
+/** Durations: 'dusk' expires at the end of the current turn;
+ * 'next-dusk' survives one cleanup and expires at the end of the
+ * NEXT turn; 'perm' lasts forever. */
+export type Dur = 'dusk' | 'next-dusk' | 'perm';
 
 export type Effect =
   | { t: 'damage'; n: number; target: TargetSpec }
-  | { t: 'damageSovereign'; n: number; who: 'opp' | 'self' }
+  | { t: 'damageChampion'; n: number; who: 'opp' | 'self' }
   | { t: 'damageAllCreatures'; n: number; who: 'opp' | 'all' }
+  | { t: 'damageAttackers'; n: number; who: 'opp' | 'all' }
   | { t: 'buff'; atk?: number; hp?: number; target: TargetSpec; dur: Dur }
-  | { t: 'buffOwn'; atk?: number; hp?: number; grantKw?: Keyword[]; dur: Dur; subtypes?: string[] }
+  | { t: 'buffOwn'; atk?: number; hp?: number; grantKw?: Keyword[]; dur: Dur; subtypes?: string[]; excludeEvent?: boolean }
+  | { t: 'buffAttackers'; atk: number; dur: Dur }
   | { t: 'grantKw'; kw: Keyword[]; target: TargetSpec; dur: Dur }
+  | { t: 'shieldOwn' } // your creatures cannot be destroyed by damage until Dusk
+  | { t: 'exhaust'; target: TargetSpec } // exhaust a creature; it will not ready at its controller's next Dawn
+  | { t: 'deathMark'; n: number; target: TargetSpec } // when the target dies this turn, deal n damage to the opposing Champion
+  | { t: 'cleanDamage'; target: TargetSpec } // remove all marked damage from target
   | { t: 'destroy'; target: TargetSpec }
   | { t: 'destroyPerm'; target: TargetSpec }
-  | { t: 'bounce'; target: TargetSpec }
+  | { t: 'bounce'; target: TargetSpec; n?: number } // n>1 only with auto-strongest-opp
   | { t: 'exile'; target: TargetSpec }
-  | { t: 'exileDiscard'; n: number; who: 'self' | 'opp' } // exile up to n creature cards from a discard pile
+  | { t: 'exileGraveyard'; n: number; who: 'self' | 'opp' } // exile up to n creature cards from a Graveyard
   | { t: 'sacrifice'; target: TargetSpec }
   | { t: 'draw'; n: number; who: 'self' | 'opp' }
   | { t: 'discardRandom'; n: number; who: 'self' | 'opp' }
@@ -143,15 +162,14 @@ export type Effect =
   | { t: 'heal'; n: number; who: 'self' | 'opp' }
   | { t: 'token'; n: number; atk: number; hp: number; subtypes: string[]; kw?: Keyword[]; name: string; token?: string }
   | { t: 'essence'; n: number; temp: boolean }
-  | { t: 'counter' } // counter a spell on the stack (chosen at cast time)
-  | { t: 'returnFromDiscard'; to: 'hand' | 'battlefield'; maxEssence: number; pick: 'auto-best' | 'choice' }
-  | { t: 'selfToHand' } // return this card (it is in the discard pile) to its owner's hand
-  | { t: 'attach' } // attach this equipment to the ability's chosen creature
-  | { t: 'addCounter'; n: number } // put n counters on this ritual
-  | { t: 'removeCounter'; n: number }; // remove n counters from this ritual
+  | { t: 'counter' } // counter an Intervention on the stack (chosen at cast time)
+  | { t: 'returnFromGraveyard'; to: 'hand' | 'battlefield'; maxEssence: number; pick: 'auto-best' | 'choice'; n?: number }
+  | { t: 'selfToHand' } // return this card (it is in the Graveyard) to its owner's hand
+  | { t: 'addCounter'; n: number } // put n counters on this rite
+  | { t: 'removeCounter'; n: number }; // remove n counters from this rite
 
 // ------------------------------------------------------------
-// Triggers / activated abilities / statics / rituals
+// Triggers / activated abilities / statics / rites
 // ------------------------------------------------------------
 
 export type TriggerEvent =
@@ -159,15 +177,17 @@ export type TriggerEvent =
   | 'died' // this permanent was destroyed
   | 'attacked' // this creature was declared as attacker
   | 'blocked' // this creature was declared as blocker
+  | 'survivedCombat' // this creature took combat damage and lived
   | 'combatKill' // this creature destroyed an opposing creature in combat
   | 'anyCombatKill' // any creature you control destroyed a creature in combat
-  | 'dealtDamageToSovereign' // this creature dealt combat damage to a Sovereign
+  | 'dealtDamageToChampion' // this creature dealt combat damage to a Champion
   | 'allyDied' // another creature you control was destroyed
   | 'enemyCreatureDied' // a creature an opponent controls was destroyed
+  | 'anyCreatureDied' // any creature (either side, other than this permanent) was destroyed
   | 'allySummoned' // you summoned another creature
-  | 'miracleCast' // you cast a Miracle
-  | 'creation' // at the start of your Creation (turn beginning)
-  | 'dawn' // at your Dawn (turn ending)
+  | 'interventionCast' // you cast an Intervention (the unified spell-cast event)
+  | 'dawn' // at the start of your Dawn (turn beginning)
+  | 'dusk' // at your Dusk (turn ending)
   | 'attackDeclared2'; // you declared an attack with 2+ creatures
 
 export interface TriggerSpec {
@@ -175,51 +195,55 @@ export interface TriggerSpec {
   effects: Effect[];
   oncePerTurn?: boolean;
   /**
-   * Phase 5 Sovereign zone: when true this trigger is explicitly designed to
-   * function while the card is a player's Sovereign (it fires from the
-   * Sovereign zone for the controlling player). Without the flag,
-   * battlefield-dependent triggers never fire for a Sovereign — the card never
+   * Champion zone: when true this trigger is explicitly designed to
+   * function while the card is a player's Champion (it fires from the
+   * Champion zone for the controlling player). Without the flag,
+   * battlefield-dependent triggers never fire for a Champion — the card never
    * enters, leaves or acts on the battlefield.
    */
-  sovereignZone?: boolean;
+  championZone?: boolean;
   /** optional additional cost; engine pays automatically when affordable (auto-yes) */
   costEssence?: number;
   /** firing condition, checked against game state */
-  cond?: 'creatureDestroyedThisTurn' | 'control3Creatures' | 'discardHasCreature' | 'none';
+  cond?: 'creatureDestroyedThisTurn' | 'control3Creatures' | 'graveyardHasCreature' | 'summonedCost4' | 'summonedHasHaste' | 'none';
   text: string;
 }
 
 export interface ActivatedSpec {
   name: string;
-  /** Essence is the only resource (Phase 5): every cost is Essence. */
+  /** Essence is the only resource: every cost is Essence. */
   essence?: number;
   exhaust?: boolean; // requires exhausting the source (not usable while sick)
   sacrifice?: boolean; // sacrifice the source as an additional cost
   oncePerTurn?: boolean;
-  /** creation: only during your own Creation. response: any response window. any: both. */
-  timing: 'creation' | 'response' | 'any';
+  /** dawn: only during your own Dawn or Dusk window. response: any response window. any: both. */
+  timing: 'dawn' | 'response' | 'any';
   target?: TargetSpec;
   effects: Effect[];
   text: string;
 }
 
-/** Passive static bonuses granted by temples / relics / equipment — and,
- *  since Phase 5, by a player's Sovereign while it commands from the
- *  Sovereign zone. */
+/** Passive static bonuses granted by temples — and, since the
+ * Champion-zone rework, by a player's Champion while it commands
+ * from the Champion zone. */
 export interface StaticSpec {
   atk?: number;
   hp?: number;
   /** restrict to creatures with one of these subtypes */
   subtypes?: string[];
+  /** restrict to creatures with one of these keywords */
+  hasKw?: KeywordId[];
   /** keywords granted to affected creatures */
   grantKw?: Keyword[];
   text: string;
 }
 
-export interface RitualSpec {
+/** Rite spec — the countdown-permanent card type. */
+export interface RiteSpec {
   model: 'countdown' | 'condition' | 'activation';
   counters: number; // initial counters placed on entry
-  interval?: 'creation' | 'dawn'; // countdown tick: turn start or turn end
+  /** countdown tick: at the controller's Dawn (turn start) or Dusk (turn end) */
+  interval?: 'dawn' | 'dusk';
   threshold?: number; // activation model: complete when counters reach this
   autoSac?: boolean; // sacrifice as soon as counters reach 0
   final?: Effect[]; // effects on completion
@@ -233,7 +257,7 @@ export interface RitualSpec {
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
 export interface CardDef {
-  id: string; // unique, e.g. 'FLM-C01' (legacy prefixes WAR/NAT/DEA/NEU are stable)
+  id: string; // unique, e.g. 'EMB-C001' (EMB/VRD/UMB/ARC/RAD/MUL/NEU prefixes)
   name: string;
   type: CardType;
   domain: DomainId;
@@ -241,26 +265,27 @@ export interface CardDef {
    * The card's color(s). When omitted, the color is derived from `domain`
    * (Neutral cards are colorless). Multicolor cards list every color here;
    * a card is legal in a deck when it shares AT LEAST ONE color with the
-   * deck's Sovereign — partial matches are allowed.
+   * deck's Champion — partial matches are allowed.
    */
   colors?: ColorId[];
   subtypes: string[];
   /** expansion the card belongs to (registry-driven, data-defined sets) */
   expansion: string;
   legendary?: boolean;
-  equipment?: boolean; // relic subtype: attaches to a creature
   essence: number;
   atk?: number;
   hp?: number;
   keywords?: Keyword[];
-  /** spell effects (miracles, interventions) */
+  /** Intervention spell effects */
   effects?: Effect[];
-  /** which spells this counter-effect may target on the stack */
-  counterRestriction?: 'miracle' | 'intervention' | 'any';
+  /** optional play-time condition (checked before the spell goes on the stack) */
+  castCond?: 'control3Creatures' | 'needOwnCreature';
+  /** which spells this counter-effect may target on the stack (unified: Interventions only) */
+  counterRestriction?: 'any';
   triggers?: TriggerSpec[];
   activated?: ActivatedSpec[];
   static?: StaticSpec;
-  ritual?: RitualSpec;
+  rite?: RiteSpec;
   rarity: Rarity;
   text: string;
   flavor?: string;
@@ -275,26 +300,26 @@ export interface CardDef {
 }
 
 // ------------------------------------------------------------
-// The Sovereign zone (Phase 5)
+// The Champion zone
 // ------------------------------------------------------------
 //
-// Any creature card may be selected as a Sovereign. The Sovereign never
+// Any creature card may be selected as a Champion. The Champion never
 // enters the battlefield: it commands from a dedicated zone, its static
 // (passive) effects are permanently active for its controller, and its
 // activated abilities are usable as though the creature were on the
-// battlefield (normal costs, timing and restrictions). Sovereigns cannot
+// battlefield (normal costs, timing and restrictions). Champions cannot
 // attack, block, be sacrificed, destroyed, exiled, damaged, targeted or
 // otherwise affected by ordinary battlefield interactions.
 
-/** Runtime state of a player's Sovereign in the command zone. */
-export interface SovereignState {
+/** Runtime state of a player's Champion in the command zone. */
+export interface ChampionState {
   /** the creature card commanding the deck (never also in the 39-card main deck) */
   cardId: string;
   /** synthetic uid — ability stack items reference it; it is NEVER a battlefield perm */
   uid: number;
-  /** Sovereign-exhaustion (paid as an ability cost), clears at turn start */
+  /** Champion-exhaustion (paid as an ability cost), clears at turn start */
   exhausted: boolean;
-  /** once-per-turn trackers for sovereign abilities */
+  /** once-per-turn trackers for champion abilities */
   usedThisTurn: string[];
 }
 
@@ -315,17 +340,15 @@ export interface TempBuff {
   dur: Dur;
 }
 
-/** A permanent on the battlefield (creature, temple, relic, ritual). */
+/** A permanent on the battlefield (creature, temple, rite). */
 export interface Perm {
   uid: number;
   cardId: string;
   owner: PlayerId;
   controller: PlayerId;
-  type: 'creature' | 'temple' | 'relic' | 'ritual';
+  type: 'creature' | 'temple' | 'rite';
   subtypes: string[];
   legendary: boolean;
-  equipment: boolean;
-  attachedTo?: number; // uid of equipped creature
   baseAtk: number;
   baseHp: number;
   markedDamage: number;
@@ -340,6 +363,12 @@ export interface Perm {
   lastDamageCombat?: boolean;
   lastCombatSource?: number; // uid of creature that dealt lethal combat damage
   deathTouched?: boolean; // received positive Deathtouch damage this turn
+  /** cannot be destroyed by damage until Dusk (Last Stand) */
+  shielded?: boolean;
+  /** will not ready at its controller's next Dawn (Temporal Snare) */
+  stunNextDawn?: boolean;
+  /** pending Bloodbrand mark: deal dmg to the opposing Champion when this dies this turn */
+  deathMark?: { by: PlayerId; dmg: number };
 }
 
 export interface StackItem {
@@ -350,30 +379,31 @@ export interface StackItem {
   cardId?: string;
   cardUid?: number; // hand uid of the spell being cast
   castCard?: CardInstance; // the card itself while the spell is on the stack
-  sourceUid?: number; // battlefield uid — or Sovereign uid for sovereign abilities
-  /** true when sourceUid is a Sovereign-zone uid (UI styling, immunity checks) */
-  fromSovereign?: boolean;
+  sourceUid?: number; // battlefield uid — or Champion uid for champion abilities
+  /** true when sourceUid is a Champion-zone uid (UI styling, immunity checks) */
+  fromChampion?: boolean;
   targetUids: number[]; // permanent uids (or stack uids for counters)
-  targetPlayer?: PlayerId; // Sovereign target for creature-or-Sovereign spells
+  targetPlayer?: PlayerId; // Champion target for creature-or-Champion spells
   effects: Effect[];
   isSpellType?: CardType;
 }
 
-export interface CombatAssignment {
+export interface BattleAssignment {
   uid: number; // attacking creature
-  target: number | 'sovereign'; // 'sovereign' or blocker creature uid (Guard target)
+  target: number | 'champion'; // 'champion' or blocker creature uid (Guard target)
 }
 
-export interface CombatState {
-  attackers: CombatAssignment[];
+export interface BattleState {
+  attackers: BattleAssignment[];
   blocks: Record<number, number>; // blocker uid -> attacker uid
   order: Record<number, number[]>; // attacker uid -> blocker uids in damage order
 }
 
-// The turn has three phases: Creation → Combat → Dawn (turn ending).
-export type Phase = 'creation' | 'combat' | 'dawn' | 'gameover';
-export type CombatStep =
-  | 'before-combat'
+/** The turn has three phases — Dawn, Battle, Dusk — plus the
+ * opening mulligan and the terminal state. */
+export type Phase = 'mulligan' | 'dawn' | 'battle' | 'dusk' | 'gameover';
+export type BattleStep =
+  | 'before-battle'
   | 'declare-attackers'
   | 'attackers-response'
   | 'declare-blockers'
@@ -381,33 +411,35 @@ export type CombatStep =
   | 'first-strike'
   | 'pre-normal-damage'
   | 'normal-damage'
-  | 'post-combat';
+  | 'post-battle';
 
 export interface LogEntry {
   turn: number;
   player?: PlayerId;
   text: string;
-  kind: 'phase' | 'action' | 'combat' | 'effect' | 'life' | 'error';
+  kind: 'phase' | 'action' | 'battle' | 'effect' | 'life' | 'error';
 }
 
 /** Pending decision the engine waits for. */
 export interface Pending {
-  kind: 'priority' | 'attackers' | 'blockers' | 'discard-dawn';
+  kind: 'priority' | 'attackers' | 'blockers' | 'discard-dusk' | 'mulligan';
   player: PlayerId;
   prompt: string;
   cardUids?: number[];
+  /** mulligan: the Health cost of taking another redraw */
+  mulliganCost?: number;
 }
 
 export interface PlayerStats {
   essenceSpent: number;
   essenceTotal: number;
-  sovereignAbilities: number;
+  championAbilities: number;
   cardsDrawn: number;
   creaturesLost: number;
   creaturesKilled: number;
   spellsCast: number;
   interventionsCast: number;
-  damageDealtToSovereign: number;
+  damageDealtToChampion: number;
 }
 
 export interface MatchReport {
@@ -415,14 +447,16 @@ export interface MatchReport {
   startingPlayer: PlayerId;
   turns: number;
   finalHealth: [number, number];
+  /** mulligans taken by each player during the opening */
+  mulligans: [number, number];
   stats: [PlayerStats, PlayerStats];
   keyEvents: { turn: number; text: string }[];
 }
 
 export interface PlayerState {
   id: PlayerId;
-  /** the Sovereign: any creature card, commanding from the Sovereign zone */
-  sovereign: SovereignState;
+  /** the Champion: any creature card, commanding from the Champion zone */
+  champion: ChampionState;
   health: number;
   /** number of own turns taken — maximum Essence = ESSENCE_CURVE(dawns) */
   dawns: number;
@@ -431,10 +465,14 @@ export interface PlayerState {
   tempEssence: number;
   deck: CardInstance[];
   hand: CardInstance[];
-  discard: CardInstance[];
+  graveyard: CardInstance[];
   exile: CardInstance[];
   passed: boolean;
   lost: boolean;
+  /** mulligans taken during the opening (escalating Health cost) */
+  mulligans: number;
+  /** mulligan decision finished (kept the hand) */
+  mulliganKept: boolean;
 }
 
 export interface GameState {
@@ -442,11 +480,11 @@ export interface GameState {
   turn: number;
   active: PlayerId;
   phase: Phase;
-  /** combat sub-steps; turn-start/dawn-* mark automatic upkeep inside creation/dawn */
-  step?: CombatStep | 'turn-start' | 'dawn-window' | 'dawn-end' | 'dawn-hand';
+  /** battle sub-steps; turn-start/dusk-* mark automatic upkeep inside dawn/dusk */
+  step?: BattleStep | 'turn-start' | 'dusk-window' | 'dusk-end' | 'dusk-hand';
   stack: StackItem[];
   battlefield: Perm[];
-  combat?: CombatState;
+  battle?: BattleState;
   log: LogEntry[];
   rngSeed: number;
   uidCounter: number;
@@ -462,6 +500,8 @@ export interface GameState {
     vsAi: boolean;
     /** simulations run silent (no log writes) and mutate state in place */
     silent?: boolean;
+    /** skip the opening mulligan phase entirely (fast simulations) */
+    noMulligan?: boolean;
   };
 }
 
@@ -483,23 +523,26 @@ export type GameAction =
       sourceUid: number;
       index: number;
       targetUids: number[];
-      /** Sovereign target for creature-or-Sovereign abilities (Phase 5) */
+      /** Champion target for creature-or-Champion abilities */
       targetPlayer?: PlayerId;
     }
-  | { t: 'attackers'; attacks: CombatAssignment[] }
+  | { t: 'attackers'; attacks: BattleAssignment[] }
   | { t: 'blockers'; blocks: { blockerUid: number; attackerUid: number }[] }
-  | { t: 'discard-dawn'; cardUids: number[] }
+  | { t: 'discard-dusk'; cardUids: number[] }
+  | { t: 'mulligan'; player: PlayerId; take: boolean }
   | { t: 'proceed' };
 
 export interface GameConfig {
   deckA: string[]; // the 39 main-deck card ids for player 0
   deckB: string[]; // the 39 main-deck card ids for player 1
-  /** Sovereign creature card ids (validated: must be creatures) */
-  sovereignA: string;
-  sovereignB: string;
+  /** Champion creature card ids (validated: must be creatures) */
+  championA: string;
+  championB: string;
   seed: number;
   startingPlayer?: PlayerId | 'random';
   humanPlayer: PlayerId;
   vsAi: boolean;
   silent?: boolean;
+  /** skip the opening mulligan phase entirely (fast simulations) */
+  noMulligan?: boolean;
 }

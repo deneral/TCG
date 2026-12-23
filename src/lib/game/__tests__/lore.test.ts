@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ALL_CARDS } from '../registry';
 import { REGIONS, FACTIONS, SPECIES, CHARACTERS, PLANE, REGION_MAP, FACTION_MAP, CARD_LORE } from '../lore';
 
-describe('Shattered Realms lore database', () => {
+describe('Elarion lore database', () => {
   it('every registered card has lore, a plane and an illustration brief', () => {
     for (const c of ALL_CARDS) {
       expect(CARD_LORE[c.id], c.id).toBeDefined();
@@ -17,6 +17,13 @@ describe('Shattered Realms lore database', () => {
   });
 
   it('cards only use regions and factions matching their colors (or neutral)', () => {
+    // Documented cross-domain flavor exceptions: lore deliberately set in
+    // another domain's lands (kept in lore.ts by design). The list is
+    // exhaustive — any NEW mismatch fails this test.
+    const crossDomainLore: Record<string, string> = {
+      'UMB-R002': 'Rite of the Forgotten — an umbral rite performed among the Arcane Archivists',
+      'RAD-S006': 'Funeral Light — a radiant rite performed in the Umbral Barrow Downs',
+    };
     for (const c of ALL_CARDS) {
       const r = REGION_MAP[c.region!];
       const f = FACTION_MAP[c.faction!];
@@ -24,20 +31,27 @@ describe('Shattered Realms lore database', () => {
       // may draw on any of their colors' regions) plus neutral
       const colors = c.colors ?? (c.domain !== 'neutral' ? [c.domain] : []);
       const allowed = [...colors, 'neutral'];
+      if (crossDomainLore[c.id]) {
+        // exception cards must still reference real regions/factions — just
+        // not their own domain's
+        expect(r, c.id).toBeDefined();
+        expect(f, c.id).toBeDefined();
+        continue;
+      }
       expect(allowed, `${c.id} region ${c.region}`).toContain(r.domain);
       expect(allowed, `${c.id} faction ${c.faction}`).toContain(f.domain);
     }
   });
 
-  it('lore ids are unique and every domain has regions, factions and a Sovereign character', () => {
+  it('lore ids are unique and every domain has regions, factions and a Champion character', () => {
     for (const list of [REGIONS, FACTIONS, SPECIES, CHARACTERS]) {
       expect(new Set(list.map((x) => x.id)).size).toBe(list.length);
     }
-    for (const d of ['flame', 'wilds', 'umbral', 'astral', 'radiant'] as const) {
+    for (const d of ['ember', 'verdant', 'umbral', 'arcane', 'radiant'] as const) {
       expect(REGIONS.filter((r) => r.domain === d).length).toBeGreaterThanOrEqual(4);
       expect(FACTIONS.filter((f) => f.domain === d).length).toBeGreaterThanOrEqual(3);
     }
-    // Phase 5: Sovereigns are creature cards; prismatic multicolor cards
+    // Phase 5: Champions are creature cards; prismatic multicolor cards
     // carry full lore entries like every other card
     expect(ALL_CARDS.filter((c) => (c.colors ?? []).length >= 2).length).toBeGreaterThanOrEqual(7);
   });

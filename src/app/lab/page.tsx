@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import { useState } from 'react';
 import { TEST_DECKS } from '@/lib/game/decks';
-import { simulateSeries, simulateRoundRobin, simulateSovereignMatrix, type SeriesResult } from '@/lib/sim/simulate';
+import { simulateSeries, simulateRoundRobin, simulateChampionMatrix, type SeriesResult } from '@/lib/sim/simulate';
 import { DomainSigil } from '@/components/CardView';
 import { getCard } from '@/lib/game/registry';
 import { colorLabel, colorsOfCard } from '@/lib/game/colors';
@@ -12,7 +12,7 @@ import type { AiLevel } from '@/lib/ai/profiles';
 
 // ============================================================
 // Balance lab — a professional testing & analysis environment.
-// Preserved: pair / round-robin / sovereign-matrix modes, game
+// Preserved: pair / round-robin / champion-matrix modes, game
 // counts, AI levels, progress reporting, result tables, per-deck
 // summary, last-match data and JSON export.
 // ============================================================
@@ -44,7 +44,7 @@ export default function Lab() {
       });
       out.push(...all);
     } else {
-      const all = simulateSovereignMatrix(games, 501, level, (d, t) => {
+      const all = simulateChampionMatrix(games, 501, level, (d, t) => {
         setProgress(d / t);
       });
       out.push(...all);
@@ -86,7 +86,7 @@ export default function Lab() {
         <div className="flex gap-1.5">
           <ModeButton active={mode === 'pair'} onClick={() => setMode('pair')} label="Single matchup" />
           <ModeButton active={mode === 'rr'} onClick={() => setMode('rr')} label="Round robin (10 decks)" />
-          <ModeButton active={mode === 'matrix'} onClick={() => setMode('matrix')} label="Sovereign matrix" />
+          <ModeButton active={mode === 'matrix'} onClick={() => setMode('matrix')} label="Champion matrix" />
         </div>
         {mode === 'pair' ? (
           <>
@@ -137,7 +137,7 @@ export default function Lab() {
           {mode === 'rr'
             ? `round robin — ${games} games per pairing, ${(TEST_DECKS.length * (TEST_DECKS.length - 1)) / 2} pairings`
             : mode === 'matrix'
-              ? `Sovereign matrix — ${games} games per matchup, 55 deck matchups`
+              ? `Champion matrix — ${games} games per matchup, 55 deck matchups`
               : `playing ${games} games…`}
           <div className="hpbar mt-3" style={{ maxWidth: 420, margin: '12px auto 0' }}>
             <div style={{ width: `${progress * 100}%`, background: 'linear-gradient(90deg,#d4af37,#8a6d2f)' }} />
@@ -222,7 +222,7 @@ export default function Lab() {
                       <td className="num">{r.gamesBeforeTurn5}</td>
                       <td className="num">{r.gamesTurn10Plus}</td>
                       <td className="num">
-                        {r.avgSovereignAbilitiesA.toFixed(1)} / {r.avgSovereignAbilitiesB.toFixed(1)}
+                        {r.avgChampionAbilitiesA.toFixed(1)} / {r.avgChampionAbilitiesB.toFixed(1)}
                       </td>
                       <td className="num">
                         {r.avgEssenceSpentA.toFixed(0)} / {r.avgEssenceSpentB.toFixed(0)}
@@ -247,14 +247,14 @@ export default function Lab() {
                 <thead>
                   <tr>
                     <th>Deck</th>
-                    <th>Sovereign</th>
+                    <th>Champion</th>
                     <th>Domain</th>
                     <th>Games</th>
                     <th>Wins</th>
                     <th>Win rate</th>
                     <th>Win-rate bar</th>
-                    <th>Sovereign colors</th>
-                    <th>Avg sovereign abilities</th>
+                    <th>Champion colors</th>
+                    <th>Avg champion abilities</th>
                     <th>Avg Essence spent</th>
                   </tr>
                 </thead>
@@ -268,20 +268,20 @@ export default function Lab() {
                       if (r.deckA === d.id) {
                         wins += r.winsA;
                         played += r.games;
-                        sovAb += r.avgSovereignAbilitiesA * r.games;
+                        sovAb += r.avgChampionAbilitiesA * r.games;
                         ess += r.avgEssenceSpentA * r.games;
                       }
                       if (r.deckB === d.id) {
                         wins += r.winsB;
                         played += r.games;
-                        sovAb += r.avgSovereignAbilitiesB * r.games;
+                        sovAb += r.avgChampionAbilitiesB * r.games;
                         ess += r.avgEssenceSpentB * r.games;
                       }
                     }
                     if (played === 0) return null;
                     const wr = wins / played;
                     const band = wr >= 0.45 && wr <= 0.55;
-                    const sov = getCard(d.sovereign);
+                    const sov = getCard(d.champion);
                     const theme = DOMAIN_THEMES[sov.domain];
                     return (
                       <tr key={d.id}>
@@ -294,7 +294,7 @@ export default function Lab() {
                             <span style={{ color: theme.soft }}>{sov.name.split(',')[0]}</span>
                           </span>
                         </td>
-                        <td>{colorLabel(colorsOfCard(getCard(d.sovereign)))}</td>
+                        <td>{colorLabel(colorsOfCard(getCard(d.champion)))}</td>
                         <td className="num">{played}</td>
                         <td className="num">{wins}</td>
                         <td style={{ color: band ? 'var(--wilds)' : 'var(--flame)', fontWeight: 700 }} className="num">
@@ -370,7 +370,7 @@ function MetricCard({ label, value, hint }: { label: string; value: string; hint
 
 function DeckPicker({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   const d = TEST_DECKS.find((x) => x.id === value)!;
-  const sov = getCard(d.sovereign);
+  const sov = getCard(d.champion);
   return (
     <label className="flex items-center gap-2 text-xs">
       <span style={{ color: 'var(--ink-dim)' }}>{label}</span>
@@ -397,9 +397,9 @@ function LastMatchLog({ result }: { result: SeriesResult }) {
     ['Final health', `${last.finalHealth[0]} / ${last.finalHealth[1]}`],
     ['Essence spent', `${last.stats[0].essenceSpent} / ${last.stats[1].essenceSpent}`],
     ['Cards drawn', `${last.stats[0].cardsDrawn} / ${last.stats[1].cardsDrawn}`],
-    ['Sovereign abilities', `${last.stats[0].sovereignAbilities} / ${last.stats[1].sovereignAbilities}`],
+    ['Champion abilities', `${last.stats[0].championAbilities} / ${last.stats[1].championAbilities}`],
     ['Creatures lost', `${last.stats[0].creaturesLost} / ${last.stats[1].creaturesLost}`],
-    ['Damage to Sovereign', `${last.stats[0].damageDealtToSovereign} / ${last.stats[1].damageDealtToSovereign}`],
+    ['Damage to Champion', `${last.stats[0].damageDealtToChampion} / ${last.stats[1].damageDealtToChampion}`],
   ];
   return (
     <table className="labo">

@@ -42,8 +42,8 @@ export function simulateMatch(
   const state = createGame({
     deckA: expandDeck(deckA),
     deckB: expandDeck(deckB),
-    sovereignA: deckA.sovereign,
-    sovereignB: deckB.sovereign,
+    championA: deckA.champion,
+    championB: deckB.champion,
     seed,
     humanPlayer: 0,
     vsAi: true,
@@ -59,24 +59,38 @@ export function simulateMatch(
   while (s.winner === null && iter++ < 30000) {
     const actor = s.pending?.player ?? 0;
     const action = actor === 0 ? profileAction(s, levelA, randA) : profileAction(s, levelB, randB);
-    if (action.t === 'playCard') {
-      const card = s.players[actor].hand.find((c) => c.uid === action.cardUid);
-      if (card) played[actor].push(card.cardId);
-    }
+    // capture the played card BEFORE the action removes it from the hand
+    const playedCard =
+      action.t === 'playCard' ? s.players[actor].hand.find((c) => c.uid === action.cardUid) : undefined;
     s = applyAction(s, action, { inPlace: true });
     const h = stateHash(s);
-    if (h === lastHash && s.winner === null && iter > 1) {
-      // no observable change — the action was rejected; count as a stall
-      stall++;
-      if (stall > 200) {
-        s.players[0].lost = true;
-        s.players[1].lost = true;
-        break;
+    const progressed = h !== lastHash || s.winner !== null;
+    if (progressed && playedCard) {
+      played[actor].push(playedCard.cardId);
+    }
+    if (!progressed && s.winner === null && iter > 1) {
+      // the proposed action was rejected (e.g. an illegal counter target —
+      // see bot.ts findCounter). Fall back to a pass so the match continues,
+      // exactly like the fuzz harnesses in property.test.ts / ai.test.ts.
+      // The stall guard below still trips when even passing makes no
+      // observable progress — a genuine engine deadlock.
+      s = applyAction(s, { t: 'pass' }, { inPlace: true });
+      const h2 = stateHash(s);
+      if (h2 === lastHash && s.winner === null) {
+        stall++;
+        if (stall > 200) {
+          s.players[0].lost = true;
+          s.players[1].lost = true;
+          break;
+        }
+      } else {
+        stall = 0;
       }
+      lastHash = h2;
     } else {
       stall = 0;
+      lastHash = h;
     }
-    lastHash = h;
   }
   let termination: MatchResult['termination'] = 'defeat';
   if (s.winner === null) {
@@ -119,8 +133,8 @@ export interface SeriesResult {
   avgTurns: number;
   gamesBeforeTurn5: number;
   gamesTurn10Plus: number;
-  avgSovereignAbilitiesA: number;
-  avgSovereignAbilitiesB: number;
+  avgChampionAbilitiesA: number;
+  avgChampionAbilitiesB: number;
   avgEssenceSpentA: number;
   avgEssenceSpentB: number;
   startAdvantageA: number; // games won by the starting player / games
@@ -164,8 +178,8 @@ export function simulateSeries(
     turns += r.turns;
     if (r.turns < 5) before5++;
     if (r.turns >= 10) t10++;
-    powA += r.stats[0].sovereignAbilities;
-    powB += r.stats[1].sovereignAbilities;
+    powA += r.stats[0].championAbilities;
+    powB += r.stats[1].championAbilities;
     essA += r.stats[0].essenceSpent;
     essB += r.stats[1].essenceSpent;
     if (r.winner === r.startingPlayer) starterWins++;
@@ -184,8 +198,8 @@ export function simulateSeries(
     avgTurns: games > 0 ? turns / games : 0,
     gamesBeforeTurn5: before5,
     gamesTurn10Plus: t10,
-    avgSovereignAbilitiesA: games > 0 ? powA / games : 0,
-    avgSovereignAbilitiesB: games > 0 ? powB / games : 0,
+    avgChampionAbilitiesA: games > 0 ? powA / games : 0,
+    avgChampionAbilitiesB: games > 0 ? powB / games : 0,
     avgEssenceSpentA: games > 0 ? essA / games : 0,
     avgEssenceSpentB: games > 0 ? essB / games : 0,
     startAdvantageA: games > 0 ? starterWins / games : 0,
@@ -218,8 +232,8 @@ export function simulateRoundRobin(
 }
 
 /** Full deck-vs-deck matrix: every unordered pair of the given decks
- * (mirrors included). Defaults to the mono test decks. */
-export function simulateSovereignMatrix(
+ * (mirrors included). */
+export function simulateChampionMatrix(
   gamesPerMatchup: number,
   baseSeed = 1,
   level: AiLevel = 3,

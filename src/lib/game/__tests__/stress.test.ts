@@ -30,14 +30,15 @@ describe('stress tests (suite L)', () => {
 
   it('adversarial board: 20 creatures per side resolves combat', () => {
     const s = createGame({
-      deckA: Array(40).fill('DEA-C03'),
-      deckB: Array(40).fill('DEA-C03'),
-      sovereignA: 'WAR-C16',
-      sovereignB: 'WAR-C16',
+      deckA: Array(39).fill('VRD-C009'),
+      deckB: Array(39).fill('VRD-C009'),
+      championA: 'EMB-C021',
+      championB: 'EMB-C021',
       seed: 999,
       startingPlayer: 0,
       humanPlayer: 0,
       vsAi: false,
+      noMulligan: true,
     });
     for (let i = 0; i < 20; i++) {
       const a = createPermFromId(s, 'TKN-SPIRIT', 0, 0, 'effect');
@@ -47,32 +48,33 @@ describe('stress tests (suite L)', () => {
     }
     let cur = s;
     let guard = 0;
-    while (cur.phase !== 'combat' && guard++ < 50) cur = applyAction(cur, { t: 'pass' });
+    while (cur.phase !== 'battle' && guard++ < 50) cur = applyAction(cur, { t: 'pass' });
     // declare all-out attack
     const attackers = cur.battlefield
       .filter((p) => p.controller === 0 && p.type === 'creature')
-      .map((p) => ({ uid: p.uid, target: 'sovereign' as const }));
+      .map((p) => ({ uid: p.uid, target: 'champion' as const }));
     cur = applyAction(cur, { t: 'attackers', attacks: attackers });
     // run to the end of combat
     guard = 0;
-    while (cur.phase === 'combat' && guard++ < 200) {
+    while (cur.phase === 'battle' && guard++ < 200) {
       if (cur.pending?.kind === 'attackers') cur = applyAction(cur, { t: 'attackers', attacks: [] });
       else if (cur.pending?.kind === 'blockers') cur = applyAction(cur, { t: 'blockers', blocks: [] });
       else cur = applyAction(cur, { t: 'pass' });
     }
-    expect(['dawn', 'creation']).toContain(cur.phase);
+    expect(['dusk', 'dawn']).toContain(cur.phase);
   });
 
   it('max resources + empty deck ends by deck-out, not by exception', () => {
     const s = createGame({
-      deckA: Array(40).fill('DEA-C03'),
-      deckB: Array(40).fill('DEA-C03'),
-      sovereignA: 'WAR-C16',
-      sovereignB: 'WAR-C16',
+      deckA: Array(39).fill('VRD-C009'),
+      deckB: Array(39).fill('VRD-C009'),
+      championA: 'EMB-C021',
+      championB: 'EMB-C021',
       seed: 998,
       startingPlayer: 0,
       humanPlayer: 0,
       vsAi: false,
+      noMulligan: true,
     });
     for (const p of s.players) {
       p.essence = 10;
@@ -84,16 +86,16 @@ describe('stress tests (suite L)', () => {
     while (cur.winner === null && guard++ < 200) {
       if (cur.pending?.kind === 'attackers') cur = applyAction(cur, { t: 'attackers', attacks: [] });
       else if (cur.pending?.kind === 'blockers') cur = applyAction(cur, { t: 'blockers', blocks: [] });
-      else if (cur.pending?.kind === 'discard-dawn') {
+      else if (cur.pending?.kind === 'discard-dusk') {
         const uids = (cur.pending.cardUids ?? []).slice(0, cur.players[cur.pending.player].hand.length - 7);
-        cur = applyAction(cur, { t: 'discard-dawn', cardUids: uids });
+        cur = applyAction(cur, { t: 'discard-dusk', cardUids: uids });
       } else cur = applyAction(cur, { t: 'pass' });
     }
     expect(cur.winner).not.toBeNull();
   });
 
-  it('every Sovereign-led deck survives a head-to-head marathon (2 games each, all mono pairs)', () => {
-    const leads = [0, 2, 4, 6, 8]; // the five mono-color Sovereign lead decks
+  it('every Champion-led deck survives a head-to-head marathon (2 games each, all mono pairs)', () => {
+    const leads = [0, 2, 4, 6, 8]; // the five mono-color Champion lead decks
     for (const i of leads) {
       for (const j of leads) {
         if (i >= j) continue;
@@ -104,13 +106,14 @@ describe('stress tests (suite L)', () => {
           const s = createGame({
             deckA: a.list.flatMap(([id, n]) => Array(n).fill(id)),
             deckB: b.list.flatMap(([id, n]) => Array(n).fill(id)),
-            sovereignA: a.sovereign,
-            sovereignB: b.sovereign,
+            championA: a.champion,
+            championB: b.champion,
             seed,
             startingPlayer: 0,
             humanPlayer: 0,
             vsAi: true,
             silent: true,
+            noMulligan: true,
           });
           let cur: GameState = s;
           let guard = 0;

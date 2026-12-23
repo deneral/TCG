@@ -1,5 +1,5 @@
 import { test } from 'vitest';
-import { simulateSovereignMatrix } from '@/lib/sim/simulate';
+import { simulateChampionMatrix } from '@/lib/sim/simulate';
 import { TEST_DECKS } from '@/lib/game/decks';
 
 // Fast iteration harness: compact deck/pacing metrics. Run: GAMES=6 npm run quick
@@ -7,7 +7,7 @@ const GAMES = Number(process.env.GAMES ?? 6);
 const SEED = Number(process.env.SEED ?? 90000);
 test('quick', () => {
   const t0 = Date.now();
-  const res = simulateSovereignMatrix(GAMES, SEED, Number(process.env.LEVEL ?? 3) as 1 | 2 | 3 | 4 | 5);
+  const res = simulateChampionMatrix(GAMES, SEED, Number(process.env.LEVEL ?? 3) as 1 | 2 | 3 | 4 | 5);
   const deck = new Map<string, { w: number; g: number }>();
   let games = 0, turns = 0, starter = 0, decided = 0, early = 0, e10 = 0, draws = 0, caps = 0;
   for (const r of res) {
@@ -26,11 +26,11 @@ test('quick', () => {
       d.w += w; d.g += r.games; deck.set(id, d);
     }
   }
-  const sov = new Map<string, { w: number; g: number }>();
+  const champ = new Map<string, { w: number; g: number }>();
   for (const td of TEST_DECKS) {
     const d = deck.get(td.id)!;
-    const s = sov.get(td.sovereign) ?? { w: 0, g: 0 };
-    s.w += d.w; s.g += d.g; sov.set(td.sovereign, s);
+    const s = champ.get(td.champion) ?? { w: 0, g: 0 };
+    s.w += d.w; s.g += d.g; champ.set(td.champion, s);
   }
   const dt = new Map<string, { t: number; g: number }>();
   for (const r of res) for (const m of r.matches) for (const id of [r.deckA, r.deckB]) { const d = dt.get(id) ?? { t: 0, g: 0 }; d.t += m.turns; d.g++; dt.set(id, d); }
@@ -45,5 +45,5 @@ test('quick', () => {
     for (const a of ids) console.log('MATRIX ' + a + '  ' + ids.map((b) => (a === b ? '  -  ' : f(m[a + b] ?? 0).padStart(5))).join(' '));
   }
   console.log('LEN   ' + TEST_DECKS.map((d) => `${d.id}:${(dt.get(d.id)!.t / dt.get(d.id)!.g).toFixed(1)}`).join(' '));
-  console.log('SOVS ' + [...sov].map(([k, v]) => `${k}:${f(v.w / v.g)}`).join(' '));
+  console.log('CHAMPS ' + [...champ].map(([k, v]) => `${k}:${f(v.w / v.g)}`).join(' '));
 }, 600000);

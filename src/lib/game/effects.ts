@@ -7,8 +7,8 @@ import {
   getPerm,
   myCreatures,
   gainEssence,
-  healSovereign,
-  damageSovereign,
+  healChampion,
+  damageChampion,
   drawCards,
   discardRandomCards,
   discardWorstCard,
@@ -20,9 +20,9 @@ import {
 import { getCard } from './registry';
 
 // ============================================================
-// Effect interpreter — every card and Ascendant Power reuses these
-// parametric mechanics (data-driven content). Installing the
-// runner lets core.ts resolve Sovereign passives without an
+// Effect interpreter — every card and Champion ability reuses
+// these parametric mechanics (data-driven content). Installing the
+// runner lets core.ts resolve Champion passives without an
 // import cycle.
 // ============================================================
 
@@ -36,13 +36,13 @@ export function runEffects(s: GameState, item: StackItem, controller: PlayerId):
 
 /** Perm targets referenced by a target spec at resolution time.
  *
- * Semantics (fixed 2026 rework, regression-tested):
+ * Semantics:
  * - 'self'    → the source permanent of the ability/trigger (sourceUid)
  * - 'event'   → the permanent captured at trigger time (targetUids)
  * - 'chosen*' → targets selected when the spell/ability was put on the stack
+ * - 'auto-strongest-opp' → resolved NOW: the strongest opposing creatures
  */
-function targetPerms(s: GameState, item: StackItem, spec: TargetSpec, controller: PlayerId): Perm[] {
-  void controller;
+function targetPerms(s: GameState, item: StackItem, spec: TargetSpec, controller: PlayerId, n = 1): Perm[] {
   switch (spec.kind) {
     case 'self': {
       const uid = item.sourceUid;
@@ -53,8 +53,8 @@ function targetPerms(s: GameState, item: StackItem, spec: TargetSpec, controller
     case 'chosen-creature':
     case 'chosen-creature-opp':
     case 'chosen-creature-own':
-    case 'chosen-creature-or-sovereign': // BUG-2026-06 fix: was missing — creature targets of creature-or-Sovereign spells never resolved
-    case 'chosen-permanent': // BUG-2026-06 (cont.): permanent targets never resolved either
+    case 'chosen-creature-or-champion': // creature targets of creature-or-Champion spells
+    case 'chosen-permanent':
     case 'chosen-permanent-opp':
     case 'attacking-or-blocking':
     case 'chosen-attacker':
@@ -62,12 +62,47 @@ function targetPerms(s: GameState, item: StackItem, spec: TargetSpec, controller
       return item.targetUids
         .map((uid) => getPerm(s, uid))
         .filter((p): p is Perm => !!p);
-    case 'opp-sovereign':
-    case 'self-sovereign':
+    case 'auto-strongest-opp': {
+      // deterministic auto-selection: the opponent's creatures with the
+      // highest effective Attack (ties resolved by highest Health, then uid)
+      const opp = other(controller);
+      const pool = myCreatures(s, opp)
+        .slice()
+        .sort((a, b) => {
+          const ea = eff(s, a);
+          const eb = eff(s, b);
+          if (eb.atk !== ea.atk) return eb.atk - ea.atk;
+          if (eb.hp !== ea.hp) return eb.hp - ea.hp;
+          return a.uid - b.uid;
+        });
+      return pool.slice(0, Math.max(1, n));
+    }
+    case 'auto-weakest-own': {
+      // deterministic auto-selection: the controller's creature with the
+      // lowest effective Attack (ties resolved by lowest Health, then uid)
+      const pool = myCreatures(s, controller)
+        .slice()
+        .sort((a, b) => {
+          const ea = eff(s, a);
+          const eb = eff(s, b);
+          if (ea.atk !== eb.atk) return ea.atk - eb.atk;
+          if (ea.hp !== eb.hp) return ea.hp - eb.hp;
+          return a.uid - b.uid;
+        });
+      return pool.slice(0, Math.max(1, n));
+    }
+    case 'opp-champion':
+    case 'self-champion':
       return [];
     default:
       return [];
   }
+}
+
+function durLabel(dur: 'dusk' | 'next-dusk' | 'perm'): string {
+  if (dur === 'dusk') return ' until Dusk';
+  if (dur === 'next-dusk') return " until your next Dusk";
+  return ' permanently';
 }
 
 function applyEffect(
@@ -93,15 +128,15 @@ function applyEffect(
           controller,
         );
       }
-      // Sovereign target (creature-or-Sovereign spells)
+      // Champion target (creature-or-Champion spells)
       if (item.targetPlayer !== undefined) {
-        damageSovereign(s, item.targetPlayer, effect.n, controller, false);
+        damageChampion(s, item.targetPlayer, effect.n, controller, false);
       }
       break;
     }
-    case 'damageSovereign': {
+    case 'damageChampion': {
       const target = effect.who === 'opp' ? opp : controller;
-      damageSovereign(s, target, effect.n, controller, false);
+      damageChampion(s, target, effect.n, controller, false);
       break;
     }
     case 'damageAllCreatures': {
@@ -114,13 +149,27 @@ function applyEffect(
       log(s, `${effect.n} damage is dealt to ${effect.who === 'opp' ? "the opponent's" : 'all'} creatures.`, 'effect', controller);
       break;
     }
+    case 'damageAttackers': {
+      // burn each attacking creature (optionally only the opponent's)
+      const victims = (s.battle?.attackers ?? [])
+        .map((a) => getPerm(s, a.uid))
+        .filter((p): p is Perm => !!p && p.type === 'creature')
+        .filter((p) => effect.who !== 'opp' || p.controller === opp);
+      for (const perm of victims) {
+        perm.markedDamage += effect.n;
+        perm.lastDamager = controller;
+        perm.lastDamageCombat = false;
+      }
+      log(s, `${effect.n} damage is dealt to each ${effect.who === 'opp' ? 'opposing ' : ''}attacking creature.`, 'effect', controller);
+      break;
+    }
     case 'buff': {
       const perms = targetPerms(s, item, effect.target, controller);
       for (const perm of perms) {
         perm.buffs.push({ atk: effect.atk ?? 0, hp: effect.hp ?? 0, grantKw: [], dur: effect.dur });
         log(
           s,
-          `${getCard(perm.cardId).name} gets ${effect.atk ? `${effect.atk > 0 ? '+' : ''}${effect.atk}/${effect.hp ?? 0}` : `+0/${effect.hp ?? 0}`}${effect.dur === 'dawn' ? ' until Dawn' : ''}.`,
+          `${getCard(perm.cardId).name} gets ${effect.atk ? `${effect.atk > 0 ? '+' : ''}${effect.atk}/${effect.hp ?? 0}` : `+0/${effect.hp ?? 0}`}${durLabel(effect.dur)}.`,
           'effect',
           controller,
         );
@@ -128,7 +177,11 @@ function applyEffect(
       break;
     }
     case 'buffOwn': {
+      // when excludeEvent is set, the trigger's source creature (captured in
+      // targetUids) is skipped — "your OTHER creatures" semantics
+      const excludeUid = effect.excludeEvent ? item.targetUids[0] : undefined;
       for (const perm of myCreatures(s, controller)) {
+        if (excludeUid !== undefined && perm.uid === excludeUid) continue;
         if (effect.subtypes && !effect.subtypes.some((st) => perm.subtypes.includes(st))) continue;
         perm.buffs.push({
           atk: effect.atk ?? 0,
@@ -139,17 +192,62 @@ function applyEffect(
       }
       log(
         s,
-        `${sName(s, controller)}'s creatures${effect.subtypes ? ` (${effect.subtypes.join('/')})` : ''} get ${effect.atk ?? 0}/${effect.hp ?? 0}${effect.grantKw?.length ? ` and ${effect.grantKw.map((k) => k.id).join(', ')}` : ''}${effect.dur === 'dawn' ? ' until Dawn' : ' permanently'}.`,
+        `${sName(s, controller)}'s creatures${effect.subtypes ? ` (${effect.subtypes.join('/')})` : ''} get ${effect.atk ?? 0}/${effect.hp ?? 0}${effect.grantKw?.length ? ` and ${effect.grantKw.map((k) => (k.id === 'ward' || k.id === 'cannotBlock' ? `${k.id} ${k.x ?? ''}`.trim() : k.id)).join(', ')}` : ''}${durLabel(effect.dur)}.`,
         'effect',
         controller,
       );
+      break;
+    }
+    case 'buffAttackers': {
+      const attackers = (s.battle?.attackers ?? [])
+        .map((a) => getPerm(s, a.uid))
+        .filter((p): p is Perm => !!p && p.type === 'creature' && p.controller === controller);
+      for (const perm of attackers) {
+        perm.buffs.push({ atk: effect.atk, hp: 0, grantKw: [], dur: effect.dur });
+      }
+      if (attackers.length > 0) {
+        log(s, `${sName(s, controller)}'s attacking creatures get +${effect.atk} Attack${durLabel(effect.dur)}.`, 'effect', controller);
+      } else {
+        log(s, `${item.name}: no attacking creatures to empower.`, 'effect', controller);
+      }
       break;
     }
     case 'grantKw': {
       const perms = targetPerms(s, item, effect.target, controller);
       for (const perm of perms) {
         perm.buffs.push({ atk: 0, hp: 0, grantKw: effect.kw, dur: effect.dur });
-        log(s, `${getCard(perm.cardId).name} gains ${effect.kw.map((k) => k.id).join(', ')}.`, 'effect', controller);
+        log(s, `${getCard(perm.cardId).name} gains ${effect.kw.map((k) => (k.x ? `${k.id} ${k.x}` : k.id)).join(', ')}.`, 'effect', controller);
+      }
+      break;
+    }
+    case 'shieldOwn': {
+      for (const perm of myCreatures(s, controller)) perm.shielded = true;
+      log(s, `${sName(s, controller)}'s creatures cannot be destroyed by damage until Dusk.`, 'effect', controller);
+      break;
+    }
+    case 'exhaust': {
+      const perms = targetPerms(s, item, effect.target, controller);
+      for (const perm of perms) {
+        perm.exhausted = true;
+        perm.stunNextDawn = true;
+        log(s, `${getCard(perm.cardId).name} is exhausted and will not ready during its controller's next Dawn.`, 'effect', controller);
+      }
+      break;
+    }
+    case 'deathMark': {
+      const perms = targetPerms(s, item, effect.target, controller);
+      for (const perm of perms) {
+        perm.deathMark = { by: controller, dmg: effect.n };
+        log(s, `${getCard(perm.cardId).name} is marked: when it dies this turn, ${sName(s, other(controller))} takes ${effect.n} damage.`, 'effect', controller);
+      }
+      break;
+    }
+    case 'cleanDamage': {
+      const perms = targetPerms(s, item, effect.target, controller);
+      for (const perm of perms) {
+        perm.markedDamage = 0;
+        perm.deathTouched = false;
+        log(s, `All marked damage is removed from ${getCard(perm.cardId).name}.`, 'effect', controller);
       }
       break;
     }
@@ -170,7 +268,8 @@ function applyEffect(
       break;
     }
     case 'bounce': {
-      const perms = targetPerms(s, item, effect.target, controller);
+      const n = effect.n ?? 1;
+      const perms = targetPerms(s, item, effect.target, controller, n);
       for (const perm of perms) {
         s.battlefield = s.battlefield.filter((p) => p.uid !== perm.uid);
         const owner = perm.owner;
@@ -194,26 +293,26 @@ function applyEffect(
       }
       break;
     }
-    case 'exileDiscard': {
+    case 'exileGraveyard': {
       // Graveyard interaction: exile up to n creature cards from the target
-      // player's discard pile (highest Essence cost first — deterministic,
+      // player's Graveyard (highest Essence cost first — deterministic,
       // transparent in the log). Counterplay to recursion engines.
       const target = effect.who === 'opp' ? opp : controller;
       const p = s.players[target];
       const picks: { idx: number; cardId: string }[] = [];
-      p.discard.forEach((c, idx) => {
+      p.graveyard.forEach((c, idx) => {
         const def = getCard(c.cardId);
         if (def.type === 'creature') picks.push({ idx, cardId: c.cardId });
       });
       picks.sort((a, b) => getCard(b.cardId).essence - getCard(a.cardId).essence);
       const chosen = picks.slice(0, effect.n);
       for (const pick of [...chosen].sort((a, b) => b.idx - a.idx)) {
-        const card = p.discard.splice(pick.idx, 1)[0];
+        const card = p.graveyard.splice(pick.idx, 1)[0];
         p.exile.push(card);
-        log(s, `${getCard(card.cardId).name} is unwritten from ${sName(s, target)}'s discard pile.`, 'effect', controller);
+        log(s, `${getCard(card.cardId).name} is unwritten from ${sName(s, target)}'s Graveyard.`, 'effect', controller);
       }
       if (chosen.length === 0) {
-        log(s, `${item.name}: no creature cards to exile from ${sName(s, target)}'s discard pile.`, 'effect', controller);
+        log(s, `${item.name}: no creature cards to exile from ${sName(s, target)}'s Graveyard.`, 'effect', controller);
       }
       break;
     }
@@ -242,12 +341,16 @@ function applyEffect(
     }
     case 'heal': {
       const target = effect.who === 'self' ? controller : opp;
-      healSovereign(s, target, effect.n);
+      healChampion(s, target, effect.n);
       break;
     }
     case 'token': {
       for (let i = 0; i < effect.n; i++) {
         const token = createPermFromId(s, tokenCardId(effect), controller, controller, 'effect');
+        if (effect.kw && effect.kw.length > 0 && token.type === 'creature') {
+          // tokens created with extra keywords (e.g. Haste) keep them permanently
+          token.buffs.push({ atk: 0, hp: 0, grantKw: [...effect.kw], dur: 'perm' });
+        }
         log(s, `${sName(s, controller)} creates ${getCard(token.cardId).name} (${effect.atk}/${effect.hp}).`, 'effect', controller);
       }
       break;
@@ -262,32 +365,26 @@ function applyEffect(
       if (idx >= 0) {
         const target = s.stack.splice(idx, 1)[0];
         if (target.castCard) {
-          s.players[target.controller].discard.push(target.castCard);
+          s.players[target.controller].graveyard.push(target.castCard);
         }
         log(s, `${sName(s, controller)} counters ${target.name}.`, 'effect', controller);
       }
       break;
     }
-    case 'returnFromDiscard': {
-      returnFromDiscard(s, controller, effect.maxEssence, effect.to, item.name);
+    case 'returnFromGraveyard': {
+      const times = effect.n ?? 1;
+      for (let i = 0; i < times; i++) {
+        returnFromGraveyard(s, controller, effect.maxEssence, effect.to, item.name);
+      }
       break;
     }
     case 'selfToHand': {
       const p = s.players[controller];
-      const idx = p.discard.findIndex((c) => c.cardId === item.cardId);
+      const idx = p.graveyard.findIndex((c) => c.cardId === item.cardId);
       if (idx >= 0) {
-        const c = p.discard.splice(idx, 1)[0];
+        const c = p.graveyard.splice(idx, 1)[0];
         p.hand.push(c);
         log(s, `${getCard(c.cardId).name} returns to ${sName(s, controller)}'s hand.`, 'effect', controller);
-      }
-      break;
-    }
-    case 'attach': {
-      const equip = getPerm(s, item.sourceUid ?? -1);
-      const dest = getPerm(s, item.targetUids[0] ?? -1);
-      if (equip && dest && dest.type === 'creature') {
-        equip.attachedTo = dest.uid;
-        log(s, `${getCard(equip.cardId).name} attaches to ${getCard(dest.cardId).name}.`, 'effect', controller);
       }
       break;
     }
@@ -320,15 +417,15 @@ function tokenCardId(effect: Extract<Effect, { t: 'token' }>): string {
   return 'TKN-SPIRIT';
 }
 
-/** Best creature in discard costing <= maxEssence (auto-best, transparent in log). */
-export function bestDiscardCreature(
+/** Best creature in the Graveyard costing <= maxEssence (auto-best, transparent in log). */
+export function bestGraveyardCreature(
   s: GameState,
   player: PlayerId,
   maxEssence: number,
 ): { cardId: string; idx: number } | null {
   const p = s.players[player];
   let best: { cardId: string; idx: number } | null = null;
-  p.discard.forEach((c, idx) => {
+  p.graveyard.forEach((c, idx) => {
     const def = getCard(c.cardId);
     if (def.type !== 'creature') return;
     if (def.essence > maxEssence) return;
@@ -337,7 +434,7 @@ export function bestDiscardCreature(
   return best;
 }
 
-function returnFromDiscard(
+function returnFromGraveyard(
   s: GameState,
   controller: PlayerId,
   maxEssence: number,
@@ -345,12 +442,12 @@ function returnFromDiscard(
   source: string,
 ): void {
   const p = s.players[controller];
-  const best = bestDiscardCreature(s, controller, maxEssence);
+  const best = bestGraveyardCreature(s, controller, maxEssence);
   if (!best) {
-    log(s, `${source}: no creature costing ${maxEssence} or less Essence in ${sName(s, controller)}'s discard pile.`, 'effect', controller);
+    log(s, `${source}: no creature costing ${maxEssence} or less Essence in ${sName(s, controller)}'s Graveyard.`, 'effect', controller);
     return;
   }
-  const card = p.discard.splice(best.idx, 1)[0];
+  const card = p.graveyard.splice(best.idx, 1)[0];
   if (to === 'hand') {
     p.hand.push(card);
     log(s, `${getCard(card.cardId).name} returns to ${sName(s, controller)}'s hand (${source}).`, 'effect', controller);
@@ -378,16 +475,15 @@ export function createPermFromId(
     cardId,
     owner,
     controller,
-    type: def.type === 'miracle' || def.type === 'intervention' ? 'creature' : def.type,
+    type: def.type === 'intervention' ? 'creature' : def.type,
     subtypes: def.subtypes,
     legendary: !!def.legendary,
-    equipment: !!def.equipment,
     baseAtk: def.atk ?? 0,
     baseHp: def.hp ?? 0,
     markedDamage: 0,
     baseKw: def.keywords ? [...def.keywords] : [],
     buffs: [],
-    counters: def.ritual?.counters ?? 0,
+    counters: def.rite?.counters ?? 0,
     exhausted: false,
     sick: def.type === 'creature' && !def.keywords?.some((k) => k.id === 'haste'),
     usedThisTurn: [],
@@ -397,7 +493,7 @@ export function createPermFromId(
   return perm;
 }
 
-/** A creature/temple/relic/ritual spell resolves: enters the battlefield. */
+/** A creature/temple/rite spell resolves: enters the battlefield. */
 export function summonPerm(s: GameState, item: StackItem): void {
   const controller = item.controller;
   const cardId = item.cardId!;
@@ -407,11 +503,6 @@ export function summonPerm(s: GameState, item: StackItem): void {
   if (def.legendary) {
     s.stats.keyEvents.push({ turn: s.turn, text: `${sName(s, controller)} summons the legendary ${def.name}` });
   }
-
-  // equipment: auto-attach to the best creature without equipment (logged)
-  if (def.equipment) {
-    autoAttach(s, perm);
-  }
   fireSummonedTriggers(s, perm, item.targetUids);
 }
 
@@ -419,7 +510,7 @@ const CHOSEN_FAMILY = new Set<string>([
   'chosen-creature',
   'chosen-creature-opp',
   'chosen-creature-own',
-  'chosen-creature-or-sovereign',
+  'chosen-creature-or-champion',
   'attacking-or-blocking',
   'chosen-attacker',
   'chosen-permanent',
@@ -450,31 +541,8 @@ export function fireSummonedTriggers(s: GameState, perm: Perm, capturedTargets: 
     log(s, `Trigger: ${item.name}`, 'effect', controller);
   }
   // other permanents' 'allySummoned' triggers — the new permanent itself is
-  // excluded (BUG-2026-07 fix: 'another creature' semantics; previously the
-  // entering permanent triggered its own allySummoned trigger)
+  // excluded ("another creature" semantics)
   fireEvent(s, controller, 'allySummoned', { permUid: perm.uid }, perm.uid);
-}
-
-export function autoAttach(s: GameState, equip: Perm): void {
-  const candidates = myCreatures(s, equip.controller).filter(
-    (c) => !s.battlefield.some((e) => e.equipment && e.attachedTo === c.uid),
-  );
-  if (candidates.length === 0) {
-    log(s, `${getCard(equip.cardId).name} remains unattached.`, 'effect', equip.controller);
-    return;
-  }
-  // best = highest effective attack
-  let best = candidates[0];
-  let bestAtk = -1;
-  for (const c of candidates) {
-    const e = eff(s, c);
-    if (e.atk > bestAtk) {
-      bestAtk = e.atk;
-      best = c;
-    }
-  }
-  equip.attachedTo = best.uid;
-  log(s, `${getCard(equip.cardId).name} attaches to ${getCard(best.cardId).name}.`, 'effect', equip.controller);
 }
 
 // Ward cost that targeting a perm by an opponent would add

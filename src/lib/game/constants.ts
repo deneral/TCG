@@ -1,15 +1,15 @@
 // ============================================================
 // Game parameters — every number here is a playtest hypothesis
 // and must stay configurable.
-// Phase 5 (docs/PHASE5_IMPLEMENTATION_REPORT.md): 39-card decks +
-// 1 Sovereign, single-resource Essence economy (no Echoes),
-// Sovereigns are any creature card.
+// Core Set (The Five Realms): 39-card decks + 1 Champion,
+// single-resource Essence economy, Dawn/Battle/Dusk turn
+// structure, opening mulligan at an escalating Health cost.
 // ============================================================
 
 export const CFG = {
-  /** main-deck size (the Sovereign is a 40th card selected separately) */
+  /** main-deck size (the Champion is a 40th card selected separately) */
   deckSize: 39,
-  /** total construction: 39 main-deck cards + 1 Sovereign */
+  /** total construction: 39 main-deck cards + 1 Champion */
   deckTotal: 40,
   startingHand: 5,
   startingHealth: 27,
@@ -20,10 +20,14 @@ export const CFG = {
   maxTemples: 3,
   handLimit: 7,
   maxCopiesPerCard: 3,
+  /** opening mulligan: redraws per player; each successive redraw costs
+   * MULLIGAN_COSTS[i] Health (escalating — the price of perfection) */
+  maxMulligans: 2,
+  mulliganCosts: [2, 4] as const,
 };
 
 // ------------------------------------------------------------
-// Essence progression (Phase 5) — maximum available Essence by the
+// Essence progression — maximum available Essence by the
 // PLAYER'S OWN turn number. Refreshed at the beginning of each of
 // that player's turns; unspent Essence does not carry over. Both
 // players progress independently. There are no other resources.
@@ -50,7 +54,7 @@ export const ESSENCE_CURVE: readonly [number, number][] = [
 /**
  * Maximum Essence available on the player's own Nth turn.
  * Turn 0 (before a player's first turn) keeps CFG.startingEssence
- * so the non-starting player can respond with cheap Miracles.
+ * so the non-starting player can respond with cheap Interventions.
  */
 export function maxEssenceForTurn(ownTurns: number): number {
   if (ownTurns <= 0) return CFG.startingEssence;

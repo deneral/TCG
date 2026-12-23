@@ -1,6 +1,6 @@
 import type {
+  BattleAssignment,
   CardDef,
-  CombatAssignment,
   GameAction,
   GameConfig,
   GameState,
@@ -10,7 +10,7 @@ import type {
   TargetSpec,
 } from './types';
 import { CFG, maxEssenceForTurn } from './constants';
-import { getCard, validateRegistryOnce, isSovereignCandidate } from './registry';
+import { getCard, validateRegistryOnce, isChampionCandidate } from './registry';
 import { shuffleInPlace } from './rng';
 import {
   eff,
@@ -27,7 +27,8 @@ import {
   checkDefeat,
   drawCards,
   emptyPlayerState,
-  sovereignOf,
+  championOf,
+  rand,
 } from './core';
 import { runEffects, summonPerm, wardCostFor } from './effects';
 import { runSBA } from './sba';
@@ -38,14 +39,20 @@ import {
   validateAttackers,
   resolveDamageStep,
   orderBlockers,
-} from './combat';
+} from './battle';
 
 // ============================================================
-// Echoes of Eternity — rules engine
-// Turn structure: Creation → Combat → Dawn (turn ending).
-// Creation: the active player casts any card; the opponent may cast Miracles.
-// Combat: attackers/blockers are declared; both players may cast Miracles.
-// Dawn: the turn-ending response window; both players may cast Miracles.
+// Echoes of Eternity — rules engine (The Five Realms core set)
+// Turn structure: Dawn → Battle → Dusk.
+// Dawn: turn beginning (Essence refresh, rites, draw) then the active
+//   player casts any card; both players may cast Interventions.
+// Battle: attackers/blockers are declared; both players may cast
+//   Interventions during every window.
+// Dusk: the turn-ending response window — ANY card playable during
+//   Dawn may also be played here by the active player (Creatures,
+//   Temples, Rites enter play normally; creatures played during Dusk
+//   cannot attack until a later legal attack opportunity).
+// Opening: both players may mulligan at an escalating Health cost.
 // Deterministic: same (initial state, actions, seed) → same game.
 // ============================================================
 
@@ -53,12 +60,12 @@ const CHOSEN_FAMILY = new Set<string>([
   'chosen-creature',
   'chosen-creature-opp',
   'chosen-creature-own',
-  'chosen-creature-or-sovereign',
+  'chosen-creature-or-champion',
   'attacking-or-blocking',
   'chosen-attacker',
   'chosen-permanent',
   'chosen-permanent-opp',
-  'chosen', // BUG-2026-08 fix: plain 'chosen' specs (Smite the Weak, Purge the Profane) never required a target
+  'chosen', // plain 'chosen' specs (Smite the Weak, Purge the Profane) never required a target
 ]);
 
 /** Target requirement of a spell: first effect with a chosen-family target. */
@@ -77,11 +84,16 @@ export function castTargetRequirement(def: CardDef): TargetSpec | null {
   return null;
 }
 
-export function counterTargetNeeded(def: CardDef): 'miracle' | 'any' | null {
-  if ((def.effects ?? []).some((e) => e.t === 'counter')) {
-    return def.counterRestriction === 'miracle' ? 'miracle' : 'any';
-  }
+/** Counter spells target Interventions on the stack (the unified spell type). */
+export function counterTargetNeeded(def: CardDef): 'any' | null {
+  if ((def.effects ?? []).some((e) => e.t === 'counter')) return 'any';
   return null;
+}
+
+/** Health cost of a player's next mulligan, or null when they are out of redraws. */
+export function mulliganCostFor(p: GameState['players'][number]): number | null {
+  if (p.mulligans >= CFG.maxMulligans) return null;
+  return CFG.mulliganCosts[p.mulligans];
 }
 
 // ------------------------------------------------------------
@@ -92,13 +104,13 @@ function emptyStats() {
   return {
     essenceSpent: 0,
     essenceTotal: 0,
-    sovereignAbilities: 0,
+    championAbilities: 0,
     cardsDrawn: 0,
     creaturesLost: 0,
     creaturesKilled: 0,
     spellsCast: 0,
     interventionsCast: 0,
-    damageDealtToSovereign: 0,
+    damageDealtToChampion: 0,
   };
 }
 
@@ -106,20 +118,20 @@ export const MAX_TURNS = 60;
 
 export function createGame(cfg: GameConfig): GameState {
   validateRegistryOnce();
-  // Phase 5: Sovereigns are creature cards selected separately from the
-  // 39-card main decks; they command from the Sovereign (command) zone.
-  for (const sov of [cfg.sovereignA, cfg.sovereignB]) {
-    if (!isSovereignCandidate(sov)) {
-      throw new Error(`Sovereign must be a creature card (got '${sov}')`);
+  // Champions are creature cards selected separately from the
+  // 39-card main decks; they command from the Champion (command) zone.
+  for (const champ of [cfg.championA, cfg.championB]) {
+    if (!isChampionCandidate(champ)) {
+      throw new Error(`Champion must be a creature card (got '${champ}')`);
     }
   }
   let uid = 1;
   const deckA = cfg.deckA.map((cardId) => ({ uid: uid++, cardId, owner: 0 as PlayerId }));
   const deckB = cfg.deckB.map((cardId) => ({ uid: uid++, cardId, owner: 1 as PlayerId }));
-  shuffleInPlace(deckA, randWithSeed(cfg.seed * 2));
-  shuffleInPlace(deckB, randWithSeed(cfg.seed * 2 + 1));
+  shuffleInPlace(deckA, seedRand(cfg.seed * 2));
+  shuffleInPlace(deckB, seedRand(cfg.seed * 2 + 1));
 
-  function randWithSeed(seed: number): () => number {
+  function seedRand(seed: number): () => number {
     let cur = seed >>> 0;
     return () => {
       cur = (cur + 0x6d2b79f5) | 0;
@@ -137,16 +149,16 @@ export function createGame(cfg: GameConfig): GameState {
         ? 0
         : 1;
 
-  const sovereignUidA = 100; // stable, reserved — never collides with battlefield uids (>= 1000)
-  const sovereignUidB = 200;
+  const championUidA = 100; // stable, reserved — never collides with battlefield uids (>= 1000)
+  const championUidB = 200;
   const s: GameState = {
     players: [
-      emptyPlayerState(0, cfg.sovereignA, sovereignUidA, deckA),
-      emptyPlayerState(1, cfg.sovereignB, sovereignUidB, deckB),
+      emptyPlayerState(0, cfg.championA, championUidA, deckA),
+      emptyPlayerState(1, cfg.championB, championUidB, deckB),
     ],
     turn: 0,
     active: startingPlayer,
-    phase: 'creation',
+    phase: 'dawn',
     step: 'turn-start',
     stack: [],
     battlefield: [],
@@ -162,6 +174,7 @@ export function createGame(cfg: GameConfig): GameState {
       startingPlayer,
       turns: 0,
       finalHealth: [CFG.startingHealth, CFG.startingHealth],
+      mulligans: [0, 0],
       stats: [emptyStats(), emptyStats()],
       keyEvents: [],
     },
@@ -170,6 +183,7 @@ export function createGame(cfg: GameConfig): GameState {
       humanPlayer: cfg.humanPlayer,
       vsAi: cfg.vsAi,
       silent: cfg.silent,
+      noMulligan: cfg.noMulligan,
     },
   };
 
@@ -184,6 +198,13 @@ export function createGame(cfg: GameConfig): GameState {
     }
   }
   log(s, `${sName(s, 0)} vs ${sName(s, 1)}. ${sName(s, startingPlayer)} starts.`, 'phase');
+  // opening mulligan phase (skippable for fast simulations)
+  if (s.config.noMulligan) {
+    s.players[0].mulliganKept = true;
+    s.players[1].mulliganKept = true;
+  } else {
+    s.phase = 'mulligan';
+  }
   advanceUntilDecision(s);
   return s;
 }
@@ -220,8 +241,11 @@ export function applyAction(
       case 'blockers':
         doBlockers(s, action.blocks);
         break;
-      case 'discard-dawn':
-        doDiscardDawn(s, action.cardUids);
+      case 'discard-dusk':
+        doDiscardDusk(s, action.cardUids);
+        break;
+      case 'mulligan':
+        doMulligan(s, action);
         break;
       case 'proceed':
         break;
@@ -274,13 +298,13 @@ function handlePass(s: GameState): void {
 
 function stepForward(s: GameState): void {
   switch (s.phase) {
-    case 'creation':
-      s.phase = 'combat';
-      s.step = 'before-combat';
+    case 'dawn':
+      s.phase = 'battle';
+      s.step = 'before-battle';
       break;
-    case 'combat':
+    case 'battle':
       switch (s.step) {
-        case 'before-combat':
+        case 'before-battle':
           s.step = 'declare-attackers';
           break;
         case 'attackers-response':
@@ -292,18 +316,18 @@ function stepForward(s: GameState): void {
         case 'pre-normal-damage':
           s.step = 'normal-damage';
           break;
-        case 'post-combat':
-          s.combat = undefined;
-          s.phase = 'dawn';
+        case 'post-battle':
+          s.battle = undefined;
+          s.phase = 'dusk';
           s.step = undefined;
           break;
         default:
-          throw new Error(`Unexpected combat step ${s.step}`);
+          throw new Error(`Unexpected battle step ${s.step}`);
       }
       break;
-    case 'dawn':
-      // the Dawn response window closed (both players passed): run end-of-turn upkeep
-      if (s.step === 'dawn-window') s.step = 'dawn-end';
+    case 'dusk':
+      // the Dusk response window closed (both players passed): run end-of-turn upkeep
+      if (s.step === 'dusk-window') s.step = 'dusk-end';
       break;
     default:
       break;
@@ -315,7 +339,7 @@ function resolveTop(s: GameState): void {
   resolveItem(s, item);
 }
 
-/** Resolve the whole stack without player interaction (Creation / Dawn triggers). */
+/** Resolve the whole stack without player interaction (Dawn / Dusk triggers). */
 function resolveStackNow(s: GameState): void {
   let guard = 0;
   while (s.stack.length > 0 && s.winner === null && guard++ < 200) {
@@ -328,11 +352,11 @@ function resolveItem(s: GameState, item: StackItem): void {
   switch (item.kind) {
     case 'spell': {
       const def = getCard(item.cardId!);
-      if (def.type === 'creature' || def.type === 'temple' || def.type === 'relic' || def.type === 'ritual') {
+      if (def.type === 'creature' || def.type === 'temple' || def.type === 'rite') {
         summonPerm(s, item);
       } else {
         runEffects(s, item, item.controller);
-        if (item.castCard) s.players[item.controller].discard.push(item.castCard);
+        if (item.castCard) s.players[item.controller].graveyard.push(item.castCard);
       }
       break;
     }
@@ -352,19 +376,22 @@ function advanceUntilDecision(s: GameState): void {
   checkDefeat(s);
   while (s.winner === null && !s.pending && guard++ < 400) {
     switch (s.phase) {
-      case 'creation':
-        if (s.step === 'turn-start') {
-          // automatic turn beginning: Essence, un-exhaust, Creation triggers, draw
-          beginTurn(s);
-        } else {
-          openWindow(s, `Creation — turn ${s.turn} (${sName(s, s.active)})`);
-        }
-        break;
-      case 'combat':
-        combatAuto(s);
+      case 'mulligan':
+        mulliganAuto(s);
         break;
       case 'dawn':
-        dawnAuto(s);
+        if (s.step === 'turn-start') {
+          // automatic turn beginning: Essence, un-exhaust, Dawn triggers, draw
+          beginTurn(s);
+        } else {
+          openWindow(s, `Dawn — turn ${s.turn} (${sName(s, s.active)})`);
+        }
+        break;
+      case 'battle':
+        battleAuto(s);
+        break;
+      case 'dusk':
+        duskAuto(s);
         break;
       default:
         return;
@@ -372,17 +399,155 @@ function advanceUntilDecision(s: GameState): void {
   }
 }
 
-function combatAuto(s: GameState): void {
+// ------------------------------------------------------------
+// The opening mulligan
+// ------------------------------------------------------------
+
+function mulliganAuto(s: GameState): void {
+  // both players decided: the game begins
+  if (s.players[0].mulliganKept && s.players[1].mulliganKept) {
+    s.phase = 'dawn';
+    s.step = 'turn-start';
+    s.active = s.config.startingPlayer;
+    return;
+  }
+  // the starting player decides first, then the second player
+  const decider: PlayerId = !s.players[s.config.startingPlayer].mulliganKept
+    ? s.config.startingPlayer
+    : other(s.config.startingPlayer);
+  const p = s.players[decider];
+  const cost = mulliganCostFor(p);
+  s.pending = {
+    kind: 'mulligan',
+    player: decider,
+    prompt: cost === null
+      ? `Mulligan — ${sName(s, decider)}: no redraws left`
+      : `Mulligan — ${sName(s, decider)}: redraw for ${cost} Health?`,
+    mulliganCost: cost === null ? undefined : cost,
+  };
+  s.priority = decider;
+}
+
+function doMulligan(s: GameState, action: Extract<GameAction, { t: 'mulligan' }>): void {
+  if (s.pending?.kind !== 'mulligan') throw new Error('Not a mulligan window');
+  if (s.pending.player !== action.player) throw new Error('Not your mulligan window');
+  const p = s.players[action.player];
+  if (!action.take) {
+    p.mulliganKept = true;
+    log(s, `${sName(s, action.player)} keeps their hand.`, 'phase', action.player);
+    s.pending = null;
+    return;
+  }
+  const cost = mulliganCostFor(p);
+  if (cost === null) throw new Error('No mulligans left');
+  if (p.health - cost < 1) throw new Error('Not enough Health to mulligan again');
+  // pay the cost, shuffle the hand back, draw a fresh hand of the same size
+  p.health -= cost;
+  p.mulligans++;
+  s.stats.mulligans[action.player]++;
+  const handSize = p.hand.length;
+  const shuffled = [...p.hand, ...p.deck];
+  shuffleInPlace(shuffled, () => rand(s));
+  p.deck = shuffled.slice(handSize);
+  p.hand = shuffled.slice(0, handSize);
+  log(
+    s,
+    `${sName(s, action.player)} redraws their starting hand (${cost} Health: ${p.health}/${CFG.startingHealth}).`,
+    'phase',
+    action.player,
+  );
+  if (p.mulligans >= CFG.maxMulligans) {
+    p.mulliganKept = true;
+    s.pending = null;
+  } else {
+    // stay on the same player: clear the stale window so the advance loop
+    // re-opens it with the new (higher) cost
+    s.pending = null;
+  }
+}
+
+// ------------------------------------------------------------
+// Turn beginning (upkeep inside Dawn)
+// ------------------------------------------------------------
+
+function beginTurn(s: GameState): void {
+  s.turn++;
+  s.step = undefined;
+  // per-turn reset (both players)
+  for (const p of s.players) {
+    p.passed = false;
+    p.champion.exhausted = false; // Champion-zone exhaustion clears like battlefield exhaustion
+    p.champion.usedThisTurn = [];
+  }
+  s.creatureDestroyedThisTurn = false;
+  for (const perm of s.battlefield) {
+    perm.exhausted = false;
+    // Temporal Snare: a stunned creature does not ready during its
+    // controller's Dawn — it recovers at their next one instead
+    if (perm.controller === s.active && perm.stunNextDawn) {
+      perm.stunNextDawn = false;
+      perm.exhausted = true;
+      log(s, `${getCard(perm.cardId).name} does not ready this Dawn.`, 'effect', perm.controller);
+    }
+    perm.sick = false;
+    perm.usedThisTurn = [];
+    perm.lastDamager = undefined;
+    perm.lastDamageCombat = false;
+    perm.lastCombatSource = undefined;
+  }
+  const p = s.players[s.active];
+  p.dawns++;
+  // Essence economy: maximum Essence progresses by the player's OWN
+  // turn number (independent for both players) and refreshes fully at
+  // the beginning of each of their turns. Unspent Essence never carries over.
+  p.maxEssence = maxEssenceForTurn(p.dawns);
+  p.essence = p.maxEssence;
+  p.tempEssence = 0;
+  s.stats.stats[s.active].essenceTotal += p.maxEssence;
+  log(s, `— Turn ${s.turn}: ${sName(s, s.active)} (Essence ${p.maxEssence}) —`, 'phase', s.active);
+
+  // Dawn-interval rites tick at the start of the turn (state-based
+  // actions complete the rite at 0)
+  for (const perm of [...s.battlefield]) {
+    if (perm.controller !== s.active) continue;
+    const def = getCard(perm.cardId);
+    if (def.rite?.interval === 'dawn' && def.rite.model === 'countdown' && perm.counters > 0) {
+      perm.counters--;
+      log(s, `${def.name}: countdown ${perm.counters} left.`, 'effect', s.active);
+    }
+  }
+  runSBA(s);
+  if (s.winner !== null) return;
+  // Dawn triggers (temples, and Champion-zone triggers explicitly
+  // designed to fire from the command zone) — resolved immediately,
+  // no response window at the turn beginning
+  fireEvent(s, s.active, 'dawn');
+  resolveStackNow(s);
+  if (s.winner !== null) return;
+
+  // draw: the starting player skips their first turn draw
+  if (!(s.turn === 1 && s.active === s.config.startingPlayer)) {
+    drawCards(s, s.active, 1);
+  }
+  if (s.winner !== null) return;
+  openWindow(s, `Dawn — turn ${s.turn} (${sName(s, s.active)})`);
+}
+
+// ------------------------------------------------------------
+// Battle — the combat phase
+// ------------------------------------------------------------
+
+function battleAuto(s: GameState): void {
   switch (s.step) {
-    case 'before-combat':
-      openWindow(s, 'Before Combat');
+    case 'before-battle':
+      openWindow(s, 'Before Battle');
       return;
     case 'declare-attackers': {
       const attackable = myCreatures(s, s.active).filter((c) => canAttack(s, c));
       if (attackable.length === 0) {
-        log(s, `${sName(s, s.active)} declares no attacks.`, 'combat', s.active);
-        s.combat = undefined;
-        s.phase = 'dawn';
+        log(s, `${sName(s, s.active)} declares no attacks.`, 'battle', s.active);
+        s.battle = undefined;
+        s.phase = 'dusk';
         s.step = undefined;
         return;
       }
@@ -395,7 +560,7 @@ function combatAuto(s: GameState): void {
     case 'declare-blockers': {
       const defender = other(s.active);
       const hasBlockers = myCreatures(s, defender).some((b) =>
-        (s.combat?.attackers ?? []).some((a) => {
+        (s.battle?.attackers ?? []).some((a) => {
           const att = getPerm(s, a.uid); // may have died to a response
           return !!att && canBlock(s, b, att);
         }),
@@ -403,7 +568,7 @@ function combatAuto(s: GameState): void {
       if (hasBlockers) {
         s.pending = { kind: 'blockers', player: defender, prompt: 'Declare blockers' };
       } else {
-        log(s, `${sName(s, defender)} declares no blocks.`, 'combat', defender);
+        log(s, `${sName(s, defender)} declares no blocks.`, 'battle', defender);
         s.step = 'blockers-response';
       }
       return;
@@ -412,114 +577,71 @@ function combatAuto(s: GameState): void {
       openWindow(s, 'After blockers declared');
       return;
     case 'pre-normal-damage':
-      openWindow(s, 'Before combat damage');
+      openWindow(s, 'Before battle damage');
       return;
     case 'normal-damage': {
-      resolveDamageStep(s, 'first-strike');
+      const fsDamaged = resolveDamageStep(s, 'first-strike');
       runSBA(s);
       if (s.winner !== null) return;
-      resolveDamageStep(s, 'normal');
+      const normalDamaged = resolveDamageStep(s, 'normal');
       runSBA(s);
       if (s.winner !== null) return;
-      s.step = 'post-combat';
+      // 'survivedCombat' triggers: creatures that took battle damage and lived
+      const survivors = [...new Set([...fsDamaged, ...normalDamaged])]
+        .map((uid) => getPerm(s, uid))
+        .filter((perm): perm is Perm => !!perm && perm.type === 'creature');
+      for (const perm of survivors) {
+        fireEvent(s, perm.controller, 'survivedCombat', { permUid: perm.uid });
+      }
+      resolveStackNow(s);
+      if (s.winner !== null) return;
+      s.step = 'post-battle';
       return;
     }
-    case 'post-combat':
-      openWindow(s, 'After combat damage');
+    case 'post-battle':
+      openWindow(s, 'After battle damage');
       return;
     default:
-      throw new Error(`Unknown combat step ${s.step}`);
+      throw new Error(`Unknown battle step ${s.step}`);
   }
 }
 
 // ------------------------------------------------------------
-// Turn beginning (upkeep inside Creation)
+// Dusk — the turn-ending phase
 // ------------------------------------------------------------
 
-function beginTurn(s: GameState): void {
-  s.turn++;
-  s.step = undefined;
-  // per-turn reset (both players)
-  for (const p of s.players) {
-    p.passed = false;
-    p.sovereign.exhausted = false; // Sovereign-zone exhaustion clears like battlefield exhaustion
-    p.sovereign.usedThisTurn = [];
-  }
-  s.creatureDestroyedThisTurn = false;
-  for (const perm of s.battlefield) {
-    perm.exhausted = false;
-    perm.sick = false;
-    perm.usedThisTurn = [];
-    perm.lastDamager = undefined;
-    perm.lastDamageCombat = false;
-    perm.lastCombatSource = undefined;
-  }
-  const p = s.players[s.active];
-  p.dawns++;
-  // Phase 5 Essence economy: maximum Essence progresses by the player's OWN
-  // turn number (independent for both players) and refreshes fully at the
-  // beginning of each of their turns. Unspent Essence never carries over.
-  p.maxEssence = maxEssenceForTurn(p.dawns);
-  p.essence = p.maxEssence;
-  p.tempEssence = 0;
-  s.stats.stats[s.active].essenceTotal += p.maxEssence;
-  log(s, `— Turn ${s.turn}: ${sName(s, s.active)} (Essence ${p.maxEssence}) —`, 'phase', s.active);
-
-  // ritual countdown at the start of the turn (state-based actions complete the ritual at 0)
-  for (const perm of [...s.battlefield]) {
-    if (perm.controller !== s.active) continue;
-    const def = getCard(perm.cardId);
-    if (def.ritual?.interval === 'creation' && def.ritual.model === 'countdown' && perm.counters > 0) {
-      perm.counters--;
-      log(s, `${def.name}: countdown ${perm.counters} left.`, 'effect', s.active);
-    }
-  }
-  runSBA(s);
-  if (s.winner !== null) return;
-  // Creation triggers (temples, and Sovereign-zone triggers explicitly
-  // designed to fire from the command zone) — resolved immediately,
-  // no response window at the turn beginning
-  fireEvent(s, s.active, 'creation');
-  resolveStackNow(s);
-  if (s.winner !== null) return;
-
-  // draw: the starting player skips their first turn draw
-  if (!(s.turn === 1 && s.active === s.config.startingPlayer)) {
-    drawCards(s, s.active, 1);
-  }
-  if (s.winner !== null) return;
-  openWindow(s, `Creation — turn ${s.turn} (${sName(s, s.active)})`);
-}
-
-// ------------------------------------------------------------
-// Dawn — the turn-ending phase
-// ------------------------------------------------------------
-
-function dawnAuto(s: GameState): void {
+function duskAuto(s: GameState): void {
   if (s.step === undefined) {
-    // response window at the end of the turn: both players may cast Miracles
-    s.step = 'dawn-window';
-    openWindow(s, 'Dawn — end of turn');
+    // response window at the end of the turn: both players may cast
+    // Interventions — and the active player may play ANY card that is
+    // playable during Dawn (Creatures, Temples, Rites)
+    s.step = 'dusk-window';
+    openWindow(s, `Dusk — end of turn ${s.turn}`);
     return;
   }
-  if (s.step === 'dawn-end') {
-    // dawn rituals + dawn triggers
+  if (s.step === 'dusk-end') {
+    // Dusk-interval rites tick at the end of the turn
     for (const perm of [...s.battlefield]) {
       if (perm.controller !== s.active) continue;
       const def = getCard(perm.cardId);
-      if (def.ritual?.interval === 'dawn' && def.ritual.model === 'countdown' && perm.counters > 0) {
+      if (def.rite?.interval === 'dusk' && def.rite.model === 'countdown' && perm.counters > 0) {
         perm.counters--;
         log(s, `${def.name}: countdown ${perm.counters} left.`, 'effect', s.active);
       }
     }
     runSBA(s);
     if (s.winner !== null) return;
-    fireEvent(s, s.active, 'dawn');
+    fireEvent(s, s.active, 'dusk');
     resolveStackNow(s);
     if (s.winner !== null) return;
-    // remove until-Dawn effects, clear marked damage, drop temporary Essence
+    // remove until-Dusk effects, downgrade until-next-Dusk, clear shields
+    // and marks, clear marked damage, drop temporary Essence
     for (const perm of s.battlefield) {
-      perm.buffs = perm.buffs.filter((b) => b.dur !== 'dawn');
+      perm.buffs = perm.buffs.flatMap((b) =>
+        b.dur === 'dusk' ? [] : b.dur === 'next-dusk' ? [{ ...b, dur: 'dusk' as const }] : [b],
+      );
+      perm.shielded = false;
+      perm.deathMark = undefined;
       perm.markedDamage = 0;
       perm.deathTouched = false;
     }
@@ -530,11 +652,11 @@ function dawnAuto(s: GameState): void {
         p.tempEssence = 0;
       }
     }
-    s.step = 'dawn-hand';
+    s.step = 'dusk-hand';
     const ap = s.players[s.active];
     if (ap.hand.length > CFG.handLimit) {
       s.pending = {
-        kind: 'discard-dawn',
+        kind: 'discard-dusk',
         player: s.active,
         cardUids: ap.hand.map((c) => c.uid),
         prompt: `Discard ${ap.hand.length - CFG.handLimit} card(s) — hand limit ${CFG.handLimit}`,
@@ -542,7 +664,7 @@ function dawnAuto(s: GameState): void {
       return;
     }
   }
-  if (s.step === 'dawn-hand') {
+  if (s.step === 'dusk-hand') {
     nextTurn(s);
   }
 }
@@ -558,12 +680,22 @@ function nextTurn(s: GameState): void {
   }
   s.active = other(s.active);
   s.step = 'turn-start';
-  s.phase = 'creation';
+  s.phase = 'dawn';
 }
 
 // ------------------------------------------------------------
 // Playing cards & abilities
 // ------------------------------------------------------------
+
+/** True when the active player may play non-Intervention cards right now:
+ * during their own Dawn window, or during their Dusk window (any card
+ * playable during Dawn is also playable during Dusk). */
+function ownMainWindow(s: GameState, actor: PlayerId): boolean {
+  if (actor !== s.active) return false;
+  if (s.phase === 'dawn') return true;
+  if (s.phase === 'dusk') return s.step === 'dusk-window';
+  return false;
+}
 
 function doPlayCard(
   s: GameState,
@@ -576,16 +708,24 @@ function doPlayCard(
   if (!cardInst) throw new Error('Card not in hand');
   const def = getCard(cardInst.cardId);
 
-  // timing: Miracles and Interventions are response-speed spells — castable by
-  // either player in every priority window (Creation, the Combat steps, Dawn).
-  // Everything else is cast only by the active player during their Creation.
-  const isResponse = def.type === 'miracle' || def.type === 'intervention';
+  // timing: Interventions are response-speed spells — castable by
+  // either player in every priority window (Dawn, the Battle steps, Dusk).
+  // Everything else is cast only by the active player during their own
+  // Dawn — or, per the core-set timing rule, during their Dusk window.
+  const isResponse = def.type === 'intervention';
   if (!isResponse) {
-    if (actor !== s.active) throw new Error('This card can only be played during your own Creation');
-    if (s.phase !== 'creation') throw new Error('This card can only be played during Creation');
+    if (!ownMainWindow(s, actor)) {
+      throw new Error('This card can only be played during your own Dawn or Dusk');
+    }
   }
   if (def.type === 'temple' && myTemples(s, actor).length >= CFG.maxTemples) {
     throw new Error(`Temple limit (${CFG.maxTemples}) reached`);
+  }
+  if (def.castCond === 'control3Creatures' && myCreatures(s, actor).length < 3) {
+    throw new Error('You must control three or more creatures to cast this');
+  }
+  if (def.castCond === 'needOwnCreature' && myCreatures(s, actor).length === 0) {
+    throw new Error('You must control a creature to cast this');
   }
 
   // targets
@@ -596,11 +736,11 @@ function doPlayCard(
     const target = s.stack.find((st) => st.uid === action.targetUids[0]);
     if (!target || target.kind !== 'spell') throw new Error('Counter target must be a spell on the stack');
     const t = target.isSpellType!;
-    if (counterRestr === 'miracle' && t !== 'miracle' && t !== 'intervention') {
-      throw new Error('This counter only targets Miracles and Interventions');
+    if (t !== 'intervention') {
+      throw new Error('This counter only targets Interventions');
     }
   } else if (needTarget) {
-    if (needTarget.kind === 'chosen-creature-or-sovereign') {
+    if (needTarget.kind === 'chosen-creature-or-champion') {
       const given = action.targetUids.length + (action.targetPlayer !== undefined ? 1 : 0);
       if (given !== 1) throw new Error('Exactly one target required');
     } else if (action.targetUids.length !== 1) {
@@ -616,7 +756,7 @@ function doPlayCard(
     throw new Error('This card takes no targets');
   }
 
-  // affordability (Essence + Ward) — Essence is the only resource (Phase 5)
+  // affordability (Essence + Ward) — Essence is the only resource
   if (p.essence < def.essence + wardCost) throw new Error('Not enough Essence');
   if (wardCost > 0) {
     spendEssence(s, actor, wardCost);
@@ -647,9 +787,9 @@ function doPlayCard(
     'action',
     actor,
   );
-  // spellcasting rewards: card + Sovereign-zone triggers
-  if (def.type === 'miracle') {
-    fireEvent(s, actor, 'miracleCast');
+  // spellcasting rewards: the unified Intervention-cast event
+  if (def.type === 'intervention') {
+    fireEvent(s, actor, 'interventionCast');
   }
   // priority passes to the other player
   s.players[0].passed = false;
@@ -679,23 +819,23 @@ function validateTargetSpec(
       if (perm.controller === actor) throw new Error('Target must be an opposing creature');
       break;
     case 'chosen-permanent':
-      if (perm.type === 'creature') throw new Error('Target must be a Temple, Relic or Ritual');
+      if (perm.type === 'creature') throw new Error('Target must be a Temple or Rite');
       break;
     case 'chosen-permanent-opp':
-      if (perm.type === 'creature') throw new Error('Target must be a Temple, Relic or Ritual');
+      if (perm.type === 'creature') throw new Error('Target must be a Temple or Rite');
       if (perm.controller === actor) throw new Error('Target must belong to an opponent');
       break;
     case 'attacking-or-blocking': {
-      const inCombat =
-        (s.combat?.attackers.some((a) => a.uid === perm.uid) ?? false) ||
-        (s.combat?.blocks[perm.uid] !== undefined) ||
-        // Guard creatures under direct attack count as being in combat
-        (s.combat?.attackers.some((a) => a.target === perm.uid) ?? false);
-      if (!inCombat) throw new Error('Target must be attacking or blocking');
+      const inBattle =
+        (s.battle?.attackers.some((a) => a.uid === perm.uid) ?? false) ||
+        (s.battle?.blocks[perm.uid] !== undefined) ||
+        // Guard creatures under direct attack count as being in battle
+        (s.battle?.attackers.some((a) => a.target === perm.uid) ?? false);
+      if (!inBattle) throw new Error('Target must be attacking or blocking');
       break;
     }
     case 'chosen-attacker': {
-      const isAttacking = s.combat?.attackers.some((a) => a.uid === perm.uid) ?? false;
+      const isAttacking = s.battle?.attackers.some((a) => a.uid === perm.uid) ?? false;
       if (!isAttacking) throw new Error('Target must be an attacking creature');
       break;
     }
@@ -718,67 +858,68 @@ function doActivate(
   if (s.pending?.kind !== 'priority') throw new Error('No priority window open');
   const actor = s.pending.player;
 
-  // The source is either a battlefield permanent or — Phase 5 — the acting
-  // player's Sovereign in the command zone. Sovereign abilities are used as
+  // The source is either a battlefield permanent or the acting
+  // player's Champion in the command zone. Champion abilities are used as
   // though the creature were on the battlefield: normal Essence costs,
   // timing and restrictions, resolved through the stack with priority.
-  const sovereign = sovereignOf(s, actor);
-  const isSovereignAbility = action.sourceUid === sovereign.uid;
+  const champion = championOf(s, actor);
+  const isChampionAbility = action.sourceUid === champion.uid;
   let perm: Perm | undefined;
-  let sovCardId: string | undefined;
-  if (isSovereignAbility) {
-    sovCardId = sovereign.cardId;
+  let champCardId: string | undefined;
+  if (isChampionAbility) {
+    champCardId = champion.cardId;
   } else {
     perm = getPerm(s, action.sourceUid);
     if (!perm) throw new Error('Ability source not on the battlefield');
     if (perm.controller !== actor) throw new Error('Not your permanent');
-    if (isSovereignUidOf(s, action.sourceUid)) {
-      throw new Error('Sovereigns cannot be used by the opposing player');
+    if (isChampionUidOf(s, action.sourceUid)) {
+      throw new Error('Champions cannot be used by the opposing player');
     }
   }
-  const def = getCard(sovCardId ?? perm!.cardId);
+  const def = getCard(champCardId ?? perm!.cardId);
   const spec = def.activated?.[action.index];
   if (!spec) throw new Error('Unknown ability');
 
-  // timing
-  if (spec.timing === 'creation') {
-    if (actor !== s.active || s.phase !== 'creation') {
-      throw new Error('This ability can only be used during your own Creation');
+  // timing: 'dawn' abilities work during the controller's own Dawn AND
+  // their Dusk window (any card playable during Dawn is playable during Dusk)
+  if (spec.timing === 'dawn') {
+    if (!ownMainWindow(s, actor)) {
+      throw new Error('This ability can only be used during your own Dawn or Dusk');
     }
   }
-  const usedLog = isSovereignAbility ? sovereign.usedThisTurn : perm!.usedThisTurn;
+  const usedLog = isChampionAbility ? champion.usedThisTurn : perm!.usedThisTurn;
   if (spec.oncePerTurn && usedLog.includes(spec.name)) {
     throw new Error('Already used this turn');
   }
-  const sourceExhausted = isSovereignAbility ? sovereign.exhausted : (perm!.exhausted || perm!.sick);
+  const sourceExhausted = isChampionAbility ? champion.exhausted : (perm!.exhausted || perm!.sick);
   if (spec.exhaust && sourceExhausted) {
     throw new Error('The source must be ready (not exhausted, not entered this turn)');
   }
-  if (isSovereignAbility && spec.sacrifice) {
-    // Sovereigns cannot be sacrificed — a sacrifice-cost ability is not
-    // usable from the Sovereign zone.
-    throw new Error('Sovereigns cannot be sacrificed: this ability is only usable on the battlefield');
+  if (isChampionAbility && spec.sacrifice) {
+    // Champions cannot be sacrificed — a sacrifice-cost ability is not
+    // usable from the Champion zone.
+    throw new Error('Champions cannot be sacrificed: this ability is only usable on the battlefield');
   }
   const p = s.players[actor];
   const essenceCost = spec.essence ?? 0;
   let wardCost = 0;
   if (spec.target) {
-    // one target required: a battlefield permanent, or a Sovereign for
-    // creature-or-Sovereign abilities (targetPlayer)
-    const isOrSovereign = spec.target.kind === 'chosen-creature-or-sovereign';
+    // one target required: a battlefield permanent, or a Champion for
+    // creature-or-Champion abilities (targetPlayer)
+    const isOrChampion = spec.target.kind === 'chosen-creature-or-champion';
     const given = action.targetUids.length + (action.targetPlayer !== undefined ? 1 : 0);
     if (given !== 1) throw new Error('Exactly one target required');
     if (action.targetUids.length === 1) {
       const target = getPerm(s, action.targetUids[0]);
       if (!target) throw new Error('Target not on the battlefield');
-      if (isSovereignUidOf(s, action.targetUids[0])) {
-        // Sovereigns in the command zone cannot be targeted by abilities
-        throw new Error('Sovereigns cannot be targeted');
+      if (isChampionUidOf(s, action.targetUids[0])) {
+        // Champions in the command zone cannot be targeted by abilities
+        throw new Error('Champions cannot be targeted');
       }
       validateTargetSpec(s, actor, spec.target, target);
       wardCost = wardCostFor(s, target, actor);
-    } else if (!isOrSovereign) {
-      throw new Error('This ability does not target a Sovereign');
+    } else if (!isOrChampion) {
+      throw new Error('This ability does not target a Champion');
     }
   } else if (action.targetUids.length > 0) {
     throw new Error('This ability takes no targets');
@@ -790,14 +931,14 @@ function doActivate(
   }
   if (essenceCost > 0) spendEssence(s, actor, essenceCost);
   if (spec.exhaust) {
-    if (isSovereignAbility) sovereign.exhausted = true;
+    if (isChampionAbility) champion.exhausted = true;
     else perm!.exhausted = true;
   }
   if (spec.oncePerTurn) usedLog.push(spec.name);
   if (spec.sacrifice && perm) {
     // sacrifice is part of the cost (battlefield sources only)
     s.battlefield = s.battlefield.filter((x) => x.uid !== perm!.uid);
-    s.players[perm.owner].discard.push({ uid: perm.uid, cardId: perm.cardId, owner: perm.owner });
+    s.players[perm.owner].graveyard.push({ uid: perm.uid, cardId: perm.cardId, owner: perm.owner });
     log(s, `${def.name} is sacrificed.`, 'action', actor);
   }
 
@@ -807,16 +948,16 @@ function doActivate(
     name: `${def.name} — ${spec.name}`,
     controller: actor,
     cardId: def.id,
-    sourceUid: isSovereignAbility ? sovereign.uid : (spec.sacrifice ? undefined : perm!.uid),
-    fromSovereign: isSovereignAbility || undefined,
+    sourceUid: isChampionAbility ? champion.uid : (spec.sacrifice ? undefined : perm!.uid),
+    fromChampion: isChampionAbility || undefined,
     targetUids: action.targetUids,
     targetPlayer: action.targetPlayer,
     effects: spec.effects,
   };
   s.stack.push(item);
-  if (isSovereignAbility) {
-    s.stats.stats[actor].sovereignAbilities++;
-    log(s, `${sName(s, actor)} commands ${def.name}: ${spec.name} (Sovereign ability, ${essenceCost} Essence).`, 'action', actor);
+  if (isChampionAbility) {
+    s.stats.stats[actor].championAbilities++;
+    log(s, `${sName(s, actor)} commands ${def.name}: ${spec.name} (Champion ability, ${essenceCost} Essence).`, 'action', actor);
   } else {
     log(s, `${sName(s, actor)} activates ${def.name}: ${spec.name}.`, 'action', actor);
   }
@@ -826,37 +967,37 @@ function doActivate(
   s.priority = other(actor);
 }
 
-/** True when a uid is ANY player's Sovereign (battlefield-immunity checks). */
-function isSovereignUidOf(s: GameState, uid: number): boolean {
-  return s.players.some((p) => p.sovereign.uid === uid);
+/** True when a uid is ANY player's Champion (battlefield-immunity checks). */
+function isChampionUidOf(s: GameState, uid: number): boolean {
+  return s.players.some((p) => p.champion.uid === uid);
 }
 
 // ------------------------------------------------------------
-// Combat declarations
+// Battle declarations
 // ------------------------------------------------------------
 
-function doAttackers(s: GameState, attacks: CombatAssignment[]): void {
+function doAttackers(s: GameState, attacks: BattleAssignment[]): void {
   if (s.pending?.kind !== 'attackers') throw new Error('Not an attack declaration window');
   if (s.pending.player !== s.active) throw new Error('Only the active player declares attackers');
   validateAttackers(s, attacks);
   if (attacks.length === 0) {
-    log(s, `${sName(s, s.active)} declares no attacks.`, 'combat', s.active);
-    s.combat = undefined;
-    s.phase = 'dawn';
+    log(s, `${sName(s, s.active)} declares no attacks.`, 'battle', s.active);
+    s.battle = undefined;
+    s.phase = 'dusk';
     s.step = undefined;
     s.pending = null;
     return;
   }
-  s.combat = { attackers: attacks, blocks: {}, order: {} };
+  s.battle = { attackers: attacks, blocks: {}, order: {} };
   for (const atk of attacks) {
     const perm = getPerm(s, atk.uid)!;
     const e = eff(s, perm);
     if (!hasKw(e, 'vigilance')) perm.exhausted = true;
   }
   const names = attacks
-    .map((a) => `${getCard(getPerm(s, a.uid)!.cardId).name}${a.target === 'sovereign' ? '' : ` → ${getCard(getPerm(s, a.target)!.cardId).name}`}`)
+    .map((a) => `${getCard(getPerm(s, a.uid)!.cardId).name}${a.target === 'champion' ? '' : ` → ${getCard(getPerm(s, a.target)!.cardId).name}`}`)
     .join(', ');
-  log(s, `${sName(s, s.active)} attacks with ${names}.`, 'combat', s.active);
+  log(s, `${sName(s, s.active)} attacks with ${names}.`, 'battle', s.active);
   // triggers
   for (const atk of attacks) {
     fireEvent(s, s.active, 'attacked', { permUid: atk.uid });
@@ -873,7 +1014,7 @@ function doBlockers(
   if (s.pending?.kind !== 'blockers') throw new Error('Not a block declaration window');
   const defender = other(s.active);
   if (s.pending.player !== defender) throw new Error('Only the defending player declares blockers');
-  if (!s.combat) throw new Error('No combat in progress');
+  if (!s.battle) throw new Error('No battle in progress');
   const seen = new Set<number>();
   const map: Record<number, number> = {};
   for (const b of blocks) {
@@ -882,7 +1023,7 @@ function doBlockers(
     if (!blocker || !attacker) throw new Error('Blocker or attacker not found');
     if (blocker.controller !== defender) throw new Error('Blocker must be controlled by the defender');
     if (seen.has(b.blockerUid)) throw new Error('A creature can block only one attacker');
-    const isAttacking = s.combat.attackers.some((a) => a.uid === b.attackerUid);
+    const isAttacking = s.battle.attackers.some((a) => a.uid === b.attackerUid);
     if (!isAttacking) throw new Error('That creature is not attacking');
     if (!canBlock(s, blocker, attacker)) {
       throw new Error(`${getCard(blocker.cardId).name} cannot block ${getCard(attacker.cardId).name}`);
@@ -890,20 +1031,20 @@ function doBlockers(
     seen.add(b.blockerUid);
     map[b.blockerUid] = b.attackerUid;
   }
-  s.combat.blocks = map;
+  s.battle.blocks = map;
   // damage assignment order for multi-blocks (auto: weakest first, logged)
-  for (const atk of s.combat.attackers) {
+  for (const atk of s.battle.attackers) {
     const blockersOf = Object.entries(map)
       .filter(([, a]) => a === atk.uid)
       .map(([bUid]) => getPerm(s, Number(bUid))!)
       .filter((p) => !!p);
     if (blockersOf.length > 1) {
       const ordered = orderBlockers(s, blockersOf);
-      s.combat.order[atk.uid] = ordered.map((p) => p.uid);
+      s.battle.order[atk.uid] = ordered.map((p) => p.uid);
       log(
         s,
         `Damage order vs ${getCard(getPerm(s, atk.uid)!.cardId).name}: ${ordered.map((p) => getCard(p.cardId).name).join(' → ')}.`,
-        'combat',
+        'battle',
         defender,
       );
     }
@@ -912,20 +1053,20 @@ function doBlockers(
     const desc = blocks
       .map((b) => `${getCard(getPerm(s, b.blockerUid)!.cardId).name} blocks ${getCard(getPerm(s, b.attackerUid)!.cardId).name}`)
       .join(', ');
-    log(s, `${sName(s, defender)} blocks: ${desc}.`, 'combat', defender);
+    log(s, `${sName(s, defender)} blocks: ${desc}.`, 'battle', defender);
     // 'blocked' triggers of each blocker (defensive mechanics)
     for (const b of blocks) {
       fireEvent(s, defender, 'blocked', { permUid: b.blockerUid });
     }
   } else {
-    log(s, `${sName(s, defender)} declares no blocks.`, 'combat', defender);
+    log(s, `${sName(s, defender)} declares no blocks.`, 'battle', defender);
   }
   s.step = 'blockers-response';
   s.pending = null;
 }
 
-function doDiscardDawn(s: GameState, cardUids: number[]): void {
-  if (s.pending?.kind !== 'discard-dawn') throw new Error('Not a discard window');
+function doDiscardDusk(s: GameState, cardUids: number[]): void {
+  if (s.pending?.kind !== 'discard-dusk') throw new Error('Not a discard window');
   const actor = s.pending.player;
   const p = s.players[actor];
   const excess = p.hand.length - CFG.handLimit;
@@ -934,7 +1075,7 @@ function doDiscardDawn(s: GameState, cardUids: number[]): void {
     const idx = p.hand.findIndex((c) => c.uid === uid);
     if (idx < 0) throw new Error('Card not in hand');
     const c = p.hand.splice(idx, 1)[0];
-    p.discard.push(c);
+    p.graveyard.push(c);
     log(s, `${sName(s, actor)} discards ${getCard(c.cardId).name} (hand limit).`, 'action', actor);
   }
   s.pending = null;

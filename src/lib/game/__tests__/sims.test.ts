@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-// the five mono-color Sovereigns lead decks A/C/E/G/I (two per color)
+// the five mono-color Champions lead decks A/C/E/G/I (two per color)
 import { TEST_DECKS } from '../decks';
 const MONO_LEAD_DECKS = [0, 2, 4, 6, 8].map((i) => TEST_DECKS[i]);
 import { simulateMatch, simulateSeries } from '../../sim/simulate';
@@ -23,8 +23,8 @@ describe('match simulations (suite H)', () => {
     }
   });
 
-  it('every Sovereign pairing across both seats terminates (swapped seats)', () => {
-    // each Sovereign's first deck against every other Sovereign's first deck,
+  it('every Champion pairing across both seats terminates (swapped seats)', () => {
+    // each Champion's first deck against every other Champion's first deck,
     // alternating which deck is on seat A via different seeds
     for (let i = 0; i < MONO_LEAD_DECKS.length; i++) {
       for (let j = 0; j < MONO_LEAD_DECKS.length; j++) {

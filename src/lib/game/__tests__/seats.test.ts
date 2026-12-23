@@ -14,21 +14,21 @@ const scenarios: Scenario[] = [
   {
     name: 'vanilla 3/3 attacks an empty board for 3 damage',
     run: (seat) => {
-      const s = game('WAR-C16', 'DEA-C16', seat);
+      const s = game('EMB-C021', 'UMB-C019', seat);
       const attacker = put(s, seat, 3, 3);
       const opp = (seat === 0 ? 1 : 0) as PlayerId;
       const h = s.players[opp].health;
-      const afterCombat = combat(s, [{ uid: attacker.uid, target: 'sovereign' }], []);
-      return { oppHealth: h - afterCombat.players[opp].health };
+      const afterBattle = battle(s, [{ uid: attacker.uid, target: 'champion' }], []);
+      return { oppHealth: h - afterBattle.players[opp].health };
     },
   },
   {
     name: 'blocked trade: 2/2 vs 2/2 kills both',
     run: (seat) => {
-      const s = game('WAR-C16', 'DEA-C16', seat);
+      const s = game('EMB-C021', 'UMB-C019', seat);
       const attacker = put(s, seat, 2, 2);
       const blocker = put(s, seat === 0 ? 1 : 0, 2, 2);
-      const after = combat(s, [{ uid: attacker.uid, target: 'sovereign' }], [
+      const after = battle(s, [{ uid: attacker.uid, target: 'champion' }], [
         { blockerUid: blocker.uid, attackerUid: attacker.uid },
       ]);
       return {
@@ -40,11 +40,11 @@ const scenarios: Scenario[] = [
   {
     name: 'First Strike attacker survives against a bigger blocker',
     run: (seat) => {
-      const s = game('WAR-C16', 'WAR-C16', seat);
+      const s = game('EMB-C021', 'EMB-C021', seat);
       const attacker = put(s, seat, 2, 2);
       attacker.baseKw = [{ id: 'firstStrike' }];
       const blocker = put(s, seat === 0 ? 1 : 0, 3, 2);
-      const after = combat(s, [{ uid: attacker.uid, target: 'sovereign' }], [
+      const after = battle(s, [{ uid: attacker.uid, target: 'champion' }], [
         { blockerUid: blocker.uid, attackerUid: attacker.uid },
       ]);
       return {
@@ -56,14 +56,14 @@ const scenarios: Scenario[] = [
   {
     name: 'Guard forces the attack onto the Guard creature',
     run: (seat) => {
-      const s = game('WAR-C16', 'WAR-C16', seat);
+      const s = game('EMB-C021', 'EMB-C021', seat);
       const attacker = put(s, seat, 4, 4);
       const opp = (seat === 0 ? 1 : 0) as PlayerId;
       const guard = put(s, opp, 2, 3);
       guard.baseKw = [{ id: 'guard' }];
       const rejected = applyAction(toAttackWindow(s), {
         t: 'attackers',
-        attacks: [{ uid: attacker.uid, target: 'sovereign' }],
+        attacks: [{ uid: attacker.uid, target: 'champion' }],
       });
       return { rejected: rejected === s };
     },
@@ -71,9 +71,9 @@ const scenarios: Scenario[] = [
   {
     name: 'death triggers of a destroyed creature fire from either seat',
     run: (seat) => {
-      // WAR-C12 Ashen Herald: died → 1 damage to the opposing Sovereign
-      const s0 = game('DEA-C03', 'DEA-C03', seat, 'DEA-C03');
-      const martyr = createPermFromId(s0, 'WAR-C12', seat, seat, 'effect');
+      // EMB-C005 Ashen Herald: died → 1 damage to the opposing Champion
+      const s0 = game('VRD-C009', 'VRD-C009', seat, 'VRD-C009');
+      const martyr = createPermFromId(s0, 'EMB-C005', seat, seat, 'effect');
       const opp = (seat === 0 ? 1 : 0) as PlayerId;
       const h = s0.players[opp].health;
       destroyVictim(s0, martyr, opp);
@@ -84,14 +84,14 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'Sovereign ability costs Essence from either seat and opens a response window',
+    name: 'Champion ability costs Essence from either seat and opens a response window',
     run: (seat) => {
-      const s = game('WAR-C16', 'WAR-C16', seat, 'WAR-C16');
+      const s = game('EMB-C021', 'EMB-C021', seat, 'EMB-C021');
       s.players[seat].essence = 4;
-      s.pending = { kind: 'priority', player: seat, prompt: 'Creation' };
+      s.pending = { kind: 'priority', player: seat, prompt: 'Dawn' };
       const out = applyAction(s, {
         t: 'activate',
-        sourceUid: s.players[seat].sovereign.uid,
+        sourceUid: s.players[seat].champion.uid,
         index: 0,
         targetUids: [],
       });
@@ -121,23 +121,24 @@ describe('player-seat symmetry (suite F)', () => {
 // ------------------------------------------------------------
 
 function game(
-  sovereignA: string,
-  sovereignB: string,
+  championA: string,
+  championB: string,
   seat: 0 | 1,
-  sovereignActor?: string,
+  championActor?: string,
 ): GameState {
-  // when actor is in seat 1, the actor uses sovereignB
-  const a = seat === 0 ? (sovereignActor ?? sovereignA) : sovereignA;
-  const b = seat === 1 ? (sovereignActor ?? sovereignB) : sovereignB;
+  // when actor is in seat 1, the actor uses championB
+  const a = seat === 0 ? (championActor ?? championA) : championA;
+  const b = seat === 1 ? (championActor ?? championB) : championB;
   return createGame({
-    deckA: Array(39).fill('DEA-C03'),
-    deckB: Array(39).fill('DEA-C03'),
-    sovereignA: a,
-    sovereignB: b,
+    deckA: Array(39).fill('VRD-C009'),
+    deckB: Array(39).fill('VRD-C009'),
+    championA: a,
+    championB: b,
     seed: 1234,
     startingPlayer: seat, // the actor is the starting player in both runs
     humanPlayer: 0,
     vsAi: false,
+    noMulligan: true,
   });
 }
 
@@ -156,9 +157,9 @@ function toAttackWindow(s0: GameState): GameState {
   return s;
 }
 
-function combat(
+function battle(
   s0: GameState,
-  attacks: { uid: number; target: number | 'sovereign' }[],
+  attacks: { uid: number; target: number | 'champion' }[],
   blocks: { blockerUid: number; attackerUid: number }[],
 ): GameState {
   let s = toAttackWindow(s0);
@@ -167,7 +168,7 @@ function combat(
   s = applyAction(s, { t: 'pass' });
   if (s.pending?.kind === 'blockers') s = applyAction(s, { t: 'blockers', blocks });
   let guard = 0;
-  while (s.phase === 'combat' && guard++ < 80) {
+  while (s.phase === 'battle' && guard++ < 80) {
     if (s.pending?.kind === 'attackers') {
       s = applyAction(s, { t: 'attackers', attacks: [] });
       continue;

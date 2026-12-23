@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CombatState, PlayerId } from '@/lib/game/types';
-import { combatArrows, type BlockPair, type CombatArrow } from '@/lib/game/combatArrows';
+import type { BattleState, PlayerId } from '@/lib/game/types';
+import { battleArrows, type BlockPair, type BattleArrow } from '@/lib/game/battleArrows';
 
 // ============================================================
-// CombatOverlay — SVG arrows over the battlefield (Phase 4).
-// Attack arrows (attacker → Sovereign / Guard) and block arrows
-// (blocker → attacker) are resolved by combatArrows(): destinations
+// BattleOverlay — SVG arrows over the battlefield (Phase 4).
+// Attack arrows (attacker → Champion / Guard) and block arrows
+// (blocker → attacker) are resolved by battleArrows(): destinations
 // come from the ACTUAL controller of each attacking creature, never
 // from the viewer's seat. Confirmed assignments come from
-// GameState.combat; the human player's provisional assignments are
+// GameState.battle; the human player's provisional assignments are
 // passed separately and only affect the drawing — the rules engine
 // is never mutated for presentation.
 // Geometry: arrows run edge-to-edge (center-to-rectangle-border
@@ -48,28 +48,28 @@ function pullBack(tip: { x: number; y: number }, from: { x: number; y: number },
   return { x: tip.x - (dx / len) * px, y: tip.y - (dy / len) * px };
 }
 
-export function CombatOverlay({
+export function BattleOverlay({
   containerRef,
   anchorsRef,
-  sovereignRef0,
-  sovereignRef1,
-  combat,
+  championRef0,
+  championRef1,
+  battle,
   controllerOf,
   provisionalBlocks = [],
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>;
   anchorsRef: React.RefObject<Map<number, HTMLDivElement>>;
   /** banner of player 0 (the human) */
-  sovereignRef0: React.RefObject<HTMLDivElement | null>;
+  championRef0: React.RefObject<HTMLDivElement | null>;
   /** banner of player 1 (the opponent) */
-  sovereignRef1: React.RefObject<HTMLDivElement | null>;
-  combat: CombatState | undefined;
+  championRef1: React.RefObject<HTMLDivElement | null>;
+  battle: BattleState | undefined;
   /** controller lookup for battlefield uids (arrows resolve owners through this) */
   controllerOf: (uid: number) => PlayerId | undefined;
   /** pending blocker assignments from the UI (drawn, never committed) */
   provisionalBlocks?: BlockPair[];
 }) {
-  const [paths, setPaths] = useState<{ d: string; arrow: CombatArrow }[]>([]);
+  const [paths, setPaths] = useState<{ d: string; arrow: BattleArrow }[]>([]);
   const lastSerialized = useRef('');
 
   const compute = () => {
@@ -80,8 +80,8 @@ export function CombatOverlay({
 
     // data-level arrow resolution (pure — also covered by unit tests);
     // anchors double as the "perm is rendered" check
-    const arrows = combatArrows(
-      combat,
+    const arrows = battleArrows(
+      battle,
       controllerOf,
       (uid) => anchors.has(uid),
       provisionalBlocks,
@@ -92,16 +92,16 @@ export function CombatOverlay({
       return { x: r.left + r.width / 2 - cb.left, y: r.top + r.height / 2 - cb.top, w: r.width, h: r.height };
     };
 
-    const built: { d: string; arrow: CombatArrow }[] = [];
+    const built: { d: string; arrow: BattleArrow }[] = [];
     for (const arrow of arrows) {
       const fromEl = anchors.get(arrow.fromUid);
       if (!fromEl) continue;
       const from = centerOf(fromEl);
       let toEl: HTMLElement | null = null;
-      if (arrow.toUid === 'sovereign') {
-        // the destination Sovereign banner is resolved from the arrow data —
+      if (arrow.toUid === 'champion') {
+        // the destination Champion banner is resolved from the arrow data —
         // toPlayer comes from the attacker's actual controller
-        toEl = arrow.toPlayer === 0 ? sovereignRef0.current : sovereignRef1.current;
+        toEl = arrow.toPlayer === 0 ? championRef0.current : championRef1.current;
       } else {
         toEl = anchors.get(arrow.toUid) ?? null;
       }
@@ -157,12 +157,12 @@ export function CombatOverlay({
       window.removeEventListener('scroll', onResize, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combat, provisionalBlocks]);
+  }, [battle, provisionalBlocks]);
 
-  if (!combat || paths.length === 0) return null;
+  if (!battle || paths.length === 0) return null;
 
   return (
-    <svg className="combat-svg" aria-hidden="true">
+    <svg className="battle-svg" aria-hidden="true">
       <defs>
         <marker id="arrow-attack" markerWidth="8" markerHeight="8" refX="6.4" refY="4" orient="auto">
           <polygon points="0 0, 8 4, 0 8" fill="#ff7043" />

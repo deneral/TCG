@@ -1,72 +1,59 @@
-# Echoes of Eternity
+# Echoes of Eternity — The Five Realms
 
-A competitive high-fantasy collectible card game of Sovereigns and Essence —
-play against five levels of AI in the browser. Core Set: **The Shattered Realms**.
+A competitive high-fantasy collectible card game of Champions and Essence —
+play against five levels of AI in the browser. Core Set: **The Five Realms**.
 
-The world was shattered by an ancient cataclysm. Five domains contend for what remains:
-the **Dominion of Flame**, the **Wilds of the Eternal**, the **Umbral Court**, the
-**Astral Conclave** and the **Radiant Order**. You command a **Sovereign — any
-creature card you choose** — from the Sovereign zone: its static effects are always
-active and its activated abilities are yours for their normal Essence costs.
+The world of **Elarion** is five realms: the war-torn **Emberlands**, the
+primeval **Verdant Wilds**, the deathless courts of **Umbral**, the spires
+of the **Arcane Assembly**, and the **Dawnlands of the Radiant Order** —
+joined by the Crossroads, where every realm trades, hires and spies.
+You command a **Champion — any creature card you choose** — from the
+Champion zone: its static effects are always active and its activated
+abilities are yours for their normal Essence costs.
 
-- 205 playable cards (5 domains + 9 neutral + 7 prismatic multicolor legendaries),
-  **every creature is an eligible Sovereign**, 10 archetype decks + 7 multicolor
-  decks (each led by a designed Sovereign creature)
-- **Essence is the only resource** — no Echoes, no colored mana. Maximum Essence
-  grows with YOUR turn number (1 → 12 across the match) and fully refreshes at
-  the beginning of each of your turns; unspent Essence does not carry over
-- **Color identity deckbuilding**: your Sovereign's colors (Flame / Wilds / Umbral /
-  Astral / Radiant) define the deck — a card is legal when it shares **at least
-  one** color with your Sovereign (multicolor cards partially match); Neutral
-  cards are legal everywhere; no Neutral limit, no domain minimum. Decks are
-  exactly **39 cards + 1 Sovereign**, max 3 copies (1 legendary), and the
-  Sovereign never appears in its own main deck
-- Stack-based spells with response windows, interventions, counters, combat
-  keywords (First Strike, Trample, Deathtouch, Guard, Ward, …), temples, relics,
-  rituals and tokens — with a **graphical card stack** and combat arrows
-  (attack vs block) resolved from the actual controller of every attacker
-- Fully data-driven content: cards, domains and expansions are data —
-  adding content extends testing and reports automatically
-- Five AI skill levels with measurably different decision quality
-- Complete automated test infrastructure: per-card coverage with an effect oracle,
-  Sovereign-zone rule suites, interaction/property/stress tests, deterministic
-  match simulations and balance reports
+- **300 collectible cards** (40 per domain, 80 two-color multicolor —
+  exactly eight per color pair — and 20 Neutral), four card types
+  (**Creature, Temple, Intervention, Rite**), **every creature is an
+  eligible Champion**, 20 preconstructed decks (intro + advanced per
+  domain, one per color pair)
+- **Essence is the only resource** — no colored mana. Maximum Essence
+  grows with YOUR turn number (1 → 12 across the match) and fully
+  refreshes at the beginning of each of your turns; unspent Essence does
+  not carry over
+- **The turn has three phases — Dawn, Battle, Dusk.** Any card playable
+  during Dawn may also be played during your Dusk window; Interventions
+  are castable in every priority window by both players
+- **Opening mulligan**: redraw your starting hand at an escalating Health
+  cost (2, then 4 — twice at most)
+- Stack-based Interventions with response windows, counters, combat
+  keywords (First Strike, Trample, Deathtouch, Guard, Ward, Reach…),
+  Temples, countdown Rites (Dawn- and Dusk-interval), tokens, drag & drop
+  casting, a graphical card stack and battle arrows
+- **Color identity deckbuilding**: your Champion's colors define the deck
+  (partial multicolor matching), Neutral cards legal everywhere, decks
+  exactly **39 cards + 1 Champion**, max 3 copies (1 legendary)
+- Fully data-driven content, per-card automated testing, deterministic
+  match simulations, balance reports and a five-level AI ladder
 
 ## Develop
 
     npm ci
     npm run dev            # http://localhost:3000
-    npm test               # full test suite (engine, cards, sovereigns, AI, sims…)
+    npm test               # full test suite (engine, cards, AI, sims…)
     npm run lint           # eslint
     npx tsc --noEmit       # typecheck
     npm run build          # production build
 
 ## Reports & simulation
 
-    npm run simulate             # balance matrix → docs/BALANCE_REPORT.md (slow)
+    npm run simulate             # balance matrix → docs/BALANCE_REPORT.md
     npm run simulate:multi       # multicolor balance → docs/BALANCE_MULTICOLOR.md
-    GAMES=40 npm run simulate   # larger sample
-    npm run report:coverage      # per-card + per-Sovereign coverage reports
-    npm run report:ai            # five-level AI ladder evaluation
+    GAMES=40 npm run simulate    # larger sample
 
-Generated documentation lives in `docs/`:
-
-| Document | Content |
-| --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture |
-| [docs/IDENTITY_AUDIT.md](docs/IDENTITY_AUDIT.md) | The 2026 identity audit (baseline, gaps, opportunities) |
-| [docs/SOVEREIGN_DESIGN.md](docs/SOVEREIGN_DESIGN.md) | The 2026 identity rework design bible (Sovereigns, domains, decks, cards) |
-| [docs/REWORK_AUDIT.md](docs/REWORK_AUDIT.md) | The 2026 rework audit (baseline, bugs, decisions) |
-| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | What was executed, in order |
-| [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) | The 12 test suites and harness contracts |
-| [docs/CARD_COVERAGE.md](docs/CARD_COVERAGE.md) | Per-card test coverage (generated) |
-| [docs/SOVEREIGN_COVERAGE.md](docs/SOVEREIGN_COVERAGE.md) | Per-Sovereign test coverage (generated) |
-| [docs/BALANCE_REPORT.md](docs/BALANCE_REPORT.md) | Balance matrix, win rates, card attribution (generated) |
-| [docs/BALANCE_MULTICOLOR.md](docs/BALANCE_MULTICOLOR.md) | Multicolor deck win rates and synergy probes (generated) |
-| [docs/BALANCE_CHANGELOG.md](docs/BALANCE_CHANGELOG.md) | Every balance change with evidence |
-| [docs/AI_LEVELS.md](docs/AI_LEVELS.md) | AI skill-level ladder results (generated) |
-| [docs/PHASE4_IMPLEMENTATION_REPORT.md](docs/PHASE4_IMPLEMENTATION_REPORT.md) | Phase 4: Echo identities, multicolor, graphical stack, combat UI |
-| [docs/PHASE5_IMPLEMENTATION_REPORT.md](docs/PHASE5_IMPLEMENTATION_REPORT.md) | Phase 5: any-creature Sovereigns, 39+1 decks, single-resource Essence |
+The core-set rework report lives in
+[docs/CORE_SET_REPORT.md](docs/CORE_SET_REPORT.md): card counts, migrations,
+mechanics, test and simulation results, known balance concerns and the
+complete 300-card list.
 
 ## Publish on GitHub Pages
 

@@ -188,16 +188,6 @@ export function PermView({
   const liveDef: CardDef = { ...view, keywords: e.kws, atk: e.atk, hp: e.hp };
 
   const stateChips: React.ReactNode[] = [];
-  if (perm.type !== 'creature' && perm.equipment && perm.attachedTo === undefined) {
-    stateChips.push(
-      <span key="un" className="kw-pip" style={{ color: 'var(--ink-dim)' }}>unattached</span>,
-    );
-  }
-  if (perm.equipment && perm.attachedTo !== undefined) {
-    stateChips.push(
-      <span key="eq" className="kw-pip">equipped</span>,
-    );
-  }
   if (label) {
     stateChips.push(
       <span key="lb" className="kw-pip" style={{ color: 'var(--gold-bright)' }}>{label}</span>,
@@ -228,7 +218,7 @@ export function PermView({
       </div>
       {view.type !== perm.type && (
         <div style={{ position: 'absolute', top: 'calc(var(--cw) * 0.085)', left: 'calc(var(--cw) * 0.055)', fontSize: 'calc(var(--cw) * 0.038)', color: 'var(--ink-dim)', pointerEvents: 'none' }}>
-          {perm.type === 'creature' ? 'Creature' : perm.type === 'temple' ? 'Temple' : perm.type === 'relic' ? 'Relic' : 'Ritual'}
+          {perm.type === 'creature' ? 'Creature' : perm.type === 'temple' ? 'Temple' : perm.type === 'rite' ? 'Rite' : 'Rite'}
         </div>
       )}
     </CardFrame>

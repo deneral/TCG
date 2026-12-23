@@ -3,27 +3,27 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   CardDef,
-  CombatAssignment,
+  BattleAssignment,
   GameAction,
   GameState,
   Perm,
   PlayerId,
   TargetSpec,
 } from '@/lib/game/types';
-import { createGame, applyAction, castTargetRequirement, counterTargetNeeded } from '@/lib/game/engine';
+import { createGame, applyAction, castTargetRequirement, counterTargetNeeded, mulliganCostFor } from '@/lib/game/engine';
 import { getCard, CARD_MAP } from '@/lib/game/registry';
-import { canAttack, canBlock, guardCreatures } from '@/lib/game/combat';
+import { canAttack, canBlock, guardCreatures } from '@/lib/game/battle';
 import { canPlayCardNow, abilityOptions, validPermTargets } from '@/lib/game/legality';
 import { profileAction, AI_LEVELS, type AiLevel } from '@/lib/ai/profiles';
 import { mulberry } from '@/lib/util/rand';
 import { expandDeck, type TestDeck } from '@/lib/game/decks';
 import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
 import { MatchReport } from '@/components/MatchReport';
-import { SovereignDisplay } from '@/components/game/SovereignDisplay';
+import { ChampionDisplay } from '@/components/game/ChampionDisplay';
 import { PhaseBar } from '@/components/game/PhaseBar';
 import { StackPanel } from '@/components/game/StackPanel';
 import { BattlefieldZone } from '@/components/game/BattlefieldZone';
-import { CombatOverlay } from '@/components/game/CombatOverlay';
+import { BattleOverlay } from '@/components/game/BattleOverlay';
 import { HandRow } from '@/components/game/HandRow';
 import { ActionBar } from '@/components/game/ActionBar';
 import { CardView } from '@/components/CardView';
@@ -38,7 +38,7 @@ type Targeting =
       cardUid: number;
       cardName: string;
       spec: TargetSpec;
-      counter?: 'miracle' | 'any' | null;
+      counter?: 'intervention' | 'any' | null;
     }
   | {
       mode: 'ability';
@@ -78,7 +78,7 @@ interface FloatNum {
 export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const [s, setS] = useState<GameState | null>(null);
   const [targeting, setTargeting] = useState<Targeting | null>(null);
-  const [selAttackers, setSelAttackers] = useState<CombatAssignment[]>([]);
+  const [selAttackers, setSelAttackers] = useState<BattleAssignment[]>([]);
   const [selBlocker, setSelBlocker] = useState<number | null>(null);
   const [blockAssign, setBlockAssign] = useState<{ blockerUid: number; attackerUid: number }[]>([]);
   const [discardSel, setDiscardSel] = useState<number[]>([]);
@@ -95,6 +95,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const [confirmConcede, setConfirmConcede] = useState(false);
   /** uid of the spell just targeted by a counter (drives the stack's counter animation) */
   const [counteredUid, setCounteredUid] = useState<number | null>(null);
+  /** uid of the Intervention currently being dragged from the hand (drag & drop casting) */
+  const [dragUid, setDragUid] = useState<number | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [floats, setFloats] = useState<FloatNum[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
@@ -102,7 +104,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const seedRef = useRef<number>(seed);
   const aiRand = useRef(mulberry(seed * 7 + 1));
 
-  // anchors for combat arrows
+  // anchors for battle arrows
   const permRefs = useRef(new Map<number, HTMLDivElement>());
   const sov0Ref = useRef<HTMLDivElement>(null);
   const sov1Ref = useRef<HTMLDivElement>(null);
@@ -116,8 +118,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     const game = createGame({
       deckA: expandDeck(deck),
       deckB: expandDeck(oppDeck),
-      sovereignA: deck.sovereign,
-      sovereignB: oppDeck.sovereign,
+      championA: deck.champion,
+      championB: oppDeck.champion,
       seed: seedRef.current,
       humanPlayer: HUMAN,
       vsAi: true,
@@ -186,7 +188,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [s?.log.length, showLog]);
 
-  // combat feedback: floating health numbers + destruction ghosts
+  // battle feedback: floating health numbers + destruction ghosts
   useLayoutEffect(() => {
     if (!s) return;
     const field = fieldRef.current;
@@ -207,7 +209,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       }
     }
 
-    // sovereign damage / heal floats
+    // champion damage / heal floats
     const prevHealth = prevHealthRef.current;
     if (prevHealth && cb) {
       const spawns: FloatNum[] = [];
@@ -288,16 +290,76 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     setS((prev) => (prev ? applyAction(prev, action) : prev));
   };
 
+
+
   if (!s) {
     return (
       <div className="h-[100dvh] flex items-center justify-center">
-        <div className="display text-xl gold phase-banner">Summoning the Sovereign…</div>
+        <div className="display text-xl gold phase-banner">Summoning the Champion…</div>
       </div>
     );
   }
 
   const me = s.players[HUMAN];
   const pending = s.pending;
+
+  // ---------- opening mulligan ----------
+  const mulliganPending = s && s.pending?.kind === 'mulligan' ? s.pending : null;
+  const myMulligan = mulliganPending && mulliganPending.player === HUMAN ? mulliganPending : null;
+  const takeMulligan = (take: boolean) => {
+    if (!myMulligan) return;
+    dispatch({ t: 'mulligan', player: HUMAN, take });
+  };
+
+  // ---------- drag & drop Intervention casting ----------
+  const dragDef = dragUid !== null ? getCard(me.hand.find((c) => c.uid === dragUid)?.cardId ?? '') : null;
+  const dragNeedsTarget = !!dragDef && (!!castTargetRequirement(dragDef) || !!counterTargetNeeded(dragDef));
+  const dragSpec = dragDef ? castTargetRequirement(dragDef) : null;
+  const dragCounter = dragDef ? counterTargetNeeded(dragDef) : null;
+
+  const castDragged = (targetUids: number[], targetPlayer?: PlayerId) => {
+    if (dragUid === null) return;
+    const uid = dragUid;
+    setDragUid(null);
+    dispatch({ t: 'playCard', cardUid: uid, targetUids, targetPlayer });
+  };
+
+  const dropOnPerm = (perm: Perm) => (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (dragUid === null || !dragDef) return;
+    if (dragCounter) return; // counters drop on the stack, not the battlefield
+    if (dragSpec && validTargetsFor(dragSpec).includes(perm.uid)) {
+      castDragged([perm.uid]);
+    }
+  };
+
+  const dropOnEnemyChampion = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (dragUid === null || !dragDef) return;
+    if (dragCounter) return;
+    if (dragSpec?.kind === 'chosen-creature-or-champion') castDragged([], BOT);
+  };
+
+  const dropOnField = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (dragUid === null || !dragDef) return;
+    if (!dragNeedsTarget) castDragged([]);
+  };
+
+  const dropOnStack = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (dragUid === null || !dragDef || !dragCounter) return;
+    // counter the newest opposing spell on the stack
+    const target = [...s.stack].reverse().find((st) => st.kind === 'spell' && st.controller !== HUMAN);
+    if (target) {
+      setCounteredUid(target.uid);
+      setTimeout(() => setCounteredUid(null), 700);
+      castDragged([target.uid]);
+    }
+  };
+
+  const validTargetsFor = (spec: import('@/lib/game/types').TargetSpec): number[] =>
+    s ? validPermTargets(s, HUMAN, spec) : [];
 
   // ---------- legality ----------
   const handPlays = new Map(me.hand.map((c) => [c.uid, canPlayCardNow(s, HUMAN, c.uid)]));
@@ -318,14 +380,14 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         break;
       }
       if (p.kind === 'blockers') break;
-      if (p.kind === 'discard-dawn') break;
+      if (p.kind === 'discard-dusk') break;
       if (p.kind !== 'priority') break;
       if (p.player === HUMAN) {
         cur = applyAction(cur, { t: 'pass' });
       } else {
         cur = applyAction(cur, profileAction(cur, aiLevel, aiRand.current));
       }
-      if (cur.pending?.kind === 'blockers' || cur.pending?.kind === 'discard-dawn') break;
+      if (cur.pending?.kind === 'blockers' || cur.pending?.kind === 'discard-dusk') break;
       if (cur.stack.length > 0) break;
     }
     setS(cur);
@@ -356,10 +418,10 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const abilityTargets = (sourceUid: number, index: number) => {
     const a = abilities.find((x) => x.sourceUid === sourceUid && x.index === index);
     if (!a || !a.playable) return;
-    // the source may be a battlefield permanent or the player's Sovereign
+    // the source may be a battlefield permanent or the player's Champion
     const perm = s.battlefield.find((p) => p.uid === sourceUid);
-    const sovereign = s.players.find((pl) => pl.sovereign.uid === sourceUid)?.sovereign;
-    const cardId = perm?.cardId ?? sovereign?.cardId;
+    const champion = s.players.find((pl) => pl.champion.uid === sourceUid)?.champion;
+    const cardId = perm?.cardId ?? champion?.cardId;
     if (!cardId) return;
     const def = getCard(cardId);
     const ab = def.activated![index];
@@ -386,9 +448,9 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     return validPermTargets(s, HUMAN, targeting.spec);
   })();
 
-  const sovereignTargettable =
+  const championTargettable =
     !!targeting &&
-    targeting.spec.kind === 'chosen-creature-or-sovereign' &&
+    targeting.spec.kind === 'chosen-creature-or-champion' &&
     (targeting.mode === 'cast' || targeting.mode === 'ability');
 
   const clickPerm = (perm: Perm) => {
@@ -421,7 +483,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           // forced: attack an uncovered Guard creature first
           return [...prev, { uid: perm.uid, target: uncovered[0].uid }];
         }
-        return [...prev, { uid: perm.uid, target: 'sovereign' }];
+        return [...prev, { uid: perm.uid, target: 'champion' }];
       });
       return;
     }
@@ -435,7 +497,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       return;
     }
     if (selBlocker !== null && perm.controller === BOT) {
-      const attackerUids = (s.combat?.attackers ?? []).map((a) => a.uid);
+      const attackerUids = (s.battle?.attackers ?? []).map((a) => a.uid);
       if (attackerUids.includes(perm.uid)) {
         const blocker = s.battlefield.find((p) => p.uid === selBlocker)!;
         if (canBlock(s, blocker, perm)) {
@@ -458,11 +520,11 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     }
   };
 
-  const clickSovereign = (player: PlayerId) => {
-    if (targeting?.mode === 'cast' && sovereignTargettable && player === BOT) {
+  const clickChampion = (player: PlayerId) => {
+    if (targeting?.mode === 'cast' && championTargettable && player === BOT) {
       dispatch({ t: 'playCard', cardUid: targeting.cardUid, targetUids: [], targetPlayer: player });
       setTargeting(null);
-    } else if (targeting?.mode === 'ability' && sovereignTargettable && player === BOT) {
+    } else if (targeting?.mode === 'ability' && championTargettable && player === BOT) {
       dispatch({ t: 'activate', sourceUid: targeting.sourceUid, index: targeting.index, targetUids: [], targetPlayer: player });
       setTargeting(null);
     }
@@ -482,15 +544,15 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   };
 
   const confirmDiscard = () => {
-    if (pending?.kind !== 'discard-dawn') return;
-    dispatch({ t: 'discard-dawn', cardUids: discardSel });
+    if (pending?.kind !== 'discard-dusk') return;
+    dispatch({ t: 'discard-dusk', cardUids: discardSel });
     setDiscardSel([]);
   };
 
-  const attackerUidSet = new Set((s.combat?.attackers ?? []).map((a) => a.uid));
-  const blockerUidSet = new Set(Object.keys(s.combat?.blocks ?? {}).map(Number));
+  const attackerUidSet = new Set((s.battle?.attackers ?? []).map((a) => a.uid));
+  const blockerUidSet = new Set(Object.keys(s.battle?.blocks ?? {}).map(Number));
 
-  // controller resolution for combat arrows: the destination Sovereign of an
+  // controller resolution for battle arrows: the destination Champion of an
   // attack is derived from the ATTACKER's actual controller (never the viewer's seat)
   const controllerMap = new Map<number, PlayerId>(s.battlefield.map((p) => [p.uid, p.controller]));
   const controllerOf = (uid: number): PlayerId | undefined => controllerMap.get(uid);
@@ -504,7 +566,6 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     const notes: string[] = [];
     if (perm.sick) notes.push('summoning sickness');
     if (perm.exhausted) notes.push('exhausted');
-    if (perm.equipment) notes.push(perm.attachedTo === undefined ? 'unattached equipment' : 'equipped');
     setInspect({ def, perm, stateNote: notes.length ? notes.join(' · ') : undefined });
   };
 
@@ -517,8 +578,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       const selBlock = selBlocker === perm.uid || blockAssign.some((b) => b.blockerUid === perm.uid);
       const isTargetable = validTargets.includes(perm.uid);
       const label = selAttack
-        ? selAttack.target === 'sovereign'
-          ? '→ sovereign'
+        ? selAttack.target === 'champion'
+          ? '→ champion'
           : '→ guard'
         : selBlock
           ? 'blocking'
@@ -537,6 +598,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         label: label || undefined,
         onClick: () => clickPerm(perm),
         onInspect: (def: CardDef, p: Perm) => inspectPerm(def, p),
+        dropTargettable: dragUid !== null && !!dragSpec && validTargetsFor(dragSpec).includes(perm.uid),
+        onDrop: dropOnPerm(perm),
       };
     }
     const isTargetable = validTargets.includes(perm.uid);
@@ -548,6 +611,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       label: guardUids.has(perm.uid) ? 'guard' : undefined,
       onClick: () => clickPerm(perm),
       onInspect: (def: CardDef, p: Perm) => inspectPerm(def, p),
+      dropTargettable: dragUid !== null && !!dragSpec && validTargetsFor(dragSpec).includes(perm.uid),
+      onDrop: dropOnPerm(perm),
     };
   };
 
@@ -561,6 +626,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       blocking: false,
       onClick: () => clickPerm(perm),
       onInspect: (def: CardDef, p: Perm) => inspectPerm(def, p),
+      dropTargettable: dragUid !== null && !!dragSpec && validTargetsFor(dragSpec).includes(perm.uid),
+      onDrop: dropOnPerm(perm),
       ...(selBlock ? { selected: true } : {}),
     };
   };
@@ -569,6 +636,11 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
 
   const handDefs = me.hand.map((c) => ({ uid: c.uid, def: getCard(c.cardId) }));
   const playOptions = new Map(me.hand.map((c) => [c.uid, handPlays.get(c.uid)?.playable ?? false]));
+  const draggableUids = new Set(
+    handDefs
+      .filter((c) => c.def.type === 'intervention' && (playOptions.get(c.uid) ?? false))
+      .map((c) => c.uid),
+  );
 
   return (
     <div className="game-shell match h-[100dvh] flex flex-col overflow-hidden" style={{ '--cw-xs': '112px' } as React.CSSProperties}>
@@ -615,17 +687,27 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       ) : null}
 
       {/* battlefield */}
-      <div ref={fieldRef} className="relative flex-1 flex flex-col gap-2 min-h-0 match-field" onClick={() => armedUid !== null && setArmedUid(null)}>
+      <div
+        ref={fieldRef}
+        className="relative flex-1 flex flex-col gap-2 min-h-0 match-field"
+        onClick={() => armedUid !== null && setArmedUid(null)}
+        onDragOver={(e) => {
+          if (dragUid !== null) e.preventDefault();
+        }}
+        onDrop={dropOnField}
+      >
         {/* opponent row */}
         <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
-          <SovereignDisplay
+          <ChampionDisplay
             s={s}
             player={BOT}
             aiLevelName={`AI Lv ${aiLevel}`}
-            onClick={() => clickSovereign(BOT)}
+            onClick={() => clickChampion(BOT)}
             onInspect={() => setSovDetails(BOT)}
-            targetable={sovereignTargettable && targeting !== null}
+            targetable={championTargettable && targeting !== null}
             bannerRef={sov1Ref}
+            dropTargettable={dragUid !== null && dragSpec?.kind === 'chosen-creature-or-champion'}
+            onDrop={dropOnEnemyChampion}
           />
           <div className="zone flex-1 p-2 pt-4 min-w-0">
             <span className="zone-label">Enemy Forces</span>
@@ -639,8 +721,15 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           </div>
         </div>
 
-        {/* center strip: the graphical spell stack — the shattered rift between the two forces */}
-        <div className={['match-rift flex items-center rift-band', s.stack.length > 0 ? 'rift-open' : ''].join(' ')}>
+        {/* center strip: the graphical spell stack — the rift between the two forces */}
+        <div
+          className={['match-rift flex items-center rift-band', s.stack.length > 0 ? 'rift-open' : ''].join(' ')}
+          onDragOver={(e) => {
+            if (dragUid !== null && dragCounter) e.preventDefault();
+          }}
+          onDrop={dropOnStack}
+          title={dragCounter ? 'Drop here to counter the newest enemy spell' : undefined}
+        >
           <div className="panel px-3 py-2 flex items-center gap-3 w-full" style={{ maxWidth: 860, margin: '0 auto' }}>
             <StackPanel
               s={s}
@@ -648,8 +737,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
               onStackItemClick={clickStackItem}
               onInspectItem={(item) => {
                 // spells & sourced abilities open the card inspector;
-                // Sovereign-zone abilities open the acting Sovereign's details
-                if (item.fromSovereign) {
+                // Champion-zone abilities open the acting Champion's details
+                if (item.fromChampion) {
                   setSovDetails(item.controller);
                 } else if (item.cardId && CARD_MAP[item.cardId]) {
                   setInspect({ def: CARD_MAP[item.cardId] });
@@ -665,11 +754,11 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
 
         {/* player row */}
         <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
-          <SovereignDisplay
+          <ChampionDisplay
             s={s}
             player={HUMAN}
             aiLevelName="You"
-            onClick={() => clickSovereign(HUMAN)}
+            onClick={() => clickChampion(HUMAN)}
             onInspect={() => setSovDetails(HUMAN)}
             bannerRef={sov0Ref}
           />
@@ -685,13 +774,13 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           </div>
         </div>
 
-        {/* combat arrows + destruction ghosts + damage floats */}
-        <CombatOverlay
+        {/* battle arrows + destruction ghosts + damage floats */}
+        <BattleOverlay
           containerRef={fieldRef}
           anchorsRef={permRefs}
-          sovereignRef0={sov0Ref}
-          sovereignRef1={sov1Ref}
-          combat={s.combat}
+          championRef0={sov0Ref}
+          championRef1={sov1Ref}
+          battle={s.battle}
           controllerOf={controllerOf}
           provisionalBlocks={blockAssign}
         />
@@ -736,6 +825,13 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
             }}
             onInspectCard={(def) => setInspect({ def })}
             inWindow={!!inPriorityWindow}
+            draggableUids={draggableUids}
+            onCardDragStart={(uid) => {
+              setArmedUid(null);
+              setTargeting(null);
+              setDragUid(uid);
+            }}
+            onCardDragEnd={() => setDragUid(null)}
           />
         </div>
         <div className="divider my-1.5 shrink-0" />
@@ -761,6 +857,53 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         />
       </div>
 
+      {/* opening mulligan — redraw your starting hand at an escalating Health cost */}
+      {myMulligan ? (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" style={{ background: 'rgba(5,4,2,0.92)' }}>
+          <div className="panel p-5 max-w-5xl w-full max-h-[94dvh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <div>
+                <div className="display text-2xl gold">Draw your hand</div>
+                <div className="text-xs mt-1" style={{ color: 'var(--ink-dim)' }}>
+                  You command <b style={{ color: 'var(--gold)' }}>{getCard(me.champion.cardId).name}</b>.{' '}
+                  {me.mulligans === 0
+                    ? 'Keep this starting hand, or shuffle it back and redraw — the first redraw costs Health.'
+                    : `Redraws taken: ${me.mulligans}. Each further redraw costs more Health.`}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="num text-lg" style={{ color: me.health > 20 ? '#8fd08f' : '#ff9a7a' }}>
+                  {me.health}/{27}
+                </div>
+                <div className="text-[10px]" style={{ color: 'var(--ink-dim)' }}>your Health</div>
+              </div>
+            </div>
+            <div className="divider my-3" />
+            <div className="flex flex-wrap gap-3 justify-center mb-4">
+              {me.hand.map((c) => {
+                const def = getCard(c.cardId);
+                return <CardView key={c.uid} def={def} size="sm" onInspect={() => setInspect({ def })} />;
+              })}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button className="btn btn-primary" onClick={() => takeMulligan(false)}>
+                Keep this hand
+              </button>
+              <button
+                className="btn"
+                disabled={myMulligan.mulliganCost === undefined || me.health - (myMulligan.mulliganCost ?? 0) < 1}
+                onClick={() => takeMulligan(true)}
+                title={myMulligan.mulliganCost === undefined ? 'No redraws left' : `Redraw: shuffle these 5 back, draw 5 fresh, lose ${myMulligan.mulliganCost} Health`}
+              >
+                {myMulligan.mulliganCost === undefined
+                  ? 'No redraws left'
+                  : `Redraw — pay ${myMulligan.mulliganCost} Health`}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* targeting banner */}
       {targeting ? (
         <div
@@ -775,8 +918,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           <span className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>
             {targeting.mode === 'cast' && targeting.counter
               ? 'tap a highlighted spell on the stack to counter it'
-              : targeting.spec.kind === 'chosen-creature-or-sovereign'
-                ? 'tap a highlighted creature — or the enemy Sovereign'
+              : targeting.spec.kind === 'chosen-creature-or-champion'
+                ? 'tap a highlighted creature — or the enemy Champion'
                 : 'tap a highlighted target'}
           </span>
           <button className="btn btn-ghost btn-sm" onClick={() => setTargeting(null)}>
@@ -786,7 +929,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       ) : null}
 
       {/* dawn discard modal */}
-      {pending?.kind === 'discard-dawn' && pending.player === HUMAN ? (
+      {pending?.kind === 'discard-dusk' && pending.player === HUMAN ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(6,4,2,0.88)' }}>
           <div className="panel p-5 max-w-4xl w-full max-h-[92dvh] overflow-y-auto">
             <div className="display text-lg gold mb-1">Dawn — hand limit</div>
@@ -869,7 +1012,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         </div>
       ) : null}
 
-      {/* sovereign details modal */}
+      {/* champion details modal */}
       {sovDetails !== null ? (
         <div
           className="fixed inset-0 z-[70] flex items-center justify-center p-4"
@@ -881,7 +1024,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           <div className="panel p-5 w-[560px] max-w-full max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             {(() => {
               const p = s.players[sovDetails];
-              const def = getCard(p.sovereign.cardId);
+              const def = getCard(p.champion.cardId);
               const theme = DOMAIN_THEMES[def.domain];
               const sovAbilities = def.activated ?? [];
               return (
@@ -893,7 +1036,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
                     </button>
                   </div>
                   <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>
-                    Sovereign — commands from the Sovereign zone · {def.type === 'creature' ? `${def.atk}/${def.hp}` : ''}
+                    Champion — commands from the Champion zone · {def.type === 'creature' ? `${def.atk}/${def.hp}` : ''}
                   </div>
                   <div className="divider mb-3" />
                   {def.static ? (
@@ -904,14 +1047,14 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
                   ) : null}
                   {sovAbilities.length > 0 ? (
                     <>
-                      <div className="text-sm mb-1 display" style={{ color: 'var(--gold)' }}>Sovereign abilities</div>
+                      <div className="text-sm mb-1 display" style={{ color: 'var(--gold)' }}>Champion abilities</div>
                       {sovAbilities.map((ab) => (
                         <div key={ab.name} className="mb-2">
                           <div className="text-xs" style={{ color: 'var(--ink-soft)' }}>
                             <b>{ab.name}</b>{' '}
                             {ab.essence ? `(${ab.essence} Essence)` : ''}
                             {ab.oncePerTurn ? ' · once per turn' : ''}
-                            {ab.exhaust ? ' · exhausts the Sovereign' : ''}
+                            {ab.exhaust ? ' · exhausts the Champion' : ''}
                             {' — '}{ab.text}
                           </div>
                         </div>
@@ -919,7 +1062,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
                     </>
                   ) : (
                     <div className="text-xs mb-3" style={{ color: 'var(--ink-dim)' }}>
-                      This Sovereign has no activated abilities.
+                      This Champion has no activated abilities.
                     </div>
                   )}
                   {def.text ? (
@@ -941,7 +1084,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
           <div className="panel p-6 w-[380px] max-w-full text-center">
             <div className="display text-lg mb-2" style={{ color: 'var(--flame)' }}>Concede the duel?</div>
             <div className="text-xs mb-5" style={{ color: 'var(--ink-dim)' }}>
-              Your Sovereign will withdraw and the match ends.
+              Your Champion will withdraw and the match ends.
             </div>
             <div className="flex justify-center gap-2">
               <button className="btn btn-danger" onClick={() => { setConfirmConcede(false); dispatch({ t: 'concede', player: HUMAN }); }}>
@@ -969,8 +1112,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
               createGame({
                 deckA: expandDeck(deck),
                 deckB: expandDeck(oppDeck),
-                sovereignA: deck.sovereign,
-                sovereignB: oppDeck.sovereign,
+                championA: deck.champion,
+                championB: oppDeck.champion,
                 seed: seedRef.current,
                 humanPlayer: HUMAN,
                 vsAi: true,

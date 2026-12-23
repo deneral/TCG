@@ -19,14 +19,14 @@ export function MainMenu({ go }: { go: (r: Route) => void }) {
   return (
     <div className="menu">
       <div className="menu-art" aria-hidden="true">
-        <DomainArt domain="astral" seedKey="menu-astral" className="w-full h-full" />
+        <DomainArt domain="arcane" seedKey="menu-arcane" className="w-full h-full" />
         <div className="menu-art-fade" />
       </div>
       <div className="menu-title">
-        <div className="menu-kicker">The Shattered Realms</div>
+        <div className="menu-kicker">The Five Realms</div>
         <h1 className="display menu-logo">Echoes of Eternity</h1>
         <div className="glow-line" style={{ width: 240, margin: '14px 0' }} />
-        <p className="menu-tag">Five domains contend for what remains of a broken world. <span className="gold">One resource — Essence. One commander — your Sovereign.</span></p>
+        <p className="menu-tag">Five realms — ember, wild, dusk-bound, star-taught and dawn-lit — contend for Elarion. <span className="gold">One resource — Essence. One commander — your Champion.</span></p>
         {history.length ? (
           <div className="menu-stat" aria-label="Your record">
             Record <b>{wins}</b>–<b>{history.length - wins}</b> in your last {history.length} duel{history.length === 1 ? '' : 's'}

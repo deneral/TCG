@@ -14,14 +14,14 @@ export function DecksScreen({ onBack, onEdit }: { onBack: () => void; onEdit: (i
   const [inspect, setInspect] = useState<InspectState | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
-  const duplicate = (d: { sovereign: string; list: [string, number][]; name: string }) => {
+  const duplicate = (d: { champion: string; list: [string, number][]; name: string }) => {
     const id = `d${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
-    saveDeck({ id, name: `${d.name} (copy)`.slice(0, 40), sovereign: d.sovereign, list: d.list.map(([c, n]) => [c, n]), updatedAt: Date.now() });
+    saveDeck({ id, name: `${d.name} (copy)`.slice(0, 40), champion: d.champion, list: d.list.map(([c, n]) => [c, n]), updatedAt: Date.now() });
     onEdit(id);
   };
 
   return (
-    <ScreenFrame title="Decks" subtitle="Build a deck around a Sovereign" onBack={onBack} wide actions={<button className="btn btn-primary" onClick={() => onEdit('new')}>＋ New deck</button>}>
+    <ScreenFrame title="Decks" subtitle="Build a deck around a Champion" onBack={onBack} wide actions={<button className="btn btn-primary" onClick={() => onEdit('new')}>＋ New deck</button>}>
       <h2 className="display gold play-h">Your decks</h2>
       {customDecks.length === 0 ? (
         <div className="panel empty-panel">You have no saved decks yet. Create one, or duplicate a preset below to start from a proven list.</div>

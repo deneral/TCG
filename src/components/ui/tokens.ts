@@ -24,7 +24,7 @@ export interface DomainTheme {
 }
 
 export const DOMAIN_THEMES: Record<DomainId, DomainTheme> = {
-  flame: {
+  ember: {
     accent: '#e2543e',
     soft: '#ff9d6b',
     mid: '#6e2417',
@@ -37,7 +37,7 @@ export const DOMAIN_THEMES: Record<DomainId, DomainTheme> = {
     mote: '#ffb37a',
     orb: '#ff8a4a',
   },
-  wilds: {
+  verdant: {
     accent: '#58b368',
     soft: '#a4d9a0',
     mid: '#1f5230',
@@ -63,7 +63,7 @@ export const DOMAIN_THEMES: Record<DomainId, DomainTheme> = {
     mote: '#c3b8dd',
     orb: '#dcd2f4',
   },
-  astral: {
+  arcane: {
     accent: '#7fc4c9',
     soft: '#b8e4e8',
     mid: '#1e4d5c',
@@ -106,10 +106,10 @@ export const DOMAIN_THEMES: Record<DomainId, DomainTheme> = {
 
 /** Frame metal gradients per domain (outer frame tint). */
 export const FRAME_TINTS: Record<DomainId, { a: string; b: string }> = {
-  flame: { a: '#3a1710', b: '#1c0c07' },
-  wilds: { a: '#12301c', b: '#0a1a0f' },
+  ember: { a: '#3a1710', b: '#1c0c07' },
+  verdant: { a: '#12301c', b: '#0a1a0f' },
   umbral: { a: '#251c38', b: '#120e1c' },
-  astral: { a: '#0f2e3a', b: '#07161d' },
+  arcane: { a: '#0f2e3a', b: '#07161d' },
   radiant: { a: '#3d3012', b: '#1c1608' },
   neutral: { a: '#33302a', b: '#17150f' },
 };
@@ -126,6 +126,7 @@ export const KEYWORD_GLYPH: Record<KeywordId, string> = {
   deathtouch: 'DT',
   guard: 'GU',
   ward: 'WA',
+  cannotBlock: 'XB',
 };
 
 /** Type icons drawn in SVG (path data on a 24×24 grid). */
@@ -134,14 +135,10 @@ export const TYPE_ICON: Record<CardType, string> = {
     'M12 3 C9 3 7 5 7 8 L7 9 C5.5 9 4 10.5 4 12.5 C4 15 6 17 9 17 L9 20 L15 20 L15 17 C18 17 20 15 20 12.5 C20 10.5 18.5 9 17 9 L17 8 C17 5 15 3 12 3 Z',
   temple:
     'M12 3 L20 9 L20 21 L4 21 L4 9 Z M10 21 L10 14 L14 14 L14 21 Z',
-  relic:
-    'M12 2 L15 9 L22 12 L15 15 L12 22 L9 15 L2 12 L9 9 Z',
-  miracle:
-    'M12 2 C13 6 16 9 21 10 C16 11 13 14 12 22 C11 14 8 11 3 10 C8 9 11 6 12 2 Z',
   intervention:
-    'M13 2 L4 14 L11 14 L10 22 L20 9 L13 9 L13 2 Z',
-  ritual:
-    'M12 22 C12 17 7 15 7 10 C7 5 10 3 12 2 C11 5 14 7 15 9 C17 12 17 14 17 15 C17 19 14 20 12 22 Z',
+    'M12 2 C13 6 16 9 21 10 C16 11 13 14 12 22 C11 14 8 11 3 10 C8 9 11 6 12 2 Z',
+  rite:
+    'M12 2 L15 9 L22 12 L15 15 L12 22 L9 15 L2 12 L9 9 Z',
 };
 
 export const RARITY_CLASS: Record<string, string> = {

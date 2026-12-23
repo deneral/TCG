@@ -21,7 +21,7 @@ import { useCardInteraction } from '@/components/ui/useCardInteraction';
 // visual stack. Interactions:
 //   · tap a highlighted spell while counter-targeting → counter it
 //   · tap or long-press any item otherwise → inspect it
-//     (spells open the card inspector; Sovereign abilities open Sovereign details)
+//     (spells open the card inspector; Champion abilities open Champion details)
 // Leaving items animate out: resolution lifts the card away,
 // countering shatters it in red (driven by the counteredUid hint).
 // ============================================================
@@ -157,7 +157,7 @@ export function StackPanel({
   s: GameState;
   validCounterTargets: number[];
   onStackItemClick?: (uid: number) => void;
-  /** tap/long-press inspection: spells open the card, Sovereign abilities open Sovereign details */
+  /** tap/long-press inspection: spells open the card, Champion abilities open Champion details */
   onInspectItem?: (item: StackItem) => void;
   attackerCount: number;
   blockerCount: number;

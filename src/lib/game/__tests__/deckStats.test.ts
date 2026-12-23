@@ -20,7 +20,7 @@ describe('deck statistics', () => {
     expect(a.interaction).toBeGreaterThan(0);
   });
   it('marks only same-domain cards as on-theme', () => {
-    expect(onTheme(getCard('WAR-M03'), 'flame')).toBe(true);
-    expect(onTheme(getCard('WAR-M03'), 'wilds')).toBe(false);
+    expect(onTheme(getCard('EMB-S004'), 'ember')).toBe(true);
+    expect(onTheme(getCard('EMB-S004'), 'verdant')).toBe(false);
   });
 });

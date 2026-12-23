@@ -116,7 +116,7 @@ function domainScene(domain: DomainId, rand: () => number): React.ReactNode {
   const nearStyle = rand() < 0.5 ? 'ziggurat' : 'gothic';
 
   switch (domain) {
-    case 'flame': {
+    case 'ember': {
       // volcanic ridges + lava glow + embers (intensity varies)
       layers.push(
         <g key="l1">
@@ -136,7 +136,7 @@ function domainScene(domain: DomainId, rand: () => number): React.ReactNode {
       );
       break;
     }
-    case 'wilds': {
+    case 'verdant': {
       // forest canopies + great tree silhouettes (density varies)
       const rows = 6 + Math.floor(rand() * 3);
       layers.push(
@@ -180,7 +180,7 @@ function domainScene(domain: DomainId, rand: () => number): React.ReactNode {
       );
       break;
     }
-    case 'astral': {
+    case 'arcane': {
       // orrery rings + constellations + observatory domes (ring count varies)
       const nRings = rand() < 0.5 ? 2 : 3;
       layers.push(
@@ -259,7 +259,7 @@ function domainScene(domain: DomainId, rand: () => number): React.ReactNode {
       break;
     }
     default: {
-      // neutral: ruins of the shattered world
+      // neutral: crossroads ruins of the old roads
       layers.push(
         <g key="l1">
           <path d={ridgePath(rand, fx(54 + rand() * 14), 14 + rand() * 8)} fill={t.layers[0]} />
@@ -357,8 +357,8 @@ export function DomainArt({
   );
 }
 
-/** Sovereign portrait — a larger variant keyed by sovereign id. */
-export function SovereignPortrait({
+/** Champion portrait — a larger variant keyed by champion id. */
+export function ChampionPortrait({
   domain,
   seedKey,
   className,

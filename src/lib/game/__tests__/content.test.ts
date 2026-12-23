@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { contentErrors, validateRegistryOnce, ALL_CARDS, SOVEREIGN_CANDIDATES, DOMAINS, EXPANSIONS, TOKEN_CARDS, CARD_MAP, PRIMARY_DOMAINS } from '../registry';
+import { contentErrors, validateRegistryOnce, ALL_CARDS, CHAMPION_CANDIDATES, DOMAINS, EXPANSIONS, TOKEN_CARDS, CARD_MAP, PRIMARY_DOMAINS } from '../registry';
+import { colorsOfCard } from '../colors';
+import { COLOR_IDS } from '../types';
 
 // ============================================================
-// Suite A — content validation: every registered card, Sovereign,
+// Suite A — content validation: every registered card, Champion,
 // domain and expansion is valid. Invalid content fails loudly.
 // ============================================================
 
@@ -16,15 +18,15 @@ describe('content validation (suite A)', () => {
     expect(() => validateRegistryOnce()).not.toThrow();
   });
 
-  it('all five primary domains are registered with Sovereign candidates (Phase 5)', () => {
+  it('all five primary domains are registered with Champion candidates (any creature qualifies)', () => {
     expect(DOMAINS.length).toBe(6); // 5 primary + neutral
     expect(PRIMARY_DOMAINS.length).toBe(5);
     for (const d of PRIMARY_DOMAINS) {
-      const creatures = SOVEREIGN_CANDIDATES.filter((c) => c.domain === d);
+      const creatures = CHAMPION_CANDIDATES.filter((c) => c.domain === d);
       expect(creatures.length).toBeGreaterThanOrEqual(10);
     }
-    // multicolor Sovereign candidates exist (Phase 5 prismatic cards)
-    expect(SOVEREIGN_CANDIDATES.filter((c) => (c.colors ?? []).length >= 2).length).toBeGreaterThanOrEqual(7);
+    // multicolor Champion candidates exist (prismatic avatars)
+    expect(CHAMPION_CANDIDATES.filter((c) => (c.colors ?? []).length >= 2).length).toBeGreaterThanOrEqual(7);
   });
 
   it('all cards belong to a known expansion, core has all current cards', () => {
@@ -37,22 +39,22 @@ describe('content validation (suite A)', () => {
 
   it('announced future expansions are registered but empty (engine-independent)', () => {
     const ids = EXPANSIONS.map((e) => e.id);
-    expect(ids).toContain('hollowgreen');
-    expect(ids).toContain('drowned');
-    expect(ids).toContain('iron-dominion');
-    expect(ids).toContain('astral-expanse');
+    expect(ids).toContain('frostmarch');
+    expect(ids).toContain('sunken-coasts');
+    expect(ids).toContain('dragonspine');
+    expect(ids).toContain('hollow-crown');
   });
 
   it('tokens are registered but not in the deckbuilding pool', () => {
-    expect(TOKEN_CARDS.length).toBe(4);
+    expect(TOKEN_CARDS.length).toBe(5);
     for (const t of TOKEN_CARDS) {
       expect(ALL_CARDS.some((c) => c.id === t.id)).toBe(false);
       expect(CARD_MAP[t.id]).toBeTruthy();
     }
   });
 
-  it('Sovereign ability names are unique per card and data-driven (Phase 5)', () => {
-    for (const c of SOVEREIGN_CANDIDATES) {
+  it('Champion ability names are unique per card and data-driven', () => {
+    for (const c of CHAMPION_CANDIDATES) {
       const names = (c.activated ?? []).map((ab) => ab.name);
       expect(new Set(names).size).toBe(names.length);
       for (const ab of c.activated ?? []) {
@@ -69,35 +71,38 @@ describe('content validation (suite A)', () => {
     }
   });
 
-  it('the domain-migrated cards live in their new domains', () => {
-    // Migration map from docs/REWORK_AUDIT.md: cards moved to the Radiant
-    // Order keep their stable ids; cards moved to the Astral Conclave were
-    // re-themed and re-identified (old ids retired, documented).
-    const sameIdMigrations: [string, string][] = [
-      ['WAR-M04', 'radiant'], // Benediction (was Second Wind)
-      ['WAR-I01', 'radiant'], // Aegis of Light (was Shield of Faith)
-      ['WAR-C11', 'radiant'], // Dawnguard Paladin (was Bloodsworn Paladin)
-      ['NAT-M05', 'radiant'], // Wellspring of Dawn
-      ['NAT-C09', 'radiant'], // Luminous Warden (was Spirit of Renewal)
-      ['NAT-C03', 'radiant'], // Bulwark of Thorns (was Thornwall Bramble)
+  it('the core-set rework retired every legacy card id (old pool is unreachable)', () => {
+    // representative ids from the previous card pool must not resolve
+    const retired = [
+      'WAR-C16', 'WAR-C01', 'WAR-M03', 'WAR-T01', 'WAR-R02', 'WAR-RS04',
+      'NAT-C16', 'NAT-C10', 'NAT-T04', 'DEA-C03', 'DEA-C16', 'DEA-T04',
+      'AST-C12', 'AST-I01', 'FLM-C19', 'MUL-C01', 'MUL-C07', 'NEU-M01',
     ];
-    for (const [id, domain] of sameIdMigrations) {
-      const card = CARD_MAP[id];
-      expect(card, `${id} should exist`).toBeTruthy();
-      expect(card!.domain).toBe(domain);
+    for (const id of retired) {
+      expect(CARD_MAP[id], `${id} was retired and must not exist`).toBeUndefined();
     }
-    // re-identified migrations (old id retired → new id in Astral)
-    const reIdMigrations: [string, string, string][] = [
-      ['NAT-M04', 'AST-M01', 'Astral Lore'], // was Wisdom of the Grove (draw 1)
-      ['DEA-I02', 'AST-I01', 'Refute the Void'], // was Wail of the Departed (counter Miracle)
-      ['NAT-I04', 'AST-I02', 'Conclave Decree'], // was Verdant Command (counter any)
-    ];
-    for (const [oldId, newId, newName] of reIdMigrations) {
-      expect(CARD_MAP[oldId], `${oldId} was retired and must not exist`).toBeUndefined();
-      const card = CARD_MAP[newId];
-      expect(card, `${newId} should exist`).toBeTruthy();
-      expect(card!.domain).toBe('astral');
-      expect(card!.name).toBe(newName);
+  });
+
+  it('multicolor cards form ten complete two-color pairs (8 cards each)', () => {
+    const multicolor = ALL_CARDS.filter((c) => (c.colors ?? []).length >= 2);
+    expect(multicolor.length).toBe(80);
+    const pairs = new Map<string, number>();
+    for (const c of multicolor) {
+      const colors = c.colors!;
+      expect(colors.length).toBe(2); // no three-color cards in the core set
+      expect(new Set(colors).size).toBe(2);
+      // the card's domain must be one of its declared colors
+      expect(colors.includes(c.domain as never), c.id).toBe(true);
+      const key = [...colors].sort().join('+');
+      pairs.set(key, (pairs.get(key) ?? 0) + 1);
+    }
+    expect(pairs.size).toBe(10);
+    for (const [pair, n] of pairs) {
+      expect(n, pair).toBe(8);
+      // every pair combines two distinct registered colors
+      const [a, b] = pair.split('+');
+      expect((COLOR_IDS as readonly string[]).includes(a)).toBe(true);
+      expect((COLOR_IDS as readonly string[]).includes(b)).toBe(true);
     }
   });
 });

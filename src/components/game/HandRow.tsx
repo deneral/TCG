@@ -17,6 +17,9 @@ export function HandRow({
   onTapCard,
   onInspectCard,
   inWindow,
+  draggableUids,
+  onCardDragStart,
+  onCardDragEnd,
 }: {
   hand: { uid: number; def: CardDef }[];
   playOptions: Map<number, boolean>;
@@ -24,6 +27,10 @@ export function HandRow({
   onTapCard: (uid: number) => void;
   onInspectCard: (def: CardDef) => void;
   inWindow: boolean;
+  /** Intervention cards that may be dragged onto the battlefield to cast */
+  draggableUids?: Set<number>;
+  onCardDragStart?: (uid: number) => void;
+  onCardDragEnd?: () => void;
 }) {
   const [width, setWidth] = useState(1024);
   useEffect(() => {
@@ -56,10 +63,19 @@ export function HandRow({
           const mid = (n - 1) / 2;
           const rotate = (i - mid) * (n > 7 ? 1.1 : 1.8);
           const isSel = selectedUid === c.uid;
+          const draggable = !!draggableUids?.has(c.uid);
           return (
             <div
               key={c.uid}
               className="absolute"
+              draggable={draggable}
+              onDragStart={(e) => {
+                if (!draggable) return;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(c.uid));
+                onCardDragStart?.(c.uid);
+              }}
+              onDragEnd={() => onCardDragEnd?.()}
               style={{
                 bottom: isSel ? 28 : 4,
                 left: i * step - 8,

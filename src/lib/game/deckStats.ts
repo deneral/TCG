@@ -6,8 +6,8 @@ export interface DeckStats {
   total: number;
   curve: number[]; // index 0..6 (6 = 6+)
   creatures: number;
-  spells: number; // miracles + interventions
-  permanents: number; // temples, relics, rituals
+  spells: number; // interventions
+  permanents: number; // temples + rites
   interaction: number; // removal, counters, bounce, burn
   avgCost: number;
   tags: { tag: string; count: number }[];
@@ -15,10 +15,10 @@ export interface DeckStats {
 }
 
 const THEME_TERMS: Record<DomainId, string[]> = {
-  flame: ['damage', 'Haste', 'Trample', 'Attack', 'First Strike'],
-  wilds: ['Spirit', '+1/+1', 'Beast', 'create', 'Growth', 'Health permanently'],
-  umbral: ['destroyed', 'Echo', 'discard', 'sacrifice', 'Deathtouch', 'return'],
-  astral: ['Miracle', 'draw', 'Counter', 'Ward', 'Echo', 'Flying'],
+  ember: ['damage', 'Haste', 'Trample', 'Attack', 'First Strike'],
+  verdant: ['Spirit', '+1/+1', 'Beast', 'create', 'Growth', 'Health permanently'],
+  umbral: ['destroyed', 'Graveyard', 'discard', 'sacrifice', 'Deathtouch', 'return'],
+  arcane: ['Intervention', 'draw', 'Counter', 'Ward', 'Essence', 'Flying'],
   radiant: ['Guard', 'Ward', 'heal', 'Knight', 'Vigilance', 'Lifelink', 'Health'],
   neutral: [],
 };
@@ -26,12 +26,12 @@ const THEME_TERMS: Record<DomainId, string[]> = {
 const TAGS: [string, RegExp][] = [
   ['Guard', /\bGuard\b/], ['Ward', /\bWard\b/], ['Flying', /\bFlying\b/], ['Haste', /\bHaste\b/],
   ['Trample', /\bTrample\b/], ['Lifelink', /\bLifelink\b/], ['Deathtouch', /\bDeathtouch\b/],
-  ['Sacrifice', /acrifice/], ['Echo engine', /gain \d? ?Echoes?|Echo\b/], ['Card draw', /\bdraw\b/i],
-  ['Tokens', /create (a|two|\d)/i], ['Graveyard', /discard pile|return a creature/i], ['Burn', /Deal \d damage|deal \d damage/],
+  ['Sacrifice', /acrifice/], ['Champion engine', /Champion abilit|commands?\b/], ['Card draw', /\bdraw\b/i],
+  ['Tokens', /create (a|two|three|\d)/i], ['Graveyard', /Graveyard|return a creature/i], ['Burn', /Deal \d damage|deal \d damage/],
 ];
 
 function isInteraction(c: CardDef): boolean {
-  if (c.type !== 'miracle' && c.type !== 'intervention') return /Destroy|Counter|damage to/i.test(c.text);
+  if (c.type !== 'intervention') return /Destroy|Counter|damage to/i.test(c.text);
   return /Destroy|Counter|Return target|damage to|-\d\/-\d|-\d Attack|Exile/i.test(c.text);
 }
 
@@ -49,7 +49,7 @@ export function analyzeDeck(defs: CardDef[]): DeckStats {
     curve[Math.min(6, c.essence)]++;
     cost += c.essence;
     if (c.type === 'creature') creatures++;
-    else if (c.type === 'miracle' || c.type === 'intervention') spells++;
+    else if (c.type === 'intervention') spells++;
     else permanents++;
     if (isInteraction(c)) interaction++;
     const text = `${c.text} ${(c.keywords ?? []).map((k) => k.id).join(' ')}`;

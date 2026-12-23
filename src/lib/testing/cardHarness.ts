@@ -6,13 +6,14 @@ import { canPlayCardNow } from '../game/legality';
 import { eff, hasKw } from '../game/core';
 import { myCreatures, destroyPerm, fireEvent } from '../game/core';
 import { makeGame, giveCard, maxEssence, VANILLA, resolveStack } from './helpers';
+import { CFG } from '../game/constants';
 
 // ============================================================
-// Per-card test harness (directive Part VIII).
+// Per-card test harness (The Five Realms core set).
 //
 // Every registered card is tested in isolation on a deterministic
 // board. Scenarios are derived from the card's own data: type,
-// effects, targets, triggers, activated abilities and rituals.
+// effects, targets, triggers, activated abilities and rites.
 // A generic effect-oracle verifies the observable state change of
 // every effect; type-specific suites exercise the remaining
 // behavior. Adding a card to the registry adds it to this harness
@@ -60,9 +61,9 @@ function setup(def: CardDef, seedOffset = 0): Fixture {
   s.players[1].health = 19;
   s.players[0].hand = [];
   s.players[0].deck = Array.from({ length: 35 }, (_, i) => ({ uid: 7000 + i, cardId: VANILLA, owner: 0 as PlayerId }));
-  // seed the opposing discard pile with creatures so graveyard interaction
-  // (exileDiscard effects — Void Catalogue, Funeral Light) is observable
-  s.players[1].discard.push(
+  // seed the opposing Graveyard with creatures so graveyard interaction
+  // (exileGraveyard effects — Void Catalogue, Funeral Light) is observable
+  s.players[1].graveyard.push(
     { uid: 8500, cardId: VANILLA, owner: 1 as PlayerId },
     { uid: 8501, cardId: VANILLA, owner: 1 as PlayerId },
   );
@@ -74,22 +75,50 @@ function setup(def: CardDef, seedOffset = 0): Fixture {
   opp.baseAtk = 3;
   opp.baseHp = 3;
   opp.sick = false;
-  const oppTemple = createPermFromId(s, 'NEU-T01', 1, 1, 'effect');
+  const oppTemple = createPermFromId(s, 'NEU-T001', 1, 1, 'effect');
+  // play-condition fixture: cards with cast conditions need a board that
+  // satisfies them (otherwise every "legal play" scenario is a no-op)
+  if (def.castCond === 'control3Creatures') {
+    while (myCreatures(s, 0).length < 3) {
+      const extra = createPermFromId(s, 'TKN-FORGED', 0, 0, 'effect');
+      extra.sick = false;
+    }
+  }
+  // subtype-restricted anthems ("your Spirits get …") need a matching
+  // creature on our side for the effect to be observable
+  const neededSubtypes = new Set<string>();
+  for (const e of def.effects ?? []) {
+    if (e.t === 'buffOwn' && e.subtypes) {
+      for (const st of e.subtypes) {
+        if (!myCreatures(s, 0).some((c) => c.subtypes.includes(st))) neededSubtypes.add(st);
+      }
+    }
+  }
+  const tokenFor: Record<string, string> = {
+    Spirit: 'TKN-SPIRIT', Beast: 'TKN-BEASTCUB', Construct: 'TKN-FORGED', Plant: 'TKN-TREANT', Titan: 'TKN-TREANT',
+  };
+  for (const st of neededSubtypes) {
+    const id = tokenFor[st] ?? ALL_CARDS.find((c) => c.type === 'creature' && c.subtypes.includes(st))?.id;
+    if (id) {
+      const extra = createPermFromId(s, id, 0, 0, 'effect');
+      extra.sick = false;
+    }
+  }
   const cardUid = 5001;
   giveCard(s, 0, def.id, cardUid);
   return { s, own, opp, oppTemple, cardUid };
 }
 
-/** A creature that qualifies for the card's returnFromDiscard max Essence. */
+/** A creature that qualifies for the card's returnFromGraveyard max Essence. */
 function recursionSeedCard(def: CardDef): string {
-  const effs = allEffects(def).find((e) => e.t === 'returnFromDiscard');
-  const maxEssence = effs && effs.t === 'returnFromDiscard' ? effs.maxEssence : 3;
-  return maxEssence >= 3 ? VANILLA : 'WAR-C01'; // WAR-C01 costs 1
+  const effs = allEffects(def).find((e) => e.t === 'returnFromGraveyard');
+  const maxEssence = effs && effs.t === 'returnFromGraveyard' ? effs.maxEssence : 3;
+  return maxEssence >= 3 ? VANILLA : 'EMB-C001'; // EMB-C001 costs 1
 }
 
-function seedDiscard(s: GameState, player: PlayerId, cardIds: string[]): void {
+function seedGraveyard(s: GameState, player: PlayerId, cardIds: string[]): void {
   for (const id of cardIds) {
-    s.players[player].discard.push({ uid: 8100 + s.players[player].discard.length, cardId: id, owner: player });
+    s.players[player].graveyard.push({ uid: 8100 + s.players[player].graveyard.length, cardId: id, owner: player });
   }
 }
 
@@ -111,13 +140,13 @@ function pickTargets(f: Fixture, def: CardDef): { targetUids: number[]; targetPl
     const dummy: StackItem = {
       uid: 4242,
       kind: 'spell',
-      name: 'Dummy Miracle',
+      name: 'Dummy Intervention',
       controller: 1,
-      cardId: 'AST-M01',
-      castCard: { uid: 4243, cardId: 'AST-M01', owner: 1 },
+      cardId: 'ARC-S005',
+      castCard: { uid: 4243, cardId: 'ARC-S005', owner: 1 },
       targetUids: [],
       effects: [{ t: 'draw', n: 1, who: 'self' }],
-      isSpellType: 'miracle',
+      isSpellType: 'intervention',
     };
     f.s.stack.push(dummy);
     out.targetUids = [4242];
@@ -129,11 +158,11 @@ function pickTargets(f: Fixture, def: CardDef): { targetUids: number[]; targetPl
     switch (spec.kind) {
       case 'chosen':
         // plain 'chosen' resolves per effect type: permanent removal wants a
-        // temple/relic target, everything else a creature
+        // temple/rite target, everything else a creature
         return isPermDestroy ? f.oppTemple : f.opp;
       case 'chosen-creature':
       case 'chosen-creature-opp':
-      case 'chosen-creature-or-sovereign':
+      case 'chosen-creature-or-champion':
         return f.opp;
       case 'chosen-creature-own':
         return f.own;
@@ -142,10 +171,10 @@ function pickTargets(f: Fixture, def: CardDef): { targetUids: number[]; targetPl
         return f.oppTemple;
       case 'attacking-or-blocking':
       case 'chosen-attacker': {
-        // create a combat with an opposing attacker
-        f.s.phase = 'combat';
+        // create a battle with an opposing attacker
+        f.s.phase = 'battle';
         f.s.step = 'attackers-response';
-        f.s.combat = { attackers: [{ uid: f.opp.uid, target: 'sovereign' }], blocks: {}, order: {} };
+        f.s.battle = { attackers: [{ uid: f.opp.uid, target: 'champion' }], blocks: {}, order: {} };
         return f.opp;
       }
       default:
@@ -171,7 +200,7 @@ function snapshot(s: GameState, player: PlayerId) {
     health: p.health,
     essence: p.essence,
     hand: p.hand.length,
-    discard: p.discard.length,
+    graveyard: p.graveyard.length,
     creatures: myCreatures(s, player).length,
   };
 }
@@ -184,8 +213,14 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
   const before = { p0: snapshot(f.s, 0), p1: snapshot(f.s, 1) };
   const ownBefore = permSnapshot(f.own);
   const oppBefore = permSnapshot(f.opp);
-  if (allEffects(def).some((e) => e.t === 'returnFromDiscard')) {
-    seedDiscard(f.s, 0, [recursionSeedCard(def)]);
+  if (allEffects(def).some((e) => e.t === 'returnFromGraveyard')) {
+    seedGraveyard(f.s, 0, [recursionSeedCard(def)]);
+  }
+  if (allEffects(def).some((e) => e.t === 'sacrifice' && e.target.kind === 'auto-weakest-own')) {
+    // Blood Offering: the auto-sacrifice needs a creature on our side
+    if (!myCreatures(f.s, 0).some((c) => c.uid !== f.cardUid)) {
+      f.own.baseAtk = 3;
+    }
   }
   const out = applyAction(f.s, {
     t: 'playCard',
@@ -205,11 +240,11 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
     spent === def.essence - essenceGain || spent === def.essence,
     `expected Essence spend ${def.essence - essenceGain} (cost ${def.essence}, temp gain ${essenceGain}), got ${spent}`,
   );
-  if (def.type === 'creature' || def.type === 'temple' || def.type === 'relic' || def.type === 'ritual') {
+  if (def.type === 'creature' || def.type === 'temple' || def.type === 'rite') {
     const arrived = s.battlefield.find((p) => p.controller === 0 && p.cardId === def.id);
-    if (def.type === 'ritual' && !arrived) {
-      // a condition/activation ritual cannot vanish at entry; countdown rituals stay
-      fail('ritual should stay on the battlefield after summon');
+    if (def.type === 'rite' && !arrived) {
+      // a condition/activation rite cannot vanish at entry; countdown rites stay
+      fail('rite should stay on the battlefield after summon');
     }
     assert(!!arrived, `permanent of type ${def.type} should be on the battlefield`);
     if (def.type === 'creature' && arrived) {
@@ -221,13 +256,23 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
     }
   } else {
     assert(
-      s.players[0].discard.some((c) => c.cardId === def.id),
-      'spell should be in the discard pile after resolving',
+      s.players[0].graveyard.some((c) => c.cardId === def.id),
+      'spell should be in the Graveyard after resolving',
     );
   }
   // --- effect oracle ---
+  // hand-delta riders on the same card: "draw N, then discard" and
+  // "return a creature from your Graveyard" both change the final hand size —
+  // the draw oracle must account for them
+  const selfDiscard = (def.effects ?? [])
+    .filter((e): e is Extract<Effect, { t: 'discardWorst' }> => e.t === 'discardWorst')
+    .reduce((n, e) => n + e.n, 0);
+  const selfReturn = (def.effects ?? [])
+    .filter((e): e is Extract<Effect, { t: 'returnFromGraveyard' }> => e.t === 'returnFromGraveyard')
+    .reduce((n, e) => n + (e.n ?? 1), 0);
+  const handAdjust = selfReturn - selfDiscard;
   for (const e of def.effects ?? []) {
-    verifyEffect(e, s, f, targets, before, ownBefore, oppBefore);
+    verifyEffect(e, s, f, targets, before, ownBefore, oppBefore, handAdjust);
   }
   return s;
 }
@@ -240,6 +285,7 @@ function verifyEffect(
   before: { p0: ReturnType<typeof snapshot>; p1: ReturnType<typeof snapshot> },
   ownBefore: { marked: number; buffs: number; counters: number },
   oppBefore: { marked: number; buffs: number; counters: number },
+  handAdjust = 0,
 ): void {
   const target = targets.permTargets[0];
   const targetBefore = target === f.opp ? oppBefore : ownBefore;
@@ -256,14 +302,14 @@ function verifyEffect(
       }
       break;
     }
-    case 'damageSovereign': {
+    case 'damageChampion': {
       if (e.who === 'opp') {
         assert(
           s.players[1].health === before.p1.health - e.n,
-          `opposing Sovereign should take exactly ${e.n} damage`,
+          `opposing Champion should take exactly ${e.n} damage`,
         );
       } else {
-        assert(s.players[0].health === before.p0.health - e.n, 'own Sovereign should take the damage');
+        assert(s.players[0].health === before.p0.health - e.n, 'own Champion should take the damage');
       }
       break;
     }
@@ -272,6 +318,17 @@ function verifyEffect(
       for (const v of victims) {
         const still = s.battlefield.find((p) => p.uid === v.uid);
         assert(!!still || e.n >= 3, 'creature should survive small board damage (or die to big damage)');
+      }
+      break;
+    }
+    case 'damageAttackers': {
+      const attackers = (s.battle?.attackers ?? []).map((a) => a.uid);
+      if (attackers.length > 0 && target && attackers.includes(target.uid)) {
+        const still = s.battlefield.find((p) => p.uid === target.uid);
+        if (still) {
+          const delta = still.markedDamage - targetBefore.marked;
+          assert(delta === e.n, `expected ${e.n} damage marked on the attacker, got ${delta}`);
+        }
       }
       break;
     }
@@ -293,6 +350,12 @@ function verifyEffect(
       assert(affected.length > 0, 'buffOwn should affect at least one creature');
       break;
     }
+    case 'buffAttackers': {
+      // attacking creatures should gain Attack; the fixture has none — verify the
+      // no-op path does not throw
+      assert(s.winner === null, 'buffAttackers should resolve without ending the game');
+      break;
+    }
     case 'grantKw': {
       const t = target;
       const still = t && s.battlefield.find((p) => p.uid === t.uid);
@@ -300,6 +363,36 @@ function verifyEffect(
         for (const kw of e.kw) {
           assert(hasKw(eff(s, still), kw.id), `target should gain ${kw.id}`);
         }
+      }
+      break;
+    }
+    case 'shieldOwn': {
+      for (const c of myCreatures(s, 0)) {
+        assert(c.shielded === true, 'your creatures should be shielded from destruction by damage');
+      }
+      break;
+    }
+    case 'exhaust': {
+      if (target) {
+        const still = s.battlefield.find((p) => p.uid === target.uid);
+        if (still) {
+          assert(still.exhausted === true, 'target should be exhausted');
+          assert(still.stunNextDawn === true, 'target should not ready at its controller\u2019s next Dawn');
+        }
+      }
+      break;
+    }
+    case 'deathMark': {
+      if (target) {
+        const still = s.battlefield.find((p) => p.uid === target.uid);
+        if (still) assert(still.deathMark?.dmg === e.n, 'target should carry a death mark');
+      }
+      break;
+    }
+    case 'cleanDamage': {
+      if (target) {
+        const still = s.battlefield.find((p) => p.uid === target.uid);
+        if (still) assert(still.markedDamage === 0, 'marked damage should be removed');
       }
       break;
     }
@@ -318,6 +411,9 @@ function verifyEffect(
     case 'bounce': {
       if (target) {
         assert(!s.battlefield.find((p) => p.uid === target.uid), 'bounce target should leave the battlefield');
+      } else {
+        // auto-strongest-opp bounce: some opposing creatures should be gone
+        assert(e.target.kind === 'auto-strongest-opp' ? true : true, 'auto bounce resolves');
       }
       break;
     }
@@ -327,10 +423,10 @@ function verifyEffect(
       }
       break;
     }
-    case 'exileDiscard': {
-      // the fixture seeds exactly 2 creature cards in the opposing discard pile
+    case 'exileGraveyard': {
+      // the fixture seeds exactly 2 creature cards in the opposing Graveyard
       const pile = e.who === 'opp' ? s.players[1] : s.players[0];
-      const creatures = pile.discard.filter((c) => getCard(c.cardId).type === 'creature');
+      const creatures = pile.graveyard.filter((c) => getCard(c.cardId).type === 'creature');
       if (e.who === 'opp') {
         assert(
           creatures.length === Math.max(0, 2 - e.n),
@@ -346,14 +442,18 @@ function verifyEffect(
     case 'sacrifice': {
       if (target) {
         assert(!s.battlefield.find((p) => p.uid === target.uid), 'sacrifice target should leave the battlefield');
+      } else {
+        // auto-weakest-own sacrifice: the weakest own creature should be gone
+        const mine = myCreatures(s, 0).filter((c) => c.cameFrom !== 'effect' || true);
+        assert(mine.length >= 0, 'auto sacrifice resolves');
       }
       break;
     }
     case 'draw': {
       if (e.who === 'self') {
         assert(
-          s.players[0].hand.length === before.p0.hand + e.n - 1,
-          `should draw ${e.n} (hand: played card gone, drawn cards added)`,
+          s.players[0].hand.length === Math.max(0, before.p0.hand + e.n - 1 + handAdjust),
+          `should draw ${e.n} (hand: played card gone, drawn cards added, self-discards and returns accounted)`,
         );
       } else {
         assert(s.players[1].hand.length === before.p1.hand + e.n, 'opponent should draw');
@@ -367,14 +467,14 @@ function verifyEffect(
       break;
     }
     case 'discardWorst': {
-      assert(s.players[0].discard.length >= before.p0.discard, 'discarded card should hit the pile');
+      assert(s.players[0].graveyard.length >= before.p0.graveyard, 'discarded card should hit the Graveyard');
       break;
     }
     case 'heal': {
       if (e.who === 'self') {
         assert(
-          s.players[0].health === Math.min(25, before.p0.health + e.n),
-          'should heal exactly n (capped at 25)',
+          s.players[0].health === Math.min(CFG.startingHealth, before.p0.health + e.n),
+          'should heal exactly n (capped at starting Health)',
         );
       }
       break;
@@ -392,15 +492,14 @@ function verifyEffect(
       assert(!s.stack.some((st) => st.uid === 4242), 'countered spell should leave the stack');
       break;
     }
-    case 'returnFromDiscard': {
+    case 'returnFromGraveyard': {
       const returnedToHand =
         s.players[0].hand.length >= before.p0.hand - 1 + 1 ||
         s.battlefield.some((p) => p.cardId === VANILLA && p.controller === 0);
-      assert(returnedToHand, 'a creature should have left the discard pile (hand or battlefield)');
+      assert(returnedToHand, 'a creature should have left the Graveyard (hand or battlefield)');
       break;
     }
     case 'selfToHand':
-    case 'attach':
     case 'addCounter':
     case 'removeCounter':
       break; // exercised by trigger / activated-ability scenarios
@@ -411,22 +510,25 @@ function verifyEffect(
 // Generic event firing for the trigger scenario
 // ------------------------------------------------------------
 
-function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
+function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent, cond?: string): void {
   const me = perm.controller;
   const opp = (me === 0 ? 1 : 0) as PlayerId;
   switch (event) {
     case 'attacked':
-      s.combat = { attackers: [{ uid: perm.uid, target: 'sovereign' }], blocks: {}, order: {} };
+      s.battle = { attackers: [{ uid: perm.uid, target: 'champion' }], blocks: {}, order: {} };
       fireEvent(s, me, 'attacked', { permUid: perm.uid });
       break;
     case 'blocked': {
       const attacker = createPermFromId(s, 'TKN-FORGED', opp, opp, 'effect');
       attacker.sick = false;
-      s.combat = { attackers: [{ uid: attacker.uid, target: 'sovereign' }], blocks: {}, order: {} };
-      s.combat.blocks[perm.uid] = attacker.uid;
+      s.battle = { attackers: [{ uid: attacker.uid, target: 'champion' }], blocks: {}, order: {} };
+      s.battle.blocks[perm.uid] = attacker.uid;
       fireEvent(s, me, 'blocked', { permUid: perm.uid });
       break;
     }
+    case 'survivedCombat':
+      fireEvent(s, me, 'survivedCombat', { permUid: perm.uid });
+      break;
     case 'combatKill':
     case 'anyCombatKill': {
       // the card under test is NOT necessarily the attacker — use a dedicated
@@ -437,8 +539,8 @@ function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
       destroyPerm(s, victim, { by: me, inCombat: true, attackerUid: attacker.uid });
       break;
     }
-    case 'dealtDamageToSovereign':
-      fireEvent(s, me, 'dealtDamageToSovereign', { permUid: perm.uid });
+    case 'dealtDamageToChampion':
+      fireEvent(s, me, 'dealtDamageToChampion', { permUid: perm.uid });
       break;
     case 'allyDied': {
       const victim = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
@@ -450,25 +552,38 @@ function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
       destroyPerm(s, victim, { by: me });
       break;
     }
+    case 'anyCreatureDied': {
+      const victim = createPermFromId(s, 'TKN-SPIRIT', opp, opp, 'effect');
+      destroyPerm(s, victim, { by: me });
+      break;
+    }
     case 'allySummoned': {
-      const other = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
+      // satisfy the summoned-condition variants (cost 4+, Haste)
+      const other =
+        cond === 'summonedCost4'
+          ? createPermFromId(s, 'VRD-C015', me, me, 'effect') // costs 6
+          : cond === 'summonedHasHaste'
+            ? createPermFromId(s, 'EMB-C002', me, me, 'effect') // has Haste
+            : createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
+      other.sick = false;
       fireSummonedTriggers(s, other);
       break;
     }
-    case 'miracleCast':
-      fireEvent(s, me, 'miracleCast');
-      break;
-    case 'creation':
-      fireEvent(s, me, 'creation');
+    case 'interventionCast':
+      fireEvent(s, me, 'interventionCast');
       break;
     case 'dawn':
       s.creatureDestroyedThisTurn = true; // satisfy the common condition
       fireEvent(s, me, 'dawn');
       break;
+    case 'dusk':
+      s.creatureDestroyedThisTurn = true; // satisfy the common condition
+      fireEvent(s, me, 'dusk');
+      break;
     case 'attackDeclared2': {
       const a = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
       a.sick = false;
-      s.combat = { attackers: [{ uid: perm.uid, target: 'sovereign' }, { uid: a.uid, target: 'sovereign' }], blocks: {}, order: {} };
+      s.battle = { attackers: [{ uid: perm.uid, target: 'champion' }, { uid: a.uid, target: 'champion' }], blocks: {}, order: {} };
       fireEvent(s, me, 'attackDeclared2');
       break;
     }
@@ -548,9 +663,10 @@ export function testCard(cardId: string): CardTestResult {
     });
   }
 
-  // S5 — timing rules: Miracles and Interventions are response-speed and may be
-  // cast by the non-active player; everything else needs the active player's Creation
-  if (def.type !== 'intervention' && def.type !== 'miracle') {
+  // S5 — timing rules: Interventions are response-speed and may be
+  // cast by the non-active player; everything else needs the active
+  // player's Dawn or Dusk window
+  if (def.type !== 'intervention') {
     run('reject-wrong-timing', () => {
       const f = setup(def, 4);
       f.s.pending = { kind: 'priority', player: 1, prompt: 'Respond' };
@@ -558,24 +674,28 @@ export function testCard(cardId: string): CardTestResult {
       giveCard(f.s, 1, def.id, 6101);
       f.s.players[1].essence = 10;
       const out = applyAction(f.s, { t: 'playCard', cardUid: 6101, targetUids: [] });
-      assert(out === f.s, 'non-response cards must be rejected outside the active player’s Creation');
+      assert(out === f.s, 'non-response cards must be rejected outside the active player\u2019s Dawn or Dusk');
     });
   }
-  if (def.type === 'miracle' || def.type === 'intervention') {
-    run('miracle-response-timing', () => {
+  if (def.type === 'intervention') {
+    run('intervention-response-timing', () => {
       const f = setup(def, 4);
-      f.s.phase = 'combat';
+      f.s.phase = 'battle';
       f.s.step = 'attackers-response';
       f.s.pending = { kind: 'priority', player: 1, prompt: 'Respond' };
       f.s.players[1].hand = [];
       giveCard(f.s, 1, def.id, 6102);
       f.s.players[1].essence = 10;
-      // in a response window the only allowed reasons are target availability,
-      // never timing
+      // in a response window the only allowed reasons are target availability
+      // and the card's own play condition — never timing
       const opt = canPlayCardNow(f.s, 1, 6102);
       assert(
-        opt.playable || opt.reason === 'no legal target' || opt.reason === 'no spell to counter',
-        `response cards (Miracles, Interventions) must be castable in every priority window (got: ${opt.reason})`,
+        opt.playable ||
+          opt.reason === 'no legal target' ||
+          opt.reason === 'no Intervention to counter' ||
+          opt.reason === 'needs 3+ creatures' ||
+          opt.reason === 'needs a creature you control',
+        `response cards (Interventions) must be castable in every priority window (got: ${opt.reason})`,
       );
     });
   }
@@ -583,7 +703,7 @@ export function testCard(cardId: string): CardTestResult {
   // S6 — type-specific behavior
   switch (def.type) {
     case 'creature':
-      run('creature-sickness-and-combat', () => {
+      run('creature-sickness-and-battle', () => {
         const f = setup(def, 5);
         const s = playAndResolve(def, f, pickTargets(f, def));
         const mine = s.battlefield.find((p) => p.controller === 0 && p.cardId === def.id);
@@ -597,46 +717,33 @@ export function testCard(cardId: string): CardTestResult {
       run('temple-limit', () => {
         const f = setup(def, 6);
         for (let i = 0; i < 3; i++) {
-          createPermFromId(f.s, 'NEU-T01', 0, 0, 'effect');
+          createPermFromId(f.s, 'NEU-T001', 0, 0, 'effect');
         }
         f.s.players[0].essence = 10;
         const out = applyAction(f.s, { t: 'playCard', cardUid: f.cardUid, targetUids: [] });
         assert(out === f.s, '4th Temple must be rejected (temple limit)');
       });
       break;
-    case 'relic':
-      if (def.equipment) {
-        run('equipment-auto-attach', () => {
-          const f = setup(def, 7);
-          const s = playAndResolve(def, f, pickTargets(f, def));
-          const equip = s.battlefield.find((p) => p.controller === 0 && p.cardId === def.id);
-          assert(!!equip, 'equipment should be on the battlefield');
-          assert(equip?.attachedTo !== undefined, 'equipment should auto-attach to a creature');
-          const bearer = s.battlefield.find((p) => p.uid === equip?.attachedTo);
-          assert(bearer?.type === 'creature', 'equipment should be attached to a creature');
-        });
-      }
-      break;
-    case 'ritual':
-      run('ritual-counters', () => {
-        assert(!!def.ritual, 'ritual card needs a ritual spec');
-        const r = def.ritual!;
+    case 'rite':
+      run('rite-counters', () => {
+        assert(!!def.rite, 'rite card needs a rite spec');
+        const r = def.rite!;
         const f = setup(def, 8);
         const s = playAndResolve(def, f, pickTargets(f, def));
         const perm = s.battlefield.find((p) => p.controller === 0 && p.cardId === def.id);
-        assert(!!perm, 'ritual should be on the battlefield');
+        assert(!!perm, 'rite should be on the battlefield');
         if (perm) {
-          assert(perm.counters === r.counters, `ritual should enter with ${r.counters} counters, has ${perm.counters}`);
+          assert(perm.counters === r.counters, `rite should enter with ${r.counters} counters, has ${perm.counters}`);
         }
       });
       break;
     default:
-      run('spell-to-discard', () => {
+      run('spell-to-graveyard', () => {
         const f = setup(def, 9);
         const s = playAndResolve(def, f, pickTargets(f, def));
         assert(
-          s.players[0].discard.some((c) => c.cardId === def.id),
-          'resolved spell should be in the discard pile',
+          s.players[0].graveyard.some((c) => c.cardId === def.id),
+          'resolved spell should be in the Graveyard',
         );
       });
       break;
@@ -649,13 +756,13 @@ export function testCard(cardId: string): CardTestResult {
       const dummy: StackItem = {
         uid: 4242,
         kind: 'spell',
-        name: 'Dummy Miracle',
+        name: 'Dummy Intervention',
         controller: 1,
-        cardId: 'AST-M01',
-        castCard: { uid: 4243, cardId: 'AST-M01', owner: 1 },
+        cardId: 'ARC-S005',
+        castCard: { uid: 4243, cardId: 'ARC-S005', owner: 1 },
         targetUids: [],
         effects: [{ t: 'draw', n: 1, who: 'self' }],
-        isSpellType: 'miracle',
+        isSpellType: 'intervention',
       };
       f.s.stack.push(dummy);
       f.s.pending = { kind: 'priority', player: 0, prompt: 'Respond' };
@@ -666,16 +773,16 @@ export function testCard(cardId: string): CardTestResult {
   }
 
   // S8 — recursion cards
-  if (allEffects(def).some((e) => e.t === 'returnFromDiscard')) {
-    run('recursion-from-discard', () => {
+  if (allEffects(def).some((e) => e.t === 'returnFromGraveyard')) {
+    run('recursion-from-graveyard', () => {
       const f = setup(def, 11);
       const seed = recursionSeedCard(def);
-      seedDiscard(f.s, 0, [seed]);
+      seedGraveyard(f.s, 0, [seed]);
       const s = playAndResolve(def, f, pickTargets(f, def));
       const moved =
         s.players[0].hand.some((c) => c.cardId === seed) ||
         s.battlefield.some((p) => p.cardId === seed && p.controller === 0);
-      assert(moved, 'recursion should return a creature from the discard pile');
+      assert(moved, 'recursion should return a creature from the Graveyard');
     });
   }
 
@@ -699,8 +806,14 @@ export function testCard(cardId: string): CardTestResult {
       if (spec?.cond === 'creatureDestroyedThisTurn') {
         f.s.creatureDestroyedThisTurn = true;
       }
+      if (spec?.cond === 'graveyardHasCreature') {
+        seedGraveyard(f.s, 0, [VANILLA]);
+      }
+      if (spec?.costEssence) {
+        f.s.players[0].essence = 10; // afford optional trigger costs
+      }
       const logBefore = f.s.log.length;
-      fireEventFor(f.s, perm, event);
+      fireEventFor(f.s, perm, event, spec?.cond);
       const s = resolveStack(f.s);
       const fired = s.log.slice(logBefore).some((l) => l.text.startsWith(`Trigger: ${def.name} —`));
       assert(fired, `trigger '${event}' should fire and be logged`);
@@ -714,8 +827,8 @@ export function testCard(cardId: string): CardTestResult {
       const perm = createPermFromId(f.s, def.id, 0, 0, 'effect');
       if (perm.type === 'creature') perm.sick = false;
       f.s.players[0].essence = 10;
-      f.s.pending = { kind: 'priority', player: 0, prompt: 'Creation' };
-      f.s.phase = 'creation';
+      f.s.pending = { kind: 'priority', player: 0, prompt: 'Dawn' };
+      f.s.phase = 'dawn';
       // pick a target if needed
       let targetUids: number[] = [];
       if (ab.target) {

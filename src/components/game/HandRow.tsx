@@ -34,7 +34,7 @@ export function HandRow({
   }, []);
 
   const n = hand.length;
-  const cardW = 156;
+  const cardW = 140; // visual width of a resting (scaled) card
   // intelligent overlap: fit the hand in ~86% of the viewport
   const maxRow = Math.max(320, width * 0.86);
   const step = n > 1 ? Math.min(cardW + 10, Math.max(cardW * 0.42, (maxRow - cardW) / (n - 1))) : cardW;
@@ -49,8 +49,8 @@ export function HandRow({
   }
 
   return (
-    <div className="flex-1 flex items-end justify-center min-h-0 overflow-x-auto">
-      <div className="relative" style={{ width: rowWidth, height: '100%', minHeight: 210 }}>
+    <div className="flex-1 flex items-end justify-center min-h-0 overflow-visible">
+      <div className="relative" style={{ width: rowWidth, height: '100%', minHeight: 190 }}>
         {hand.map((c, i) => {
           const playable = (playOptions.get(c.uid) ?? false) && inWindow;
           const mid = (n - 1) / 2;
@@ -61,12 +61,12 @@ export function HandRow({
               key={c.uid}
               className="absolute"
               style={{
-                bottom: 8,
-                left: i * step,
+                bottom: isSel ? 28 : 4,
+                left: i * step - 8,
                 zIndex: isSel ? 40 : i,
-                transform: `rotate(${rotate}deg)`,
+                transform: `rotate(${rotate}deg) scale(${isSel ? 1.06 : 0.88})`,
                 transformOrigin: '50% 100%',
-                transition: 'transform 0.18s ease',
+                transition: 'transform 0.18s ease, bottom 0.18s ease',
               }}
             >
               <CardView

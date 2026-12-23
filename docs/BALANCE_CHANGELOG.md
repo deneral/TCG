@@ -363,3 +363,7 @@ Full suite 314/314, tsc, eslint, build pass. `docs/CARD_COVERAGE.md`: 205/205 ca
 
 ## Phase 2 (world and visual identity) — no balance changes
 Added lore database, world bible, style guide, design tokens, art manifest and illustration loader. Full suite 319/319; build passes with and without PAGES_BASE_PATH.
+
+## Phase 2 completion and Phase 3
+- Phase 2 finished: fonts self-hosted (@fontsource), flavor text for all 198 cards (data overlay in `lore.ts`), art index so missing illustrations never trigger network requests.
+- Phase 3: app shell, play/decks/deckbuilder/settings screens, local persistence, match layout and two-step touch play, result screen, collection restyle. 331 tests, tsc, eslint and build (with and without base path) pass. No balance changes except deck description text.

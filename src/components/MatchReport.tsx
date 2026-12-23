@@ -49,12 +49,12 @@ export function MatchReport({
 
   return (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[85] flex items-start justify-center p-4 overflow-y-auto"
       style={{ background: 'rgba(4,3,2,0.9)', backdropFilter: 'blur(4px)' }}
       role="dialog"
       aria-modal="true"
     >
-      <div className="panel p-6 w-[720px] max-w-full">
+      <div className="panel p-6 w-[720px] max-w-full my-auto">
         {/* banner */}
         <div className="text-center">
           <div
@@ -70,7 +70,7 @@ export function MatchReport({
           <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>
             {draw
               ? 'Simultaneous fall of two thrones'
-              : `${sovs[report.winner as 0 | 1].name} prevails after ${report.turns} turns`}
+              : `${sovs[report.winner as 0 | 1].name} prevails after ${report.turns} turn${report.turns === 1 ? "" : "s"}`}
           </div>
         </div>
 
@@ -105,6 +105,23 @@ export function MatchReport({
         </div>
 
         <div className="divider my-3" />
+        <div className="report-tiles" aria-label="Match highlights">
+          {rows
+            .filter((r) => ['Damage dealt to Sovereign', 'Creatures destroyed (enemy)', 'Spells cast', 'Ascendant Powers'].includes(r[0]))
+            .map((r) => (
+              <div key={r[0]} className="report-tile">
+                <div className="report-tile-label">{r[0].replace(' (enemy)', '')}</div>
+                <div className="report-tile-vals num">
+                  <span>{r[1]}</span>
+                  <i>you · AI</i>
+                  <span>{r[2]}</span>
+                </div>
+              </div>
+            ))}
+        </div>
+        <details className="report-details">
+          <summary>Full statistics</summary>
+        <div className="divider my-3" />
         <table className="labo w-full">
           <thead>
             <tr>
@@ -123,6 +140,7 @@ export function MatchReport({
             ))}
           </tbody>
         </table>
+        </details>
 
         {report.keyEvents.length > 0 ? (
           <>

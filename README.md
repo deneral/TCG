@@ -9,30 +9,18 @@ the **Dominion of Flame**, the **Wilds of the Eternal**, the **Umbral Court**, t
 monarch, a dragon, a starbound sage — with a passive identity ability and a signature
 **Ascendant Power** fueled by Echoes.
 
-- **240 playable cards** — 5 domains × ~42 + 13 neutral + **14 hybrid cards**,
-  5 Sovereigns, **25 decks**: 15 archetypes (3 per domain) + 10 dual-domain decks
-- **Two-domain deckbuilding** (Phase 3): your Sovereign sets the primary domain;
-  optionally choose one secondary domain (≤12 cards, ≥24 primary, ≤16 neutral);
-  hybrid cards require both of their domains
-- Each domain has a distinct mechanical identity — Flame (Bloodshed/Momentum/
-  Overcommit/Challenge), Wilds (Bloom/Symbiosis/Migration/Overgrowth), Umbral
-  (Reclaim/Bargain/Debt/Haunting), Astral (Foresee/Distortion/Delay/Reflection),
-  Radiant (Edict/Aegis/Conviction/Judgment) — with new mechanics implemented as
-  data: scry, spell copying, scheduled effects, damage-prevention shields,
-  attack-restriction edicts, the Challenge combat keyword and health-paying costs
+- 189 playable cards (5 domains × 36 + 9 neutral), 5 Sovereigns, 10 archetype decks
 - Essence is the primary resource (1→10 over turns); **Echoes are earned** through
-  meaningful gameplay events and power the 4-Echo once-per-turn Ascendant Powers
+  meaningful gameplay events and power the Ascendant Powers
 - Stack-based spells with response windows, interventions, counters, combat
-  keywords (First Strike, Trample, Deathtouch, Guard, Ward, Challenge, …),
-  temples, relics, equipment, rituals and tokens
-- Fully data-driven content: cards, Sovereigns, domains, archetypes and
-  expansions are data — adding content extends testing and reports automatically
-- Five AI skill levels with measurably different decision quality; the AI
-  understands the new mechanics and adapts strategy by Sovereign domain
-- Complete automated test infrastructure: per-card coverage with an effect
-  oracle, per-Sovereign profiles, interaction/property/stress suites,
-  deterministic match simulations and balance reports
-- Browser deckbuilder with live two-domain legality validation
+  keywords (First Strike, Trample, Deathtouch, Guard, Ward, …), temples, relics,
+  rituals and tokens
+- Fully data-driven content: cards, Sovereigns, domains and expansions are data —
+  adding content extends testing and reports automatically
+- Five AI skill levels with measurably different decision quality
+- Complete automated test infrastructure: per-card coverage with an effect oracle,
+  per-Sovereign profiles, interaction/property/stress suites, deterministic
+  match simulations and balance reports
 
 ## Develop
 
@@ -45,7 +33,7 @@ monarch, a dragon, a starbound sage — with a passive identity ability and a si
 
 ## Reports & simulation
 
-    npm run simulate             # balance matrix → docs/PHASE3_BALANCE_REPORT.md (slow)
+    npm run simulate             # balance matrix → docs/BALANCE_REPORT.md (slow)
     GAMES=40 npm run simulate   # larger sample
     npm run report:coverage      # per-card + per-Sovereign coverage reports
     npm run report:ai            # five-level AI ladder evaluation
@@ -62,22 +50,9 @@ Generated documentation lives in `docs/`:
 | [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) | The 12 test suites and harness contracts |
 | [docs/CARD_COVERAGE.md](docs/CARD_COVERAGE.md) | Per-card test coverage (generated) |
 | [docs/SOVEREIGN_COVERAGE.md](docs/SOVEREIGN_COVERAGE.md) | Per-Sovereign test coverage (generated) |
-| [docs/BALANCE_REPORT.md](docs/BALANCE_REPORT.md) | Phase 2 balance matrix (superseded, kept for the record) |
-| [docs/BALANCE_CHANGELOG.md](docs/BALANCE_CHANGELOG.md) | Phase 1–2 balance changes with evidence |
+| [docs/BALANCE_REPORT.md](docs/BALANCE_REPORT.md) | Balance matrix, win rates, card attribution (generated) |
+| [docs/BALANCE_CHANGELOG.md](docs/BALANCE_CHANGELOG.md) | Every balance change with evidence |
 | [docs/AI_LEVELS.md](docs/AI_LEVELS.md) | AI skill-level ladder results (generated) |
-
-### Phase 3 documents
-
-| Document | Content |
-| --- | --- |
-| [docs/PHASE3_BASELINE.md](docs/PHASE3_BASELINE.md) | The Phase 3 baseline audit (as uploaded) |
-| [docs/PHASE3_DESIGN_BIBLE.md](docs/PHASE3_DESIGN_BIBLE.md) | The Phase 3 design specification (domains, mechanics, rules) |
-| [docs/PHASE3_CARD_AUDIT.md](docs/PHASE3_CARD_AUDIT.md) | Verdict for every one of the 240 cards |
-| [docs/PHASE3_ARCHETYPES.md](docs/PHASE3_ARCHETYPES.md) | The 15 archetypes and the 10 dual-domain decks |
-| [docs/PHASE3_DECKBUILDING.md](docs/PHASE3_DECKBUILDING.md) | The two-domain deckbuilding rules |
-| [docs/PHASE3_BALANCE_REPORT.md](docs/PHASE3_BALANCE_REPORT.md) | The 25-deck balance matrix (generated) |
-| [docs/PHASE3_BALANCE_CHANGELOG.md](docs/PHASE3_BALANCE_CHANGELOG.md) | All 12 evidence-based balance rounds |
-| [docs/PHASE3_TEST_REPORT.md](docs/PHASE3_TEST_REPORT.md) | Final test/build/simulation results |
 
 ## Publish on GitHub Pages
 
@@ -107,3 +82,11 @@ Generated documentation lives in `docs/`:
 - `src/lib/game/lore.ts` — regions, factions, species, characters and a per-card art brief; merged onto every card and validated by tests.
 - `src/lib/design/tokens.ts` + `src/app/tokens.css` — domain/rarity/type/spacing/motion tokens (contrast-tested).
 - `npm run report:art` — writes `docs/ART_MANIFEST.md`. Commissioned art goes in `public/art/<cardId>.webp` (800×480); `CardArtwork` shows it over the interim procedural plate.
+
+## Screens and interface (Phase 3)
+Hash-routed app shell (`#/`, `#/play`, `#/decks`, `#/builder/<id>`, `#/settings`) plus `/catalog` (Collection) and `/lab`.
+- **Play:** pick a deck (preset or your own) and an opponent, set AI skill 1–5.
+- **Decks / Deckbuilder:** build around a Sovereign; live legality, curve, type split, interaction count, synergy tags and plan summary; save, duplicate, delete.
+- **Settings:** volumes (stored), motion, effects quality, text size, opponent pace, auto-pass, haptics. Saved to `localStorage`; the game still runs if storage is blocked or corrupted.
+- **Match:** iPad-landscape layout with compact Sovereign plaques, a dedicated portrait arrangement, tap-to-arm / tap-to-play (or Play button), long-press inspect, match menu sheet, condensed result screen.
+- Browser checks: `docs/BROWSER_VERIFICATION.md` (emulated tablets, not physical hardware).

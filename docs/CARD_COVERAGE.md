@@ -6,13 +6,13 @@
 
 | Metric | Value |
 | --- | --- |
-| Total registered cards | 240 |
-| Cards tested | 240 |
-| Cards passing | 240 |
+| Total registered cards | 198 |
+| Cards tested | 198 |
+| Cards passing | 198 |
 | Cards failing | 0 |
 | Coverage | 100.0% |
-| Test scenarios executed | 1346 |
-| Scenarios passing | 1346 |
+| Test scenarios executed | 1110 |
+| Scenarios passing | 1110 |
 | Content validation errors | 0 |
 | Regression status | PASS |
 
@@ -52,7 +52,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | WAR-M03 | Ashen Retribution | flame | miracle | 6 | PASS |
 | WAR-M05 | Rally the Hosts | flame | miracle | 5 | PASS |
 | FLM-M06 | Cinder Storm | flame | miracle | 5 | PASS |
-| FLM-M08 | Blood Rite | flame | miracle | 6 | PASS |
 | WAR-I02 | Duelist's Edge | flame | intervention | 7 | PASS |
 | WAR-I03 | Warpath Ambush | flame | intervention | 7 | PASS |
 | WAR-I04 | Deny the Unworthy | flame | intervention | 6 | PASS |
@@ -65,10 +64,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | FLM-C19 | Emberwing Drake | flame | creature | 5 | PASS |
 | FLM-C20 | Slagforged Raider | flame | creature | 5 | PASS |
 | FLM-M07 | Ashfall Salvo | flame | miracle | 5 | PASS |
-| FLM-C21 | Cinderclaw Duelist | flame | creature | 5 | PASS |
-| FLM-C22 | Bloodshrine Zealot | flame | creature | 6 | PASS |
-| FLM-C23 | Momentum Champion | flame | creature | 6 | PASS |
-| FLM-T05 | Triumph Terrace | flame | temple | 6 | PASS |
 | NAT-C01 | Sunpetal Faerie | wilds | creature | 5 | PASS |
 | NAT-C02 | Whispering Dryad | wilds | creature | 5 | PASS |
 | NAT-C04 | Wildseed Nurturer | wilds | creature | 6 | PASS |
@@ -94,6 +89,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NAT-M01 | Wild Growth | wilds | miracle | 6 | PASS |
 | NAT-M02 | Bloomburst | wilds | miracle | 5 | PASS |
 | NAT-M03 | Verdant Judgement | wilds | miracle | 6 | PASS |
+| WLD-M06 | Overgrowth | wilds | miracle | 6 | PASS |
 | WLD-M07 | Renewing Rain | wilds | miracle | 5 | PASS |
 | NAT-I01 | Nature's Ward | wilds | intervention | 7 | PASS |
 | NAT-I02 | Snapping Vines | wilds | intervention | 7 | PASS |
@@ -104,11 +100,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NAT-RS03 | Guardian Grove | wilds | ritual | 6 | PASS |
 | WLD-C19 | Thornback Matriarch | wilds | creature | 6 | PASS |
 | WLD-C20 | Stampede Herald | wilds | creature | 6 | PASS |
-| WLD-C21 | Everbloom Sapling | wilds | creature | 6 | PASS |
-| WLD-C22 | Wandering Grove | wilds | creature | 6 | PASS |
-| WLD-C23 | Chameleon Colossus | wilds | creature | 6 | PASS |
-| WLD-M08 | Symbiotic Surge | wilds | miracle | 5 | PASS |
-| WLD-T05 | Elder Grove Council | wilds | temple | 6 | PASS |
 | DEA-C01 | Grave Sparrow | umbral | creature | 5 | PASS |
 | DEA-C02 | Gravebound Acolyte | umbral | creature | 6 | PASS |
 | DEA-C03 | Rotting Shambler | umbral | creature | 5 | PASS |
@@ -149,10 +140,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | UMB-C19 | Cryptbound Executioner | umbral | creature | 6 | PASS |
 | UMB-C20 | Gravewrought Behemoth | umbral | creature | 6 | PASS |
 | UMB-M06 | Soul Reave | umbral | miracle | 7 | PASS |
-| UMB-C21 | Cursebound Widow | umbral | creature | 5 | PASS |
-| UMB-C22 | Bloodprice Summoner | umbral | creature | 6 | PASS |
-| UMB-M07 | Mortgage of Shadows | umbral | miracle | 5 | PASS |
-| UMB-I06 | Ledger's Due | umbral | intervention | 6 | PASS |
 | AST-C01 | Starlit Acolyte | astral | creature | 6 | PASS |
 | AST-C02 | Void Scribe | astral | creature | 5 | PASS |
 | AST-C03 | Astral Familiar | astral | creature | 5 | PASS |
@@ -189,11 +176,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | AST-RS04 | The Endless Cycle | astral | ritual | 5 | PASS |
 | AST-C17 | Stormglass Savant | astral | creature | 6 | PASS |
 | AST-C18 | Skyfracture Drake | astral | creature | 6 | PASS |
-| AST-M06 | Foreseen Path | astral | miracle | 5 | PASS |
-| AST-M07 | Echo the Stars | astral | miracle | 5 | PASS |
-| AST-M08 | Deferred Judgement | astral | miracle | 5 | PASS |
-| AST-C19 | Prophecy Adept | astral | creature | 6 | PASS |
-| AST-T05 | Fateweaver Loom | astral | temple | 6 | PASS |
 | RAD-C01 | Order Squire | radiant | creature | 5 | PASS |
 | RAD-C02 | Sunlit Courier | radiant | creature | 5 | PASS |
 | RAD-C03 | Oathbound Sentinel | radiant | creature | 5 | PASS |
@@ -219,8 +201,9 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | RAD-R03 | Banner of the Order | radiant | relic | 4 | PASS |
 | RAD-M01 | Blessing of Light | radiant | miracle | 6 | PASS |
 | RAD-M02 | Judgment of Dawn | radiant | intervention | 7 | PASS |
-| RAD-M03 | Sunburst | radiant | miracle | 6 | PASS |
+| RAD-M03 | Sunburst | radiant | miracle | 5 | PASS |
 | WAR-M04 | Rallying Hymn | radiant | miracle | 5 | PASS |
+| NAT-M05 | Wellspring of Dawn | radiant | miracle | 5 | PASS |
 | RAD-I01 | Guardian's Resolve | radiant | intervention | 7 | PASS |
 | RAD-I02 | Righteous Shield | radiant | intervention | 7 | PASS |
 | RAD-I03 | Funeral Light | radiant | intervention | 6 | PASS |
@@ -231,12 +214,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | RAD-C13 | Standard-Bearer of the Order | radiant | creature | 6 | PASS |
 | RAD-C14 | Dawnlance Cavalier | radiant | creature | 6 | PASS |
 | RAD-C15 | Seraph of the Vigil | radiant | creature | 5 | PASS |
-| RAD-M04 | Sanctuary Light | radiant | miracle | 5 | PASS |
-| RAD-T05 | Edict of Dawn | radiant | temple | 5 | PASS |
-| RAD-R04 | Warden's Decree | radiant | relic | 4 | PASS |
-| RAD-C17 | Inquisitor of Dawn | radiant | creature | 6 | PASS |
-| RAD-C18 | Judgment Caller | radiant | creature | 6 | PASS |
-| RAD-I04 | Aegis of Dawn | radiant | intervention | 7 | PASS |
 | NEU-C01 | Wayfarer Guide | neutral | creature | 5 | PASS |
 | NEU-C02 | Hedge Knight | neutral | creature | 5 | PASS |
 | NEU-C03 | Gilded Champion | neutral | creature | 5 | PASS |
@@ -245,25 +222,6 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | NEU-R02 | Traveler's Talisman | neutral | relic | 6 | PASS |
 | NEU-M01 | Purge the Profane | neutral | miracle | 6 | PASS |
 | NEU-I01 | Unraveling | neutral | intervention | 6 | PASS |
-| NEU-C04 | Road Watchman | neutral | creature | 5 | PASS |
-| NEU-C05 | Cairn Broker | neutral | creature | 5 | PASS |
-| NEU-M02 | Fresh Supplies | neutral | miracle | 5 | PASS |
-| NEU-T02 | Waystation Camp | neutral | temple | 6 | PASS |
-| NEU-R03 | Signal Horn | neutral | relic | 5 | PASS |
-| HYB-C01 | Ashen Revenant | flame | creature | 6 | PASS |
-| HYB-RS01 | Bloodfire Ritual | flame | ritual | 5 | PASS |
-| HYB-T01 | Bastion Grove | wilds | temple | 6 | PASS |
-| HYB-C08 | Grovewarden Paladin | radiant | creature | 6 | PASS |
-| HYB-M01 | Rite of Forbidden Lore | astral | miracle | 6 | PASS |
-| HYB-R01 | Ledger of Unwritten Names | astral | relic | 5 | PASS |
-| HYB-M02 | Mirrored Volley | flame | miracle | 6 | PASS |
-| HYB-I01 | Conclave Verdict | radiant | intervention | 6 | PASS |
-| HYB-C04 | Direclaw Alpha | flame | creature | 5 | PASS |
-| HYB-C05 | Dawnfire Crusader | radiant | creature | 6 | PASS |
-| HYB-M04 | Oathfire Charge | flame | miracle | 5 | PASS |
-| HYB-C06 | Starsong Druid | wilds | creature | 6 | PASS |
-| HYB-M03 | Compost the Fallen | wilds | miracle | 6 | PASS |
-| HYB-C07 | Funeral Knight | radiant | creature | 6 | PASS |
 
 ## Failures
 

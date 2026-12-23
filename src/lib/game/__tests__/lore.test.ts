@@ -16,13 +16,12 @@ describe('Shattered Realms lore database', () => {
     for (const id of Object.keys(CARD_LORE)) expect(ids.has(id), id).toBe(true);
   });
 
-  it('cards only use regions and factions of their own domain or neutral ones (hybrids: either parent domain)', () => {
+  it('cards only use regions and factions of their own domain or neutral ones', () => {
     for (const c of ALL_CARDS) {
       const r = REGION_MAP[c.region!];
       const f = FACTION_MAP[c.faction!];
-      const allowed = [c.domain, c.secondaryDomain, 'neutral'].filter(Boolean) as string[];
-      expect(allowed, `${c.id} region ${c.region}`).toContain(r.domain);
-      expect(allowed, `${c.id} faction ${c.faction}`).toContain(f.domain);
+      expect([c.domain, 'neutral'], `${c.id} region ${c.region}`).toContain(r.domain);
+      expect([c.domain, 'neutral'], `${c.id} faction ${c.faction}`).toContain(f.domain);
     }
   });
 
@@ -39,6 +38,10 @@ describe('Shattered Realms lore database', () => {
 
   it('flavor-bearing cards that name characters reference an existing character', () => {
     for (const c of ALL_CARDS) if (c.character) expect(CHARACTERS.some((x) => x.id === c.character), c.id).toBe(true);
+  });
+
+  it('every card has flavor text', () => {
+    for (const c of ALL_CARDS) expect((c.flavor ?? '').length, c.id).toBeGreaterThan(10);
   });
 
   it('no illustration brief is reused between two cards', () => {

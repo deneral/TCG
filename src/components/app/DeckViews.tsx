@@ -1,0 +1,133 @@
+'use client';
+
+import { ALL_CARDS, SOVEREIGN_MAP } from '@/lib/game/registry';
+import { expandDeck, validateDeck, type TestDeck } from '@/lib/game/decks';
+import { CardView, DomainSigil } from '@/components/CardView';
+import { DomainArt } from '@/components/ui/CardArtwork';
+import { DOMAIN_THEMES } from '@/components/ui/tokens';
+import type { InspectState } from '@/components/ui/CardInspector';
+import type { DomainId } from '@/lib/game/types';
+
+/** Selectable deck tile: art, name, Sovereign, archetype, description. Whole tile is the touch target. */
+export function DeckTile({
+  deck,
+  selected,
+  onSelect,
+  onInspect,
+}: {
+  deck: TestDeck;
+  selected: boolean;
+  onSelect: () => void;
+  onInspect?: () => void;
+}) {
+  const sov = SOVEREIGN_MAP[deck.sovereign]!;
+  const theme = DOMAIN_THEMES[sov.domain as DomainId];
+  const v = validateDeck(expandDeck(deck), deck.sovereign);
+  return (
+    <div
+      className={['deck-card', selected ? 'deck-card-selected' : ''].join(' ')}
+      style={{ borderColor: selected ? 'var(--gold)' : `${theme.accent}44` }}
+      onClick={onSelect}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect()}
+      aria-pressed={selected}
+      aria-label={`${deck.name}, ${deck.archetype} deck`}
+    >
+      <div className="deck-card-art">
+        <DomainArt domain={sov.domain as DomainId} seedKey={`deck-${deck.id}`} className="w-full h-full" />
+      </div>
+      <div className="p-3 flex flex-col gap-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <DomainSigil domain={sov.domain} size={14} />
+          <span className="text-sm font-semibold truncate" style={{ color: theme.soft }}>{deck.name}</span>
+          {selected ? <span className="gold ml-auto">◆</span> : null}
+        </div>
+        <div className="text-[11px]" style={{ color: 'var(--ink-dim)' }}>{sov.name.split(',')[0]} · {deck.archetype}</div>
+        <div className="text-[12px] leading-snug" style={{ color: 'var(--ink-soft)' }}>{deck.description}</div>
+        <div className="flex items-center gap-2 mt-1">
+          <span className="chip" style={{ fontSize: 11 }}>40 cards{v.ok ? '' : ' · invalid'}</span>
+          {onInspect ? (
+            <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onInspect(); }}>view</button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DeckDetails({
+  deck,
+  onCardInspect,
+}: {
+  deck: TestDeck;
+  onCardInspect: (i: InspectState) => void;
+}) {
+  const sov = SOVEREIGN_MAP[deck.sovereign]!;
+  const entries = [...deck.list].sort((a, b) => {
+    const da = ALL_CARDS.find((c) => c.id === a[0])!;
+    const db = ALL_CARDS.find((c) => c.id === b[0])!;
+    return da.essence - db.essence || da.name.localeCompare(db.name);
+  });
+  const curve: Record<string, number> = {};
+  for (const [id, n] of entries) {
+    const def = ALL_CARDS.find((c) => c.id === id)!;
+    const b = def.essence >= 6 ? '6+' : String(def.essence);
+    curve[b] = (curve[b] ?? 0) + n;
+  }
+  const maxCurve = Math.max(...Object.values(curve), 1);
+  const buckets = ['0', '1', '2', '3', '4', '5', '6+'];
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <div>
+          <div className="display text-xl gold-bright">
+            {deck.name} <span style={{ color: 'var(--ink-dim)', fontSize: 14 }}>({deck.archetype})</span>
+          </div>
+          <div className="text-xs" style={{ color: 'var(--ink-dim)' }}>
+            {sov.name} · {sov.title} · {deck.description}
+          </div>
+        </div>
+      </div>
+      <div className="divider mb-3" />
+
+      {/* curve */}
+      <div className="flex items-end gap-2 mb-4" style={{ height: 64 }}>
+        {buckets.map((b) => {
+          const n = curve[b] ?? 0;
+          return (
+            <div key={b} className="flex flex-col items-center gap-1 flex-1" title={`${b === '6+' ? '6+' : b} Essence: ${n} cards`}>
+              <span className="num text-[10px]" style={{ color: 'var(--gold)' }}>{n}</span>
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: 34,
+                  height: `${(n / maxCurve) * 36}px`,
+                  minHeight: n > 0 ? 3 : 0,
+                  borderRadius: 3,
+                  background: 'linear-gradient(180deg, #d4af37, #6e5a1e)',
+                  boxShadow: n > 0 ? '0 0 6px rgba(212,175,55,0.35)' : 'none',
+                }}
+              />
+              <span className="text-[9px]" style={{ color: 'var(--ink-faint)' }}>{b}E</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* card grid */}
+      <div className="flex flex-wrap gap-2.5 justify-center">
+        {entries.map(([id, n]) => {
+          const def = ALL_CARDS.find((c) => c.id === id)!;
+          return (
+            <div key={id} className="relative" style={{ width: 148 }}>
+              <CardView def={def} size="sm" onInspect={() => onCardInspect({ def })} />
+              <span className="copies-badge num">×{n}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

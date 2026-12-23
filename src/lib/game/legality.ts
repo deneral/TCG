@@ -111,13 +111,9 @@ export function abilityOptions(s: GameState, player: PlayerId): AbilityPlayOptio
       if (ab.exhaust && (perm.exhausted || perm.sick)) reason = 'source is exhausted';
       const essenceNeeded = ab.essence ?? 0;
       const echoNeeded = ab.echo ?? 0;
-      const healthNeeded = ab.costHealth ?? 0;
       if (!reason && s.players[player].essence < essenceNeeded) reason = `needs ${essenceNeeded} Essence`;
       if (!reason && s.players[player].echoes < echoNeeded) reason = `needs ${echoNeeded} Echoes`;
-      if (!reason && healthNeeded > 0 && s.players[player].health <= healthNeeded) {
-        reason = `paying ${healthNeeded} Health would be lethal`;
-      }
-      if (!reason && ab.target && validPermTargets(s, player, ab.target, perm.uid).length === 0) {
+      if (!reason && ab.target && validPermTargets(s, player, ab.target).length === 0) {
         reason = 'no legal target';
       }
       out.push({
@@ -151,17 +147,14 @@ export function canPowerNow(s: GameState, player: PlayerId): { ok: boolean; reas
   return { ok: true };
 }
 
-/** All battlefield creature targets valid for a target spec.
- *  `sourceUid` (optional) excludes the source itself for notSelf specs. */
+/** All battlefield creature targets valid for a target spec. */
 export function validPermTargets(
   s: GameState,
   actor: PlayerId,
   spec: TargetSpec,
-  sourceUid?: number,
 ): number[] {
   const out: number[] = [];
   for (const perm of s.battlefield) {
-    if (spec.notSelf && sourceUid !== undefined && perm.uid === sourceUid) continue;
     const def = getCard(perm.cardId);
     let ok: boolean;
     switch (spec.kind) {

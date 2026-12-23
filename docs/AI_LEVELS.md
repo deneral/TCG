@@ -15,11 +15,11 @@ The ladder (1 Beginner → 5 Expert) must show measurably different decision qua
 | Matchup | Games | Level A wins | Level B wins | Draws | A win rate |
 | --- | --- | --- | --- | --- | --- |
 | Lv 5 vs Lv 1 | 10 | 10 | 0 | 0 | 100.0% |
-| Lv 5 vs Lv 3 | 10 | 9 | 1 | 0 | 90.0% |
-| Lv 4 vs Lv 3 | 10 | 5 | 5 | 0 | 50.0% |
+| Lv 5 vs Lv 3 | 10 | 10 | 0 | 0 | 100.0% |
+| Lv 4 vs Lv 3 | 10 | 8 | 2 | 0 | 80.0% |
 | Lv 4 vs Lv 2 | 10 | 6 | 4 | 0 | 60.0% |
-| Lv 3 vs Lv 1 | 10 | 8 | 1 | 1 | 88.9% |
-| Lv 2 vs Lv 1 | 10 | 8 | 1 | 1 | 88.9% |
+| Lv 3 vs Lv 1 | 10 | 9 | 1 | 0 | 90.0% |
+| Lv 2 vs Lv 1 | 10 | 9 | 1 | 0 | 90.0% |
 
 ## Interpretation
 

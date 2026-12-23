@@ -1,9 +1,9 @@
-import type { CardDef, CombatAssignment, GameAction, GameState, Perm, PlayerId, TargetSpec } from '../game/types';
+import type { CombatAssignment, GameAction, GameState, Perm, PlayerId, TargetSpec } from '../game/types';
 import { eff, hasKw, other, getPerm, myCreatures } from '../game/core';
 import { getCard } from '../game/registry';
 import { castTargetRequirement, counterTargetNeeded } from '../game/engine';
 import { validPermTargets } from '../game/legality';
-import { canAttack, canBlock, guardCreatures, ensureChallengeBlocks } from '../game/combat';
+import { canAttack, canBlock, guardCreatures } from '../game/combat';
 import { powerIsUseful, wardCostFor } from '../game/effects';
 
 // ============================================================
@@ -47,14 +47,9 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
   const isMyTurn = s.active === me;
   const stackTop = s.stack[s.stack.length - 1];
 
-  // respond to an opponent's spell on the stack: counter if scary, else
-  // consider reflecting a valuable spell back at them (Reflection)
+  // respond to an opponent's spell on the stack: counter if scary
   if (stackTop && stackTop.controller !== me && stackTop.kind === 'spell') {
-    const counter = findCounter(s, me, stackTop);
-    if (counter) return counter;
-    const reflect = botReflect(s, me, stackTop);
-    if (reflect) return reflect;
-    return { t: 'pass' };
+    return findCounter(s, me, stackTop) ?? { t: 'pass' };
   }
 
   // defender windows during combat: removal before damage
@@ -83,10 +78,9 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     .filter((c) => getCard(c.cardId).type === 'creature' && getCard(c.cardId).essence <= essence)
     .sort((a, b) => getCard(b.cardId).essence - getCard(a.cardId).essence);
   for (const pick of creatures) {
-    const def = getCard(pick.cardId);
-    const spec = castTargetRequirement(def);
+    const spec = castTargetRequirement(getCard(pick.cardId));
     if (spec) {
-      const uids = botPickSummonTarget(s, me, spec, def);
+      const uids = botPickSummonTarget(s, me, spec);
       if (uids === null) continue;
       const target = getPerm(s, uids[0]);
       const ward = target ? wardCostFor(s, target, me) : 0;
@@ -136,7 +130,7 @@ function botPriority(s: GameState, me: PlayerId): GameAction {
     if (removal) {
       const def = getCard(removal.cardId);
       const dmg = (def.effects ?? []).find((e) => e.t === 'damage');
-      const kills = !!dmg && 'n' in dmg && dmg.n >= eff(s, oppBig).hp - oppBig.markedDamage + oppBig.shield;
+      const kills = !!dmg && 'n' in dmg && dmg.n >= eff(s, oppBig).hp - oppBig.markedDamage;
       const destroy = (def.effects ?? []).some(
         (e) =>
           e.t === 'destroy' &&
@@ -284,39 +278,6 @@ function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
     // single draw
     if (!spec && effs.length === 1 && effs[0].t === 'draw' && effs[0].n === 1 && p.hand.length <= 5) {
       options.push({ score: 2, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
-    }
-    // Foresee: selection is worth casting when there are options to sort
-    if (!spec && effs.some((e) => e.t === 'scry') && p.hand.length >= 3 && !effs.some((e) => e.t === 'counter')) {
-      const scryN = effs.reduce((n, e) => n + (e.t === 'scry' ? e.n : 0), 0);
-      options.push({ score: 1.2 + scryN * 0.3, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
-    }
-    // Debt curses: schedule opposing damage/discard — cast on curve
-    const curse = effs.find((e): e is Extract<typeof e, { t: 'schedule' }> => e.t === 'schedule' && e.at.startsWith('opp'));
-    if (curse && curse.t === 'schedule' && s.players[foe].health > 8) {
-      options.push({ score: 3.2, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
-    }
-    // Delayed sweeps (schedule at own Dawn damaging opposing creatures)
-    const delayedSweep = effs.find(
-      (e): e is Extract<typeof e, { t: 'schedule' }> =>
-        e.t === 'schedule' && e.at === 'nextDawn' && e.effects.some((x) => x.t === 'damageAllCreatures'),
-    );
-    if (delayedSweep && opp.length >= 2) {
-      options.push({ score: 5 + opp.length, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
-    }
-    // Aegis shields: protect the best body before combat (targeted)
-    if (effs.some((e) => e.t === 'shield') && spec) {
-      const guard = mine
-        .filter((x) => validPermTargets(s, me, spec).includes(x.uid))
-        .sort((a, b) => eff(s, b).hp + 2 * b.counters - (eff(s, a).hp + 2 * a.counters))[0];
-      if (guard) options.push({ score: 2.4, action: { t: 'playCard', cardUid: c.uid, targetUids: [guard.uid] } });
-    }
-    // Team anthems (incl. subtype-restricted): cast before attacking when 2+ creatures profit
-    const anthem = effs.find((e) => e.t === 'buffOwn');
-    if (anthem && !spec) {
-      const affected = mine.filter((x) => !anthem.subtypes || anthem.subtypes.some((st) => x.subtypes.includes(st)));
-      if (affected.length >= 2 && affected.some((x) => canAttack(s, x) || !x.exhausted)) {
-        options.push({ score: 1.8 + affected.length * 0.4, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
-      }
     }
   }
   options.sort((a, b) => b.score - a.score);
@@ -486,31 +447,12 @@ function biggestOpponentCreature(s: GameState, me: PlayerId): Perm | null {
 }
 
 /** Pick a summon trigger target (Verdant Warden buffs, Thane destroys). */
-function botPickSummonTarget(
-  s: GameState,
-  me: PlayerId,
-  spec: TargetSpec,
-  def?: CardDef,
-): number[] | null {
+function botPickSummonTarget(s: GameState, me: PlayerId, spec: TargetSpec): number[] | null {
   switch (spec.kind) {
     case 'chosen-creature-own': {
-      const own = myCreatures(s, me).filter((c) => !(spec.notSelf && def && c.cardId === def.id));
+      const own = myCreatures(s, me);
       if (own.length === 0) return null;
-      // a sacrifice cost wants the cheapest expendable body — never the best
-      const isSacrifice = (def?.effects ?? []).some((e) => e.t === 'sacrifice');
-      if (isSacrifice) {
-        const fodder = [...own].sort(
-          (a, b) =>
-            eff(s, a).atk + eff(s, a).hp - (a.cardId.startsWith('TKN-') ? 3 : 0) -
-            (eff(s, b).atk + eff(s, b).hp - (b.cardId.startsWith('TKN-') ? 3 : 0)),
-        )[0];
-        return [fodder.uid];
-      }
-      // buff / shield / protection wants the strongest investment; prefer
-      // creatures carrying permanent growth (counters = accumulated value)
-      const best = [...own].sort(
-        (a, b) => eff(s, b).atk + eff(s, b).hp + 2 * b.counters - (eff(s, a).atk + eff(s, a).hp + 2 * a.counters),
-      )[0];
+      const best = [...own].sort((a, b) => eff(s, b).atk - eff(s, a).atk)[0];
       return [best.uid];
     }
     case 'chosen-creature': {
@@ -537,17 +479,8 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
   // pressure mode: a clearly superior board in the late game must attack —
   // mutual wall-passivity otherwise grinds stalled mirrors to the turn cap
   const oppTotal = oppCreatures.reduce((sum, c) => sum + eff(s, c).hp, 0);
-  const oppAtk = oppCreatures.reduce((sum, c) => sum + eff(s, c).atk, 0);
-  const pressure =
-    (s.turn >= 10 && myAtk > oppTotal + 5) ||
-    // early pressure: a board that clearly out-muscles the defense, a safe
-    // crackback and numbers must attack now — waiting only feeds ramp engines
-    (ready.length >= 3 && myAtk > oppTotal + 3 && oppAtk <= s.players[me].health - 6);
-  const aggression = attackAggression(s, me);
-  const raceMode =
-    s.players[opp].health <= Math.floor(myAtk * aggression) ||
-    s.players[me].health <= Math.floor(8 / aggression) ||
-    pressure;
+  const pressure = s.turn >= 10 && myAtk > oppTotal + 5;
+  const raceMode = s.players[opp].health <= myAtk || s.players[me].health <= 8 || pressure;
   const guards = guardCreatures(s, opp);
 
   // Guard creatures must be attacked before other targets (keyword)
@@ -621,12 +554,7 @@ function botAttackers(s: GameState, me: PlayerId): CombatAssignment[] {
       return be.atk >= e.hp && be.hp > e.atk;
     });
     const threat = e.atk >= 6 || hasKw(e, 'trample') || hasKw(e, 'flying') || oppCreatures.length === 0;
-    // an accumulated investment (Bloom counters, permanent buffs) should not
-    // be traded away for chip damage — hold it back when the attack is dangerous
-    const precious = investmentOf(c) >= 4;
-    if (!danger || threat || outnumber || (precious && !raceMode && danger)) {
-      if (!(precious && danger && !raceMode)) assignments.push({ uid: c.uid, target: 'sovereign' });
-    }
+    if (!danger || threat || outnumber) assignments.push({ uid: c.uid, target: 'sovereign' });
   }
   return assignments;
 }
@@ -651,14 +579,12 @@ function botBlockers(s: GameState, me: PlayerId): { blockerUid: number; attacker
     if (a.target !== 'sovereign') continue; // direct guard attacks cannot be blocked
     const attacker = getPerm(s, a.uid)!;
     const aEff = eff(s, attacker);
-    const candidates = myBlockers
-      .filter((b) => !used.has(b.uid) && canBlock(s, b, attacker))
-      .sort((x, y) => investmentOf(x) - investmentOf(y)); // expendables block first
+    const candidates = myBlockers.filter((b) => !used.has(b.uid) && canBlock(s, b, attacker));
     if (candidates.length === 0) continue;
     const clean = candidates.find((b) => {
       const be = eff(s, b);
       const kills = be.atk >= aEff.hp || (hasKw(be, 'deathtouch') && be.atk >= 1);
-      return kills && aEff.atk < be.hp + b.shield;
+      return kills && aEff.atk < be.hp;
     });
     // favorable trade: the blocker kills the attacker and is cheaper to lose
     const trade = candidates.find(
@@ -676,8 +602,7 @@ function botBlockers(s: GameState, me: PlayerId): { blockerUid: number; attacker
       blocks.push({ blockerUid: chosen.uid, attackerUid: a.uid });
     }
   }
-  // Challenge attackers must be blocked if a legal unused blocker remains
-  return ensureChallengeBlocks(s, me, blocks);
+  return blocks;
 }
 
 // ------------------------------------------------------------
@@ -694,49 +619,4 @@ function botDiscardUids(s: GameState, me: PlayerId): number[] {
   });
   void s;
   return sorted.slice(0, Math.max(0, excess)).map((c) => c.uid);
-}
-
-// ------------------------------------------------------------
-// Phase 3: Reflection and domain-conditioned strategy
-// ------------------------------------------------------------
-
-function botReflect(s: GameState, me: PlayerId, target: GameState['stack'][number]): GameAction | null {
-  // only reflect spells (miracles / interventions — copySpell refuses permanents)
-  if (target.isSpellType !== 'miracle' && target.isSpellType !== 'intervention') return null;
-  const p = s.players[me];
-  for (const c of p.hand) {
-    const def = getCard(c.cardId);
-    if ((def.effects ?? []).some((e) => e.t === 'copySpell') && def.essence <= p.essence) {
-      // value: draws and damage are worth duplicating when the opponent paid for them
-      const value = (target.effects ?? []).reduce((n, e) => {
-        if (e.t === 'draw' && e.who === 'self') return n + e.n * 2;
-        if (e.t === 'damageSovereign' && e.who === 'opp') return n + e.n;
-        if (e.t === 'damageAllCreatures') return n + e.n * 2;
-        if (e.t === 'damage') return n + e.n;
-        if (e.t === 'destroy') return n + 3;
-        return n;
-      }, 0);
-      if (value >= 4) {
-        return { t: 'playCard', cardUid: c.uid, targetUids: [] };
-      }
-    }
-  }
-  return null;
-}
-
-/** Domain-conditioned aggression multipliers (Phase 3 design bible §8):
- *  Flame commits harder, Astral/Radiant hold bodies back, others baseline. */
-function attackAggression(s: GameState, me: PlayerId): number {
-  const sov = s.players[me].sovereignId;
-  if (sov === 'aureth') return 1.15;
-  if (sov === 'zephyrion') return 0.85;
-  if (sov === 'luminara') return 0.9;
-  return 1;
-}
-
-/** A creature's accumulated investment (permanent buffs + counters) makes it
- *  worth protecting: the AI will not trade away its evolution engine. */
-function investmentOf(perm: Perm): number {
-  const permBuffs = perm.buffs.filter((b) => b.dur === 'perm').reduce((n, b) => n + Math.max(0, b.atk) + Math.max(0, b.hp), 0);
-  return permBuffs + 2 * perm.counters;
 }

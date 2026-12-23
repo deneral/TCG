@@ -1,13 +1,13 @@
 import type { CardDef } from '../types';
 
 // ============================================================
-// THE RADIANT ORDER — 42 cards (Core Set: The Shattered Realms)
-// 21 creatures / 5 temples / 4 relics / 5 miracles / 5 interventions / 3 rituals
-// Identity: protection, resilience, defensive mechanics and coordinated
-// armies. Phase 3: Edict / Judgment / Aegis designs (Edict of Dawn,
-// Warden's Decree, Inquisitor of Dawn, Aegis of Dawn); Sunburst
-// reworked from a pure heal into an Aegis spell; NAT-M05 Wellspring
-// of Dawn retired (heal-only redundancy).
+// THE RADIANT ORDER — 36 cards (Core Set: The Shattered Realms)
+// 16 creatures / 4 temples / 3 relics / 5 miracles / 4 interventions / 4 rituals
+// Identity: protection, resilience, healing, defensive mechanics
+// and coordinated armies.
+// New domain authored during the 2026 rework; absorbs the defensive
+// cards migrated out of the Flame and Wilds domains
+// (WAR-C11, WAR-I01, WAR-M04, NAT-C03, NAT-C09, NAT-M05).
 // ============================================================
 
 export const RADIANT_CARDS: CardDef[] = [
@@ -421,7 +421,7 @@ export const RADIANT_CARDS: CardDef[] = [
     domain: 'radiant',
     subtypes: ['Relic'],
     expansion: 'core',
-    essence: 5,
+    essence: 4,
     static: { atk: 1, hp: 1, subtypes: ['Knight', 'Cleric'], text: 'Your Knights and Clerics get +1/+1.' },
     rarity: 'uncommon',
     text: 'Your Knights and Clerics get +1/+1.',
@@ -463,14 +463,13 @@ export const RADIANT_CARDS: CardDef[] = [
     domain: 'radiant',
     subtypes: ['Miracle'],
     expansion: 'core',
-    essence: 3,
+    essence: 5,
     effects: [
-      { t: 'shield', n: 4, target: { kind: 'chosen-creature-own' } },
+      { t: 'heal', n: 5, who: 'self' },
       { t: 'draw', n: 1, who: 'self' },
     ],
     rarity: 'uncommon',
-    text: 'Target creature you control gains an Aegis shield preventing the next 4 damage. Draw a card.',
-    flavor: 'Not a wall — a promise the light keeps.',
+    text: 'Heal 5 and draw a card.',
   },
   // --- migrated from Flame (domain migration 2026) ---
   {
@@ -486,7 +485,19 @@ export const RADIANT_CARDS: CardDef[] = [
     text: 'Your creatures get +1/+1 until Dawn.',
     flavor: 'The Order sings its battles into being.',
   },
-  // RETIRED in Phase 3: NAT-M05 Wellspring of Dawn (pure heal, redundant) — docs/PHASE3_CARD_AUDIT.md
+  // --- migrated from Wilds (domain migration 2026) ---
+  {
+    id: 'NAT-M05',
+    name: 'Wellspring of Dawn',
+    type: 'miracle',
+    domain: 'radiant',
+    subtypes: ['Miracle'],
+    expansion: 'core',
+    essence: 3,
+    effects: [{ t: 'heal', n: 5, who: 'self' }],
+    rarity: 'common',
+    text: 'Heal 5.',
+  },
 
   // ---------- Interventions (4) ----------
   {
@@ -639,7 +650,7 @@ export const RADIANT_CARDS: CardDef[] = [
     subtypes: ['Mortal', 'Knight'],
     expansion: 'core',
     essence: 4,
-    atk: 3,
+    atk: 4,
     hp: 3,
     keywords: [{ id: 'vigilance' }],
     triggers: [
@@ -667,113 +678,5 @@ export const RADIANT_CARDS: CardDef[] = [
     rarity: 'rare',
     text: 'Flying. Lifelink.',
     flavor: 'The lamp-keepers rank their angels by patience.',
-  },
-
-  {
-    id: 'RAD-M04',
-    name: "Sanctuary Light",
-    type: 'miracle',
-    domain: 'radiant',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 3,
-    effects: [
-      { t: 'buffOwn', hp: 1, dur: 'perm' },
-      { t: 'heal', n: 2, who: 'self' },
-    ],
-    rarity: 'common',
-    text: 'Your creatures get +0/+1 permanently. You heal 2.',
-    flavor: 'The lamp is small. The night around it is smaller.',
-  },
-  // ---------- Phase 3 additions (Inquisition: Edict / Judgment / Aegis) ----------
-  {
-    id: 'RAD-T05',
-    name: 'Edict of Dawn',
-    type: 'temple',
-    domain: 'radiant',
-    subtypes: ['Temple'],
-    expansion: 'core',
-    essence: 4,
-    edict: {
-      oppMinAttackerCost: 3,
-      text: 'Edict — opposing creatures costing less than 3 Essence cannot attack.',
-    },
-    rarity: 'rare',
-    text: 'Edict — opposing creatures costing less than 3 Essence cannot attack.',
-    flavor: 'The Order does not bar the gate. It simply defines who may knock.',
-  },
-  {
-    id: 'RAD-R04',
-    name: "Warden's Decree",
-    type: 'relic',
-    domain: 'radiant',
-    subtypes: ['Relic'],
-    expansion: 'core',
-    essence: 3,
-    edict: {
-      oppMinAttackerCost: 2,
-      text: 'Edict — opposing creatures costing less than 2 Essence cannot attack.',
-    },
-    rarity: 'uncommon',
-    text: 'Edict — opposing creatures costing less than 2 Essence cannot attack.',
-    flavor: 'One clause, stamped in gold, enforced by the entire Order.',
-  },
-  {
-    id: 'RAD-C17',
-    name: 'Inquisitor of Dawn',
-    type: 'creature',
-    domain: 'radiant',
-    subtypes: ['Mortal', 'Cleric'],
-    expansion: 'core',
-    essence: 3,
-    atk: 2,
-    hp: 3,
-    triggers: [
-      {
-        event: 'oppCastSpell',
-        effects: [{ t: 'damageSovereign', n: 1, who: 'opp' }],
-        text: 'Whenever the opposing player casts a Miracle or Intervention, their Sovereign takes 1 damage.',
-      },
-    ],
-    rarity: 'uncommon',
-    text: 'Judgment — whenever the opposing player casts a Miracle or Intervention, their Sovereign takes 1 damage.',
-    flavor: 'Every unsanctioned word is logged. Every log has a penalty.',
-  },
-  {
-    id: 'RAD-C18',
-    name: 'Judgment Caller',
-    type: 'creature',
-    domain: 'radiant',
-    subtypes: ['Mortal', 'Knight'],
-    expansion: 'core',
-    essence: 5,
-    atk: 4,
-    hp: 5,
-    triggers: [
-      {
-        event: 'oppAttacked',
-        effects: [
-          { t: 'heal', n: 1, who: 'self' },
-          { t: 'buff', atk: 1, hp: 1, target: { kind: 'self' }, dur: 'perm' },
-        ],
-        text: 'Whenever an opponent declares attackers, you heal 1 and this creature gets +1/+1 permanently.',
-      },
-    ],
-    rarity: 'rare',
-    text: 'Judgment — whenever an opponent declares attackers, you heal 1 and this creature gets +1/+1 permanently.',
-    flavor: 'Violate the peace, and the peace grows stronger.',
-  },
-  {
-    id: 'RAD-I04',
-    name: 'Aegis of Dawn',
-    type: 'intervention',
-    domain: 'radiant',
-    subtypes: ['Intervention'],
-    expansion: 'core',
-    essence: 2,
-    effects: [{ t: 'shield', n: 3, target: { kind: 'chosen-creature-own' } }],
-    rarity: 'uncommon',
-    text: 'Target creature you control gains an Aegis shield preventing the next 3 damage.',
-    flavor: 'The light does not stop the blow. It remembers the blow for you.',
   },
 ];

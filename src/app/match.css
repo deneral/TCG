@@ -1,0 +1,35 @@
+/* Match layout — iPad landscape first, with a dedicated portrait arrangement. */
+.match { --edge-l: max(14px, env(safe-area-inset-left)); --edge-r: max(14px, env(safe-area-inset-right)); }
+.match-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px;
+  padding: calc(env(safe-area-inset-top) + 4px) var(--edge-r) 4px var(--edge-l); }
+.match-field { padding: 8px var(--edge-r) 4px var(--edge-l); }
+.match-rift { flex: 0 0 auto; min-height: 44px; }
+.match-bottom { border-top: 1px solid rgba(212,175,55,0.16); padding: 2px var(--edge-r) max(8px, env(safe-area-inset-bottom)) var(--edge-l); }
+.match-hand { height: 206px; }
+.match-menu { width: 420px; max-width: 94vw; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.match-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 14px; border-radius: 10px;
+  border: 1px solid rgba(212,175,55,0.22); background: rgba(24,19,12,0.9); color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; }
+.match-menu-row b { color: var(--gold); }
+
+/* compact Sovereign plaque: portrait + name on top, meters beneath, power as a full-width button */
+.match .sov-banner { display: grid; grid-template-columns: 52px 1fr; grid-template-areas: 'portrait main' 'side side' 'power power';
+  gap: 6px 10px; width: 206px; min-height: 0; padding: 8px 10px; align-self: stretch; align-content: start; }
+.match .sov-portrait { grid-area: portrait; }
+.match .sov-main { grid-area: main; }
+.match .sov-side { grid-area: side; align-items: stretch; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.match .sov-side .pip-row, .match .sov-side .gem-row { flex: 1 1 100%; }
+.match .sov-power-btn { grid-area: power; justify-content: center; min-height: 40px; width: 100%; }
+.match .bf-row { min-height: 0; }
+.match .bf-row .zone { min-height: 0; }
+
+@media (orientation: portrait), (max-width: 860px) {
+  .match .bf-row { flex-direction: column; gap: 6px; }
+  .match .sov-banner { width: 100%; grid-template-columns: 52px 1fr auto; grid-template-areas: 'portrait main power' 'side side side'; align-items: center; }
+  .match .sov-power-btn { width: auto; min-width: 84px; }
+  .match-hand { height: 196px; }
+}
+.sov-power-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 110px; }
+.match-bottom { position: relative; z-index: 12; }
+.match-hand { overflow: visible; }
+.match-play-btn { position: absolute; right: 0; top: -6px; z-index: 40; min-height: 48px; padding: 0 20px; font-size: 15px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
+.match-hand { position: relative; }

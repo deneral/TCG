@@ -2,7 +2,7 @@
 
 import type { CardDef, CardType, DomainId } from '@/lib/game/types';
 import { DOMAIN_THEMES, TYPE_ICON, artRand, seedFromId } from './tokens';
-import { artUrl } from '@/lib/design/art';
+import { artUrl, hasArt } from '@/lib/design/art';
 
 // ============================================================
 // CardArtwork — procedural illustration system.
@@ -307,7 +307,8 @@ export function CardArtwork({ def, className }: { def: CardDef; className?: stri
       </defs>
       {domainScene(domain, rand)}
       {/* commissioned illustration, when present in public/art; otherwise the procedural plate above shows */}
-      <image
+      {hasArt(def.id) ? (
+        <image
         href={artUrl(def.id)}
         width={W}
         height={H}
@@ -316,6 +317,7 @@ export function CardArtwork({ def, className }: { def: CardDef; className?: stri
           e.currentTarget.style.display = 'none';
         }}
       />
+      ) : null}
       {/* type emblem watermark, bottom right */}
       <g opacity="0.34" transform={`translate(${W - 30} ${H - 26}) scale(0.85)`}>
         <path d={TYPE_ICON[def.type as CardType]} fill="rgba(0,0,0,0.55)" />

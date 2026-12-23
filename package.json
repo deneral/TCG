@@ -17,6 +17,9 @@
     "report:ai": "vitest run -c vitest.sim.config.ts ai-levels"
   },
   "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/source-serif-4": "^5.3.2",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -32,5 +35,5 @@
     "typescript": "^5",
     "vitest": "^2.1.9"
   },
-  "description": "Echoes of Eternity \u2014 a competitive high-fantasy card game of Sovereigns, Essence and Echoes."
+  "description": "Echoes of Eternity — a competitive high-fantasy card game of Sovereigns, Essence and Echoes."
 }

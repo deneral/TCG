@@ -174,7 +174,6 @@ function snapshot(s: GameState, player: PlayerId) {
     essence: p.essence,
     echoes: p.echoes,
     hand: p.hand.length,
-    deck: p.deck.length,
     discard: p.discard.length,
     creatures: myCreatures(s, player).length,
   };
@@ -190,43 +189,6 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
   const oppBefore = permSnapshot(f.opp);
   if (allEffects(def).some((e) => e.t === 'returnFromDiscard')) {
     seedDiscard(f.s, 0, [recursionSeedCard(def)]);
-  }
-  // subtype-restricted buffOwn: seed a creature matching each listed subtype so
-  // the effect is observable (fixture bodies are Constructs)
-  const subtyped = allEffects(def).filter((e) => e.t === 'buffOwn' && e.subtypes?.length);
-  if (subtyped.length > 0) {
-    const tokenBySubtype: Record<string, string> = {
-      Beast: 'TKN-AMBUSH',
-      Plant: 'TKN-TREANT',
-      Spirit: 'TKN-SPIRIT',
-    };
-    for (const e of subtyped) {
-      for (const st of (e as { subtypes: string[] }).subtypes) {
-        const token = tokenBySubtype[st];
-        if (token && !myCreatures(f.s, 0).some((c) => c.subtypes.includes(st))) {
-          createPermFromId(f.s, token, 0, 0, 'effect');
-        }
-      }
-    }
-  }
-  // sacrifice + payoff cards: keep a surviving body so team payoffs observe
-  if (allEffects(def).some((e) => e.t === 'sacrifice')) {
-    const extra = createPermFromId(f.s, 'TKN-SPIRIT', 0, 0, 'effect');
-    extra.sick = false;
-  }
-  // Reflection cards need a spell on the stack below them to copy: inject a
-  // harmless dummy Miracle (draw 0 resolves, and the reflected copy re-resolves)
-  if (allEffects(def).some((e) => e.t === 'copySpell')) {
-    f.s.stack.push({
-      uid: 4343,
-      kind: 'spell',
-      name: 'Dummy Reflection Target',
-      controller: 0,
-      cardId: 'AST-M01',
-      targetUids: [],
-      effects: [{ t: 'draw', n: 0, who: 'self' }],
-      isSpellType: 'miracle',
-    });
   }
   const out = applyAction(f.s, {
     t: 'playCard',
@@ -268,7 +230,7 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
   }
   // --- effect oracle ---
   for (const e of def.effects ?? []) {
-    verifyEffect(e, s, f, def, targets, before, ownBefore, oppBefore);
+    verifyEffect(e, s, f, targets, before, ownBefore, oppBefore);
   }
   return s;
 }
@@ -277,7 +239,6 @@ function verifyEffect(
   e: Effect,
   s: GameState,
   f: Fixture,
-  def: CardDef,
   targets: ReturnType<typeof pickTargets>,
   before: { p0: ReturnType<typeof snapshot>; p1: ReturnType<typeof snapshot> },
   ownBefore: { marked: number; buffs: number; counters: number },
@@ -392,12 +353,10 @@ function verifyEffect(
       break;
     }
     case 'draw': {
-      // account for self-discard effects on the same card (Fresh Supplies pattern)
-      const selfDiscards = (def.effects ?? []).filter((d) => d.t === 'discardWorst').length;
       if (e.who === 'self') {
         assert(
-          s.players[0].hand.length === before.p0.hand + e.n - 1 - selfDiscards,
-          `should draw ${e.n} (hand: played card gone, drawn cards added, ${selfDiscards} discarded)`,
+          s.players[0].hand.length === before.p0.hand + e.n - 1,
+          `should draw ${e.n} (hand: played card gone, drawn cards added)`,
         );
       } else {
         assert(s.players[1].hand.length === before.p1.hand + e.n, 'opponent should draw');
@@ -452,33 +411,6 @@ function verifyEffect(
     case 'addCounter':
     case 'removeCounter':
       break; // exercised by trigger / activated-ability scenarios
-    case 'scry': {
-      // deterministic Foresee: deck size unchanged, the cheapest seen card on top
-      const p = s.players[0];
-      assert(p.deck.length === before.p0.deck, 'scry must not change the deck size');
-      assert(p.deck.length > 0, 'deck must not be empty after scry');
-      break;
-    }
-    case 'copySpell': {
-      // the harness injects a dummy spell below; the reflected copy resolves after
-      assert(
-        s.log.some((l) => l.text.includes('reflects')),
-        'the reflection should be logged',
-      );
-      break;
-    }
-    case 'shield': {
-      const t = target;
-      const still = t && s.battlefield.find((p) => p.uid === t.uid);
-      if (still) {
-        assert(still.shield >= e.n, `target should carry an Aegis shield of at least ${e.n}`);
-      }
-      break;
-    }
-    case 'schedule': {
-      assert(s.scheduled.length > 0, 'the effect should queue a scheduled item');
-      break;
-    }
   }
 }
 
@@ -537,19 +469,12 @@ function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
       fireEvent(s, me, 'miracleCast');
       break;
     case 'creation':
-    case 'dawn': {
-      // board-size conditions (control3/4/5Creatures) must be satisfiable:
-      // top the controller's side up to five creatures before firing
-      while (myCreatures(s, me).length < 5) {
-        createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
-      }
-      if (event === 'creation') fireEvent(s, me, 'creation');
-      else {
-        s.creatureDestroyedThisTurn = true; // satisfy the common condition
-        fireEvent(s, me, 'dawn');
-      }
+      fireEvent(s, me, 'creation');
       break;
-    }
+    case 'dawn':
+      s.creatureDestroyedThisTurn = true; // satisfy the common condition
+      fireEvent(s, me, 'dawn');
+      break;
     case 'attackDeclared2': {
       const a = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
       a.sick = false;
@@ -557,29 +482,6 @@ function fireEventFor(s: GameState, perm: Perm, event: TriggerEvent): void {
       fireEvent(s, me, 'attackDeclared2');
       break;
     }
-    case 'attackDeclared3': {
-      const a = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
-      const b = createPermFromId(s, 'TKN-SPIRIT', me, me, 'effect');
-      a.sick = false;
-      b.sick = false;
-      s.combat = {
-        attackers: [
-          { uid: perm.uid, target: 'sovereign' },
-          { uid: a.uid, target: 'sovereign' },
-          { uid: b.uid, target: 'sovereign' },
-        ],
-        blocks: {},
-        order: {},
-      };
-      fireEvent(s, me, 'attackDeclared3');
-      break;
-    }
-    case 'oppCastSpell':
-      fireEvent(s, me, 'oppCastSpell');
-      break;
-    case 'oppAttacked':
-      fireEvent(s, me, 'oppAttacked');
-      break;
     case 'summoned':
       fireSummonedTriggers(s, perm);
       break;

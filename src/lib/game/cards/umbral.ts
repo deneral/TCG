@@ -1,11 +1,10 @@
 import type { CardDef } from '../types';
 
 // ============================================================
-// THE UMBRAL COURT — 44 cards (Core Set: The Shattered Realms)
-// 22 creatures / 4 temples / 3 relics / 7 miracles / 5 interventions / 3 rituals
-// Migrated from the former Death domain (IDs kept stable). Phase 3:
-// +Debt curses and Bargain designs (Cursebound Widow, Bloodprice
-// Summoner, Mortgage of Shadows, Ledger's Due).
+// THE UMBRAL COURT — 36 cards (Core Set: The Shattered Realms)
+// 16 creatures / 4 temples / 3 relics / 5 miracles / 4 interventions / 4 rituals
+// Migrated from the former Death domain (IDs kept stable; DEA-I02
+// moved to the Astral Conclave — see docs/REWORK_AUDIT.md).
 // ============================================================
 
 export const UMBRAL_CARDS: CardDef[] = [
@@ -530,11 +529,11 @@ export const UMBRAL_CARDS: CardDef[] = [
     essence: 2,
     effects: [
       { t: 'sacrifice', target: { kind: 'chosen-creature-own' } },
-      { t: 'echo', n: 1 },
+      { t: 'echo', n: 2 },
       { t: 'draw', n: 1, who: 'self' },
     ],
     rarity: 'uncommon',
-    text: 'Sacrifice target creature you control: gain 1 Echo and draw a card.',
+    text: 'Sacrifice target creature you control: gain 2 Echoes and draw a card.',
   },
   {
     id: 'DEA-M05',
@@ -691,13 +690,12 @@ export const UMBRAL_CARDS: CardDef[] = [
     triggers: [
       {
         event: 'allyDied',
-        oncePerTurn: true,
         effects: [{ t: 'damageSovereign', n: 2, who: 'opp' }],
-        text: 'Once per turn, when another creature you control is destroyed, deal 2 damage to the opposing Sovereign.',
+        text: 'When another creature you control is destroyed, deal 2 damage to the opposing Sovereign.',
       },
     ],
     rarity: 'rare',
-    text: 'Once per turn, when another creature you control is destroyed, deal 2 damage to the opposing Sovereign.',
+    text: 'When another creature you control is destroyed, deal 2 damage to the opposing Sovereign.',
     flavor: 'Every grave is an installment.',
   },
   {
@@ -771,103 +769,5 @@ export const UMBRAL_CARDS: CardDef[] = [
     rarity: 'uncommon',
     text: 'Costs 2 Echoes in addition to its Essence cost. Destroy target creature.',
     flavor: 'Paid in coin the dead no longer need.',
-  },
-
-  // ---------- Phase 3 additions ----------
-  {
-    id: 'UMB-C21',
-    name: 'Cursebound Widow',
-    type: 'creature',
-    domain: 'umbral',
-    subtypes: ['Spirit', 'Noble'],
-    expansion: 'core',
-    essence: 3,
-    atk: 2,
-    hp: 4,
-    triggers: [
-      {
-        event: 'summoned',
-        effects: [
-          {
-            t: 'schedule',
-            at: 'oppNextDawn',
-            effects: [{ t: 'damageSovereign', n: 2, who: 'opp' }],
-            text: 'Curse: at their next Dawn, the opposing Sovereign takes 2 damage',
-          },
-        ],
-        text: 'When summoned, curse the opposing Sovereign: at their next Dawn, they take 2 damage.',
-      },
-    ],
-    rarity: 'uncommon',
-    text: 'When summoned, curse the opposing Sovereign: at their next Dawn, they take 2 damage.',
-    flavor: 'The invitation is black-edged. The regret arrives later.',
-  },
-  {
-    id: 'UMB-C22',
-    name: 'Bloodprice Summoner',
-    type: 'creature',
-    domain: 'umbral',
-    subtypes: ['Mortal', 'Cultist'],
-    expansion: 'core',
-    essence: 3,
-    atk: 2,
-    hp: 3,
-    activated: [
-      {
-        name: 'Bargain',
-        costHealth: 2,
-        exhaust: true,
-        timing: 'creation',
-        effects: [{ t: 'returnFromDiscard', to: 'hand', maxEssence: 2, pick: 'auto-best' }],
-        text: 'Pay 2 Health, exhaust: return a creature costing 2 or less Essence from your discard pile to your hand.',
-      },
-    ],
-    rarity: 'uncommon',
-    text: 'Pay 2 Health, exhaust: return a creature costing 2 or less Essence from your discard pile to your hand.',
-    flavor: 'Everything is for sale. The prices are simply written in you.',
-  },
-  {
-    id: 'UMB-M07',
-    name: 'Mortgage of Shadows',
-    type: 'miracle',
-    domain: 'umbral',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 2,
-    effects: [
-      {
-        t: 'schedule',
-        at: 'oppNextDawn',
-        effects: [
-          { t: 'discardRandom', n: 1, who: 'opp' },
-          { t: 'damageSovereign', n: 1, who: 'opp' },
-        ],
-        text: 'Curse: at their next Dawn, the opponent discards a card at random and takes 1 damage',
-      },
-    ],
-    rarity: 'uncommon',
-    text: 'Curse the opponent: at their next Dawn, they discard a card at random and take 1 damage.',
-    flavor: 'The Court lends. The Court collects.',
-  },
-  {
-    id: 'UMB-I06',
-    name: "Ledger's Due",
-    type: 'intervention',
-    domain: 'umbral',
-    subtypes: ['Intervention'],
-    expansion: 'core',
-    essence: 1,
-    effects: [
-      {
-        t: 'schedule',
-        at: 'oppNextDawn',
-        effects: [{ t: 'damageSovereign', n: 2, who: 'opp' }],
-        text: 'Curse: at their next Dawn, the opposing Sovereign takes 2 damage',
-      },
-      { t: 'draw', n: 1, who: 'self' },
-    ],
-    rarity: 'uncommon',
-    text: 'Curse the opposing Sovereign: at their next Dawn, they take 2 damage. Draw a card.',
-    flavor: 'Every ending creates an obligation.',
   },
 ];

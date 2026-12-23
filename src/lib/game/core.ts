@@ -266,9 +266,11 @@ export function fireEvent(
       const key = `trig-${idx}`;
       if (tr.oncePerTurn && perm.usedThisTurn.includes(key)) return;
       if (!checkCond(s, controller, tr)) return;
-      if (!canPayTriggerCost(s, controller, tr)) return;
+      if (tr.costEssence && s.players[controller].essence < tr.costEssence) return;
+      if (tr.costEcho && s.players[controller].echoes < tr.costEcho) return;
       if (tr.oncePerTurn) perm.usedThisTurn.push(key);
-      payTriggerCost(s, controller, tr);
+      if (tr.costEssence) spendEssence(s, controller, tr.costEssence);
+      if (tr.costEcho) spendEcho(s, controller, tr.costEcho);
       pushTriggerItem(s, perm, tr, ctx);
     });
   }
@@ -285,16 +287,9 @@ export function pushDiedTrigger(s: GameState, died: Perm): void {
     if (tr.oncePerTurn && died.usedThisTurn.includes(key)) return;
     if (tr.costEssence && s.players[owner].essence < tr.costEssence) return;
     if (tr.costEcho && s.players[owner].echoes < tr.costEcho) return;
-    if (tr.costHealth && s.players[owner].health <= tr.costHealth) return;
     if (tr.oncePerTurn) died.usedThisTurn.push(key);
     if (tr.costEssence) spendEssence(s, owner, tr.costEssence);
     if (tr.costEcho) spendEcho(s, owner, tr.costEcho);
-    if (tr.costHealth) {
-      s.players[owner].health -= tr.costHealth;
-      log(s, `${sName(s, owner)} pays ${tr.costHealth} Health (${s.players[owner].health}/${CFG.startingHealth} left).`, 'life', owner);
-      checkDefeat(s);
-      if (s.winner !== null) return;
-    }
     const item: StackItem = {
       uid: newUid(s),
       kind: 'trigger',
@@ -337,31 +332,8 @@ function checkCond(s: GameState, controller: PlayerId, tr: TriggerSpec): boolean
       return s.creatureDestroyedThisTurn;
     case 'control3Creatures':
       return myCreatures(s, controller).length >= 3;
-    case 'control4Creatures':
-      return myCreatures(s, controller).length >= 4;
-    case 'control5Creatures':
-      return myCreatures(s, controller).length >= 5;
     default:
       return true;
-  }
-}
-
-/** Can the player afford a trigger's full cost (Essence, Echoes, Health)? */
-function canPayTriggerCost(s: GameState, controller: PlayerId, tr: TriggerSpec): boolean {
-  if (tr.costEssence && s.players[controller].essence < tr.costEssence) return false;
-  if (tr.costEcho && s.players[controller].echoes < tr.costEcho) return false;
-  if (tr.costHealth && s.players[controller].health <= tr.costHealth) return false; // never lethal
-  return true;
-}
-
-function payTriggerCost(s: GameState, controller: PlayerId, tr: TriggerSpec): void {
-  if (tr.costEssence) spendEssence(s, controller, tr.costEssence);
-  if (tr.costEcho) spendEcho(s, controller, tr.costEcho);
-  if (tr.costHealth) {
-    const p = s.players[controller];
-    p.health -= tr.costHealth;
-    log(s, `${sName(s, controller)} pays ${tr.costHealth} Health (${p.health}/${CFG.startingHealth} left).`, 'life', controller);
-    checkDefeat(s);
   }
 }
 
@@ -427,25 +399,6 @@ export function fireSovereignPassive(
   log(s, `Sovereign Ability: ${passive.name} (${sov.name}).`, 'effect', player);
   if (!effectRunner) throw new Error('Effect runner not installed (import effects.ts)');
   effectRunner(s, item, player);
-}
-
-// ------------------------------------------------------------
-// Damage application to permanents (Aegis shield absorption first)
-// ------------------------------------------------------------
-
-/** Apply n damage to a permanent: Aegis shields absorb first, the rest is
- *  marked. Returns the damage actually marked (post-shield). Callers keep
- *  responsibility for lastDamager / deathTouched bookkeeping. */
-export function markPermDamage(perm: Perm, n: number): number {
-  if (n <= 0) return 0;
-  let through = n;
-  if (perm.shield > 0) {
-    const absorbed = Math.min(perm.shield, through);
-    perm.shield -= absorbed;
-    through -= absorbed;
-  }
-  if (through > 0) perm.markedDamage += through;
-  return through;
 }
 
 // ------------------------------------------------------------

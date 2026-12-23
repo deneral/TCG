@@ -39,7 +39,6 @@ import {
   validateAttackers,
   resolveDamageStep,
   orderBlockers,
-  challengeViolation,
 } from './combat';
 
 // ============================================================
@@ -145,7 +144,6 @@ export function createGame(cfg: GameConfig): GameState {
     log: [],
     rngSeed: (cfg.seed >>> 0) || 1,
     uidCounter: 1000,
-    scheduled: [],
     pending: null,
     priority: null,
     winner: null,
@@ -432,42 +430,6 @@ function combatAuto(s: GameState): void {
 }
 
 // ------------------------------------------------------------
-// Scheduled effects (Delay / Debt) — resolve queued effects at the
-// active player's Creation / Dawn boundaries. Entries scheduled by
-// either player fire at the matching boundary of the right player.
-// ------------------------------------------------------------
-
-export function runScheduled(s: GameState, boundary: 'creation' | 'dawn'): void {
-  if (s.scheduled.length === 0) return;
-  const active = s.active;
-  const inactive = other(active);
-  const due = s.scheduled.filter((it) => {
-    if (boundary === 'creation') {
-      return (it.at === 'nextCreation' && it.byPlayer === active) ||
-        (it.at === 'oppNextCreation' && it.byPlayer === inactive);
-    }
-    return (it.at === 'nextDawn' && it.byPlayer === active) ||
-      (it.at === 'oppNextDawn' && it.byPlayer === inactive);
-  });
-  if (due.length === 0) return;
-  s.scheduled = s.scheduled.filter((it) => !due.includes(it));
-  for (const it of due) {
-    log(s, `Scheduled (${it.name}) resolves for ${sName(s, it.byPlayer)}.`, 'effect', it.byPlayer);
-    const item: StackItem = {
-      uid: newUid(s),
-      kind: 'trigger',
-      name: it.name,
-      controller: it.byPlayer,
-      targetUids: [],
-      effects: it.effects,
-    };
-    runEffects(s, item, it.byPlayer);
-    if (s.winner !== null) return;
-  }
-  runSBA(s);
-}
-
-// ------------------------------------------------------------
 // Turn beginning (upkeep inside Creation)
 // ------------------------------------------------------------
 
@@ -499,10 +461,6 @@ function beginTurn(s: GameState): void {
   p.tempEssence = 0;
   s.stats.stats[s.active].essenceTotal += p.maxEssence;
   log(s, `— Turn ${s.turn}: ${sName(s, s.active)} (Essence ${p.maxEssence}) —`, 'phase', s.active);
-
-  // scheduled effects resolving at a Creation boundary (Delay / Debt)
-  runScheduled(s, 'creation');
-  if (s.winner !== null) return;
 
   // ritual countdown at the start of the turn (state-based actions complete the ritual at 0)
   for (const perm of [...s.battlefield]) {
@@ -552,9 +510,6 @@ function dawnAuto(s: GameState): void {
       }
     }
     runSBA(s);
-    if (s.winner !== null) return;
-    // scheduled effects resolving at a Dawn boundary (Delay / Debt)
-    runScheduled(s, 'dawn');
     if (s.winner !== null) return;
     fireEvent(s, s.active, 'dawn');
     resolveStackNow(s);
@@ -696,8 +651,6 @@ function doPlayCard(
     fireSovereignPassive(s, actor, 'miracleCast', { cardId: def.id });
     fireEvent(s, actor, 'miracleCast');
   }
-  // Judgment: the opposing player's permanents may punish spellcasting
-  if (isResponse) fireEvent(s, other(actor), 'oppCastSpell');
   // priority passes to the other player
   s.players[0].passed = false;
   s.players[1].passed = false;
@@ -710,12 +663,8 @@ function validateTargetSpec(
   actor: PlayerId,
   spec: TargetSpec,
   perm: Perm,
-  sourceUid?: number,
 ): void {
   const def = getCard(perm.cardId);
-  if (spec.notSelf && sourceUid !== undefined && perm.uid === sourceUid) {
-    throw new Error('Target must be another creature than the source');
-  }
   switch (spec.kind) {
     case 'chosen-creature':
     case 'chosen':
@@ -790,34 +739,24 @@ function doActivate(
   const p = s.players[actor];
   const essenceCost = spec.essence ?? 0;
   const echoCost = spec.echo ?? 0;
-  const healthCost = spec.costHealth ?? 0;
   let wardCost = 0;
   if (spec.target) {
     if (action.targetUids.length !== 1) throw new Error('Exactly one target required');
     const target = getPerm(s, action.targetUids[0]);
     if (!target) throw new Error('Target not on the battlefield');
-    validateTargetSpec(s, actor, spec.target, target, perm.uid);
+    validateTargetSpec(s, actor, spec.target, target);
     wardCost = wardCostFor(s, target, actor);
   } else if (action.targetUids.length > 0) {
     throw new Error('This ability takes no targets');
   }
   if (p.essence < essenceCost + wardCost) throw new Error('Not enough Essence');
   if (p.echoes < echoCost) throw new Error('Not enough Echoes');
-  if (healthCost > 0 && p.health <= healthCost) {
-    throw new Error(`Paying ${healthCost} Health now would be lethal`);
-  }
   if (wardCost > 0) {
     spendEssence(s, actor, wardCost);
     log(s, `Ward: ${sName(s, actor)} pays ${wardCost} extra Essence.`, 'effect', actor);
   }
   if (essenceCost > 0) spendEssence(s, actor, essenceCost);
   if (echoCost > 0) spendEcho(s, actor, echoCost);
-  if (healthCost > 0) {
-    p.health -= healthCost;
-    log(s, `${sName(s, actor)} pays ${healthCost} Health (${p.health}/${CFG.startingHealth} left).`, 'life', actor);
-    checkDefeat(s);
-    if (s.winner !== null) return;
-  }
   if (spec.exhaust) perm.exhausted = true;
   if (spec.oncePerTurn) perm.usedThisTurn.push(spec.name);
   if (spec.sacrifice) {
@@ -898,14 +837,11 @@ function doAttackers(s: GameState, attacks: CombatAssignment[]): void {
     .map((a) => `${getCard(getPerm(s, a.uid)!.cardId).name}${a.target === 'sovereign' ? '' : ` → ${getCard(getPerm(s, a.target)!.cardId).name}`}`)
     .join(', ');
   log(s, `${sName(s, s.active)} attacks with ${names}.`, 'combat', s.active);
-  // Judgment: the defender's permanents may punish the aggression
-  fireEvent(s, other(s.active), 'oppAttacked');
   // triggers
   for (const atk of attacks) {
     fireEvent(s, s.active, 'attacked', { permUid: atk.uid });
   }
   if (attacks.length >= 2) fireEvent(s, s.active, 'attackDeclared2');
-  if (attacks.length >= 3) fireEvent(s, s.active, 'attackDeclared3');
   s.step = 'attackers-response';
   s.pending = null;
 }
@@ -933,18 +869,6 @@ function doBlockers(
     }
     seen.add(b.blockerUid);
     map[b.blockerUid] = b.attackerUid;
-  }
-  // Challenge: an unblocked attacker with Challenge must be blocked if the
-  // defender still controls an unused creature that can legally block it
-  {
-    const preview = { ...s.combat.blocks, ...map };
-    const savedBlocks = s.combat.blocks;
-    s.combat.blocks = preview;
-    const violation = challengeViolation(s, defender, new Set(Object.keys(map).map(Number)));
-    s.combat.blocks = savedBlocks;
-    if (violation) {
-      throw new Error(`${getCard(violation.cardId).name} has Challenge and must be blocked`);
-    }
   }
   s.combat.blocks = map;
   // damage assignment order for multi-blocks (auto: weakest first, logged)

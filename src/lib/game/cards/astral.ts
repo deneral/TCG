@@ -1,8 +1,8 @@
 import type { CardDef } from '../types';
 
 // ============================================================
-// THE ASTRAL CONCLAVE — 41 cards (Core Set: The Shattered Realms)
-// 18 creatures / 5 temples / 3 relics / 8 miracles / 4 interventions / 3 rituals
+// THE ASTRAL CONCLAVE — 36 cards (Core Set: The Shattered Realms)
+// 16 creatures / 4 temples / 3 relics / 5 miracles / 4 interventions / 4 rituals
 // Identity: spellcasting rewards, card manipulation, tactical
 // reactions, stack interaction and Echo manipulation.
 // New domain authored during the 2026 rework; absorbs NAT-M04
@@ -513,7 +513,7 @@ export const ASTRAL_CARDS: CardDef[] = [
     domain: 'astral',
     subtypes: ['Miracle'],
     expansion: 'core',
-    essence: 4,
+    essence: 5,
     effects: [{ t: 'draw', n: 3, who: 'self' }],
     rarity: 'uncommon',
     text: 'Draw 3 cards.',
@@ -702,94 +702,5 @@ export const ASTRAL_CARDS: CardDef[] = [
     rarity: 'uncommon',
     text: 'Flying. Whenever you cast a Miracle, this creature gets +1 Attack until Dawn.',
     flavor: 'It hunts along the fault lines of the sky.',
-  },
-
-  // ---------- Phase 3 additions (Prophecy: Foresee / Delay / Reflection) ----------
-  {
-    id: 'AST-M06',
-    name: 'Foreseen Path',
-    type: 'miracle',
-    domain: 'astral',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 1,
-    effects: [{ t: 'scry', n: 2 }],
-    rarity: 'common',
-    text: 'Foresee 2 — look at the top two cards of your deck, keep one on top and send the other to the bottom.',
-    flavor: 'The road was always there. Now you know which fork it takes.',
-  },
-  {
-    id: 'AST-M07',
-    name: 'Echo the Stars',
-    type: 'miracle',
-    domain: 'astral',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 3,
-    effects: [{ t: 'copySpell' }],
-    rarity: 'uncommon',
-    text: 'Reflection — put a copy of the top spell on the stack (same targets) above it.',
-    flavor: 'Write the constellation twice and the sky must obey both.',
-  },
-  {
-    id: 'AST-M08',
-    name: 'Deferred Judgement',
-    type: 'miracle',
-    domain: 'astral',
-    subtypes: ['Miracle'],
-    expansion: 'core',
-    essence: 2,
-    effects: [
-      {
-        t: 'schedule',
-        at: 'nextDawn',
-        effects: [{ t: 'damageAllCreatures', n: 4, who: 'opp' }],
-        text: 'At your next Dawn, deal 4 damage to each opposing creature',
-      },
-    ],
-    rarity: 'uncommon',
-    text: 'Delay — at your next Dawn, deal 4 damage to each opposing creature.',
-    flavor: 'The verdict is already written. The ink simply has not dried.',
-  },
-  {
-    id: 'AST-C19',
-    name: 'Prophecy Adept',
-    type: 'creature',
-    domain: 'astral',
-    subtypes: ['Mortal', 'Sage'],
-    expansion: 'core',
-    essence: 2,
-    atk: 1,
-    hp: 3,
-    triggers: [
-      {
-        event: 'miracleCast',
-        effects: [{ t: 'scry', n: 1 }],
-        text: 'Whenever you cast a Miracle, Foresee 1.',
-      },
-    ],
-    rarity: 'uncommon',
-    text: 'Whenever you cast a Miracle, Foresee 1.',
-    flavor: 'She reads the page you have not written yet.',
-  },
-  {
-    id: 'AST-T05',
-    name: 'Fateweaver Loom',
-    type: 'temple',
-    domain: 'astral',
-    subtypes: ['Temple'],
-    expansion: 'core',
-    essence: 4,
-    triggers: [
-      {
-        event: 'creation',
-        oncePerTurn: true,
-        effects: [{ t: 'scry', n: 2 }],
-        text: 'At your Creation, Foresee 2.',
-      },
-    ],
-    rarity: 'rare',
-    text: 'At your Creation, Foresee 2.',
-    flavor: 'Every dawn, three threads. She only ever pulls one.',
   },
 ];

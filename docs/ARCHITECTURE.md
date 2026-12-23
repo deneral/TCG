@@ -19,27 +19,17 @@ src/lib/game/effects.ts     The effect interpreter (one function per Effect kind
 src/lib/game/combat.ts     Attack/block validation, damage steps, keywords
 src/lib/game/sba.ts         State-based actions (lethal damage, legendary rule, rituals)
 src/lib/game/engine.ts     Phases (Creation/Combat/Dawn), priority, stack, actions
-src/lib/game/registry.ts   THE content registry: ALL_CARDS (incl. hybrids), TOKEN_CARDS, SOVEREIGNS,
-                            DOMAINS, EXPANSIONS + validateRegistryOnce() content validation
-                            (hybrid pairs, edicts, schedule/scry/shield bounds, costHealth)
+src/lib/game/registry.ts   THE content registry: ALL_CARDS, TOKEN_CARDS, SOVEREIGNS, DOMAINS,
+                            EXPANSIONS + validateRegistryOnce() content validation
 src/lib/game/legality.ts   Legal-action enumeration (UI highlighting, AI)
-src/lib/game/decks.ts      Two-domain deck construction validation (validateDeck with optional
-                            secondary domain; hybrid counting; quotas) + re-exports the deck registry
-src/lib/game/archetypes.ts 15 archetype definitions + 10 dual-domain combinations +
-                            the 25 test decks (A–O, X1–X10)
-src/lib/game/cards/         Pure data: flame/wilds/umbral/astral/radiant/neutral/hybrids + sovereigns
-src/lib/ai/bot.ts           Level-3 heuristic bot ("Astral Echo") — Ward-aware, value abilities,
-                            Phase 3: effect-aware targeting (sacrifice→fodder, buffs→investment),
-                            scry/curse/shield/anthem/Reflection evaluation, Challenge-aware
-                            blocking (ensureChallengeBlocks), shield-aware combat math,
-                            domain-conditioned aggression, early pressure mode
+src/lib/game/decks.ts       Ten test decks + deck construction validation
+src/lib/game/cards/         Pure data: flame/wilds/umbral/astral/radiant/neutral + sovereigns
+src/lib/ai/bot.ts           Level-3 heuristic bot ("Astral Echo") — Ward-aware, value abilities
 src/lib/ai/profiles.ts      The five-level skill ladder (Beginner→Expert), shared legal-action enumeration
-src/lib/ai/expert.ts        Level-5 Monte-Carlo search (values shields, counters, scheduled effects)
-src/lib/sim/simulate.ts     Match/series/round-robin/25-deck-matrix simulation with integrity checks
-src/lib/testing/            The test harnesses: per-card effect oracle (incl. scry/copySpell/
-                            schedule/shield), per-Sovereign profile
-src/app/                    Next.js UI: game table, card catalog (hybrid/archetype/rarity filters),
-                            balance lab, deckbuilder (two-domain, live legality)
+src/lib/ai/expert.ts        Level-5 Monte-Carlo search
+src/lib/sim/simulate.ts     Match/series/round-robin/Sovereign-matrix simulation with integrity checks
+src/lib/testing/            The test harnesses: per-card effect oracle, per-Sovereign profile
+src/app/                    Next.js UI: game table, card catalog (6 filters), balance lab
 ```
 
 ## Data flow: a card is played
@@ -68,24 +58,6 @@ addCounter, removeCounter.
 A new card = data entry + existing effects (or one new reusable effect kind) + test
 expectations. The per-card harness (`testing/cardHarness.ts`) verifies every registered
 card automatically via a generic effect oracle.
-
-### Phase 3 additions to the vocabulary
-
-scry (Foresee — deterministic see-and-reorder), copySpell (Reflection — copy the top
-stack spell), schedule (Delay/Debt — effects resolve at future turn boundaries,
-visible in state), shield (Aegis — damage prevention counters), edict (attack-restriction
-statics on temples/relics), the Challenge combat keyword (must be blocked if able,
-enforced at block declaration), costHealth (life payment on abilities and triggers),
-notSelf (targeting exclusion for "another creature you control" abilities), and the
-trigger events attackDeclared3 / oppCastSpell / oppAttacked with conditions
-control4Creatures / control5Creatures.
-
-### Two-domain deckbuilding
-
-`validateDeck(cardIds, sovereignId, secondaryDomain?)` enforces: exactly 40 cards,
-≥24 primary (hybrids always count as primary), ≤12 secondary, ≤16 neutral, ≤2
-non-neutral domains, copy limits. Hybrid cards require both of their domains as the
-deck's exact domain pair. Docs: PHASE3_DECKBUILDING.md.
 
 ## Sovereigns are data
 

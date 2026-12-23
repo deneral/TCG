@@ -53,6 +53,10 @@ interface Props {
   deck: TestDeck;
   oppDeck: TestDeck;
   onExit: () => void;
+  /** starting options from the player's saved settings */
+  options?: { aiLevel: AiLevel; autoPass: boolean; aiPace: 'fast' | 'normal' | 'slow' };
+  /** called once when a match ends */
+  onResult?: (result: 'win' | 'loss' | 'draw', turns: number, aiLevel: AiLevel) => void;
 }
 
 interface Ghost {
@@ -71,7 +75,7 @@ interface FloatNum {
   color: string;
 }
 
-export function GameTable({ deck, oppDeck, onExit }: Props) {
+export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const [s, setS] = useState<GameState | null>(null);
   const [targeting, setTargeting] = useState<Targeting | null>(null);
   const [selAttackers, setSelAttackers] = useState<CombatAssignment[]>([]);
@@ -79,9 +83,13 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
   const [blockAssign, setBlockAssign] = useState<{ blockerUid: number; attackerUid: number }[]>([]);
   const [discardSel, setDiscardSel] = useState<number[]>([]);
   const [showLog, setShowLog] = useState(false);
-  const [autoPass, setAutoPass] = useState(true);
-  const [botDelay, setBotDelay] = useState(true);
-  const [aiLevel, setAiLevel] = useState<AiLevel>(3);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** two-step play: the first tap lifts a card, a second tap (or the Play button) casts it */
+  const [armedUid, setArmedUid] = useState<number | null>(null);
+  const [autoPass, setAutoPass] = useState(options?.autoPass ?? true);
+  const [botDelay, setBotDelay] = useState(options?.aiPace !== 'fast');
+  const [aiLevel, setAiLevel] = useState<AiLevel>(options?.aiLevel ?? 3);
+  const reportedRef = useRef<GameState | null>(null);
   const [inspect, setInspect] = useState<InspectState | null>(null);
   const [sovDetails, setSovDetails] = useState<PlayerId | null>(null);
   const [confirmConcede, setConfirmConcede] = useState(false);
@@ -115,6 +123,15 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
     setS(game);
   }, [deck, oppDeck]);
 
+  // report the result once per match (history persistence is the caller's concern)
+  useEffect(() => {
+    if (!s || s.winner === null || reportedRef.current === s || !onResult) return;
+    reportedRef.current = s;
+    const w = s.winner as unknown;
+    onResult(w === HUMAN ? 'win' : w === BOT ? 'loss' : 'draw', s.turn, aiLevel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.winner]);
+
   // bot driver + human auto-pass
   useEffect(() => {
     if (!s || s.winner !== null) return;
@@ -128,7 +145,7 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
             if (!prev.pending || prev.pending.player !== BOT) return prev;
             return applyAction(prev, profileAction(prev, aiLevel, aiRand.current));
           }),
-        botDelay ? 420 : 40,
+        botDelay ? (options?.aiPace === 'slow' ? 900 : 420) : 40,
       );
       return () => clearTimeout(timer);
     }
@@ -160,7 +177,7 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
         return () => clearTimeout(timer);
       }
     }
-  }, [s, autoPass, botDelay, aiLevel]);
+  }, [s, autoPass, botDelay, aiLevel, options?.aiPace]);
 
   // auto-scroll the log
   useEffect(() => {
@@ -257,12 +274,13 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
         if (confirmConcede) setConfirmConcede(false);
         else if (sovDetails !== null) setSovDetails(null);
         else if (inspect) setInspect(null);
+        else if (armedUid !== null) setArmedUid(null);
         else if (targeting) setTargeting(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmConcede, sovDetails, inspect, targeting]);
+  }, [confirmConcede, sovDetails, inspect, targeting, armedUid]);
 
   const dispatch = (action: GameAction) => {
     setS((prev) => (prev ? applyAction(prev, action) : prev));
@@ -313,6 +331,8 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
   };
 
   // ---------- cast interaction ----------
+  // an armed card stops being armed as soon as it is no longer playable (phase or priority changed)
+  const armed = armedUid !== null && handPlays.get(armedUid)?.playable ? armedUid : null;
   const startCast = (cardUid: number) => {
     const opt = handPlays.get(cardUid);
     if (!opt || !opt.playable) return;
@@ -534,59 +554,51 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
   const playOptions = new Map(me.hand.map((c) => [c.uid, handPlays.get(c.uid)?.playable ?? false]));
 
   return (
-    <div className="game-shell h-[100dvh] flex flex-col overflow-hidden" style={{ '--cw-xs': '112px' } as React.CSSProperties}>
+    <div className="game-shell match h-[100dvh] flex flex-col overflow-hidden" style={{ '--cw-xs': '112px' } as React.CSSProperties}>
       {/* header */}
-      <header className="game-header safe-pad shrink-0">
-        <div className="display text-sm gold truncate game-title">Echoes of Eternity</div>
+      <header className="game-header match-head shrink-0">
         <PhaseBar s={s} compact />
         <div className="flex items-center gap-2 shrink-0">
-          <select
-            className="ctl"
-            value={aiLevel}
-            onChange={(e) => setAiLevel(Number(e.target.value) as AiLevel)}
-            title="AI skill level (1 Beginner … 5 Expert)"
-            aria-label="AI skill level"
-          >
-            {AI_LEVELS.map((l) => (
-              <option key={l.level} value={l.level}>
-                AI {l.level} — {l.name}
-              </option>
-            ))}
-          </select>
           <button className="btn btn-ghost btn-sm" onClick={() => setShowLog((v) => !v)} aria-label="Toggle game log">
             Log
           </button>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              setAutoPass((v) => !v);
-            }}
-            style={{ opacity: autoPass ? 1 : 0.5 }}
-            title="Auto-pass empty priority windows"
-            aria-pressed={autoPass}
-          >
-            auto-pass
-          </button>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => setBotDelay((v) => !v)}
-            style={{ opacity: botDelay ? 1 : 0.5 }}
-            title="AI acting pace"
-            aria-pressed={botDelay}
-          >
-            AI pace
-          </button>
-          <button className="btn btn-danger btn-sm" onClick={() => setConfirmConcede(true)}>
-            Concede
-          </button>
-          <button className="btn btn-ghost btn-sm" onClick={onExit}>
-            Leave
+          <button className="btn btn-ghost btn-sm" onClick={() => setMenuOpen(true)} aria-label="Match menu" aria-haspopup="dialog">
+            ⋯ Menu
           </button>
         </div>
       </header>
 
+      {menuOpen ? (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Match menu" onClick={() => setMenuOpen(false)}>
+          <div className="panel match-menu" onClick={(e) => e.stopPropagation()}>
+            <div className="display gold" style={{ fontSize: 18, marginBottom: 10 }}>Match menu</div>
+            <label className="match-menu-row">
+              <span>AI skill</span>
+              <select className="ctl" value={aiLevel} onChange={(e) => setAiLevel(Number(e.target.value) as AiLevel)} aria-label="AI skill level">
+                {AI_LEVELS.map((l) => (
+                  <option key={l.level} value={l.level}>AI {l.level} — {l.name}</option>
+                ))}
+              </select>
+            </label>
+            <button className="match-menu-row" role="switch" aria-checked={autoPass} onClick={() => setAutoPass((v) => !v)}>
+              <span>Auto-pass empty priority windows</span><b>{autoPass ? 'On' : 'Off'}</b>
+            </button>
+            <button className="match-menu-row" role="switch" aria-checked={botDelay} onClick={() => setBotDelay((v) => !v)}>
+              <span>Opponent thinking delay</span><b>{botDelay ? 'On' : 'Off'}</b>
+            </button>
+            <button className="match-menu-row" onClick={() => { setMenuOpen(false); setConfirmConcede(true); }}>
+              <span style={{ color: '#e9806e' }}>Concede</span>
+            </button>
+            <button className="match-menu-row" onClick={onExit}>
+              <span>Leave match</span>
+            </button>
+            <button className="btn btn-primary" style={{ marginTop: 10 }} onClick={() => setMenuOpen(false)}>Resume</button>
+          </div>
+        </div>
+      ) : null}
+
       {/* battlefield */}
-      <div ref={fieldRef} className="relative flex-1 flex flex-col gap-2 px-3 py-2 min-h-0 safe-pad">
+      <div ref={fieldRef} className="relative flex-1 flex flex-col gap-2 min-h-0 match-field" onClick={() => armedUid !== null && setArmedUid(null)}>
         {/* opponent row */}
         <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
           <SovereignDisplay
@@ -611,7 +623,7 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
         </div>
 
         {/* center strip: stack + combat info — the shattered rift between the two forces */}
-        <div className="flex-1 min-h-[56px] max-h-[176px] flex items-center rift-band">
+        <div className="match-rift flex items-center rift-band">
           <div className="panel px-3 py-2 flex items-center gap-3 min-h-[52px] w-full" style={{ maxWidth: 860, margin: '0 auto' }}>
             <StackPanel
               s={s}
@@ -671,13 +683,32 @@ export function GameTable({ deck, oppDeck, onExit }: Props) {
       </div>
 
       {/* hand + action bar */}
-      <div className="shrink-0 px-3 safe-pad flex flex-col" style={{ borderTop: '1px solid rgba(212,175,55,0.16)', paddingBottom: 'max(14px, env(safe-area-inset-bottom))', paddingTop: 4 }}>
-        <div className="h-[222px] flex flex-col">
+      <div className="match-bottom shrink-0 flex flex-col">
+        <div className="match-hand flex flex-col">
+          {armed !== null ? (
+            <button
+              className="btn btn-primary match-play-btn"
+              onClick={() => {
+                const u = armed;
+                setArmedUid(null);
+                startCast(u);
+              }}
+            >
+              Play {getCard(me.hand.find((c) => c.uid === armed)?.cardId ?? '').name} ▸
+            </button>
+          ) : null}
           <HandRow
             hand={handDefs}
             playOptions={playOptions}
-            selectedUid={targeting?.mode === 'cast' ? targeting.cardUid : null}
-            onTapCard={startCast}
+            selectedUid={targeting?.mode === 'cast' ? targeting.cardUid : armed}
+            onTapCard={(uid) => {
+              const playable = handPlays.get(uid)?.playable;
+              if (playable && armed !== uid) setArmedUid(uid);
+              else {
+                setArmedUid(null);
+                startCast(uid);
+              }
+            }}
             onInspectCard={(def) => setInspect({ def })}
             inWindow={!!inPriorityWindow}
           />

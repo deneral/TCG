@@ -83,18 +83,17 @@ export function SovereignDisplay({
           <span className="display text-sm font-bold truncate" style={{ color: theme.soft }}>
             {sov.name.split(',')[0]}
           </span>
-          <span className="text-xs" style={{ color: 'var(--ink-faint)' }}>
-            {health}♥
+        </div>
+        <div className="flex items-center gap-2 text-[11px] mt-0.5" style={{ color: 'var(--ink-dim)' }}>
+          <span className="num" aria-label={`${health} of ${CFG.startingHealth} health`}>
+            {health}/{CFG.startingHealth} ♥
           </span>
+          {p.powerUsed ? <span>· power used</span> : null}
           {aiLevelName ? (
-            <span className="text-[10px] px-1.5 py-0.5 rounded shrink-0" style={{ color: 'var(--ink-dim)', border: '1px solid rgba(168,158,131,0.25)' }}>
+            <span className="text-[10px] px-1.5 rounded shrink-0" style={{ border: '1px solid rgba(168,158,131,0.25)' }}>
               {aiLevelName}
             </span>
           ) : null}
-        </div>
-        <div className="text-[10px] truncate" style={{ color: 'var(--ink-faint)' }}>
-          {health} / {CFG.startingHealth} health
-          {p.powerUsed ? ' · power used' : ''}
         </div>
         <div className="hpbar mt-1">
           <div style={{ width: `${Math.max(0, Math.min(100, (health / CFG.startingHealth) * 100))}%` }} />
@@ -136,6 +135,7 @@ export function SovereignDisplay({
         <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 2 L15 9 L22 12 L15 15 L12 22 L9 15 L2 12 L9 9 Z" fill="currentColor" />
         </svg>
+        <span className="sov-power-name">{sov.power.name}</span>
         <span className="num">{sov.power.echoCost}◈</span>
       </button>
     </div>

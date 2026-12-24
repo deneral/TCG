@@ -1,5 +1,13 @@
-/* Match layout — iPad landscape first, with a dedicated portrait arrangement. */
-.match { --edge-l: max(14px, env(safe-area-inset-left)); --edge-r: max(14px, env(safe-area-inset-right)); }
+/* Match layout — iPad landscape first, with a dedicated portrait
+   arrangement and a compact iPhone-landscape layout (wide but
+   short viewports), where every card can be held-to-magnify. */
+.match {
+  --edge-l: max(14px, env(safe-area-inset-left));
+  --edge-r: max(14px, env(safe-area-inset-right));
+  --hand-h: 206px;
+  --cw-xs: 112px;  /* battlefield + stack battle cards */
+  --cw-sm: 156px;  /* hand cards */
+}
 .match-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px;
   padding: calc(env(safe-area-inset-top) + 4px) var(--edge-r) 4px var(--edge-l); }
 .match-field { padding: 8px var(--edge-r) 4px var(--edge-l); }
@@ -15,18 +23,24 @@
   .stack-depth-edge { height: 78px; }
 }
 .match-bottom { border-top: 1px solid rgba(212,175,55,0.16); padding: 2px var(--edge-r) max(8px, env(safe-area-inset-bottom)) var(--edge-l); }
-.match-hand { height: 206px; }
+.match-hand { height: var(--hand-h); }
 .match-menu { width: 420px; max-width: 94vw; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
 .match-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 14px; border-radius: 10px;
   border: 1px solid rgba(212,175,55,0.22); background: rgba(24,19,12,0.9); color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; }
 .match-menu-row b { color: var(--gold); }
+
+/* battlefield rows / zones */
+.match .bf-row { min-height: 120px; }
+.match .bf-row .zone { min-height: 0; }
+.bf-creatures { min-height: 100px; }
 
 /* compact Sovereign plaque: portrait + name on top, meters beneath, power as a full-width button */
 .match .sov-banner { display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'card main' 'side side' 'power power';
   gap: 6px 10px; width: 240px; min-height: 0; padding: 8px 10px; align-self: stretch; align-content: start; }
 .match .sov-card-slot { grid-area: card; width: var(--cw-xs, 104px); }
 .match .sov-card-slot .tcg-card { width: var(--cw-xs, 104px); }
-.match .sov-portrait { grid-area: card; width: 52px; }
+/* the round portrait replaces the full Champion card on the compact layout */
+.match .sov-portrait { grid-area: card; width: 52px; height: 52px; display: none; }
 .match .sov-main { grid-area: main; }
 .match .sov-side { grid-area: side; align-items: stretch; flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
 .match .sov-side .pip-row, .match .sov-side .gem-row { flex: 1 1 100%; }
@@ -53,3 +67,189 @@
   box-shadow: 0 0 18px rgba(212, 175, 55, 0.45);
 }
 .match .sov-banner.drop-target { border-color: var(--gold-bright); }
+
+/* ------------------------------------------------------------
+   Card inspection modal — responsive arrangement.
+   Column on tall/narrow screens, side-by-side once there is
+   room (and always on the short phone-landscape layout, where
+   the magnified card is sized by the viewport height).
+   ------------------------------------------------------------ */
+.inspect-body { flex-direction: column; }
+@media (min-width: 768px) { .inspect-body { flex-direction: row; } }
+.inspect-card-slot { flex: 1 1 280px; }
+.inspect-panel { flex: 1 1 300px; }
+
+/* ------------------------------------------------------------
+   Hold-to-magnify (phone landscape): a large, readable card
+   floats above the battlefield while the finger stays down.
+   ------------------------------------------------------------ */
+.peek-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none; /* the pressed card keeps its gesture */
+  background: radial-gradient(ellipse at center, rgba(7, 6, 5, 0.32), rgba(7, 6, 5, 0.74));
+}
+.peek-card-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: peek-in 150ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+@keyframes peek-in {
+  from { opacity: 0; transform: scale(0.85) translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.peek-notes { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.peek-note-chip {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--gold-bright);
+  background: rgba(24, 17, 8, 0.92);
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  white-space: nowrap;
+}
+.peek-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--ink-dim);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(10, 8, 5, 0.88);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  white-space: nowrap;
+}
+.peek-hint-type { color: var(--gold); text-transform: uppercase; letter-spacing: 0.14em; }
+/* one-time gesture coach for the compact layout — never interactive, so
+   it can never sit on top of a card and eat its press */
+.peek-coach {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 40px);
+  right: calc(max(10px, env(safe-area-inset-right)) + 6px);
+  z-index: 66;
+  font-size: 11px;
+  color: var(--gold-bright);
+  background: rgba(16, 12, 7, 0.94);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  border-radius: 999px;
+  padding: 6px 14px;
+  pointer-events: none;
+  animation: coach-breathe 2.4s ease-in-out infinite;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.6);
+}
+@keyframes coach-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .peek-card-wrap { animation: none; }
+  .peek-coach { animation: none; }
+}
+
+/* ------------------------------------------------------------
+   iPhone landscape — wide but short (≤ 480px tall).
+   Everything compresses: slim header, portrait Champion plaques,
+   small battlefield cards (hold to magnify them), floating stack,
+   tighter hand fan and action strip.
+   ------------------------------------------------------------ */
+@media (orientation: landscape) and (max-height: 480px) {
+  .match {
+    --hand-h: clamp(96px, 30vh, 132px);
+    --cw-xs: clamp(46px, 15.5vh, 76px);
+    --cw-sm: clamp(104px, 27vh, 122px);
+    --cw-md: clamp(132px, 36vh, 176px);
+  }
+  /* header */
+  .match-head { min-height: 34px; gap: 8px;
+    padding: calc(env(safe-area-inset-top) + 2px) var(--edge-r) 1px var(--edge-l); }
+  .match-head .btn { min-height: 30px; padding: 0 9px; font-size: 12px; }
+  .match .phase-seg { font-size: 9px; padding: 2px 8px; letter-spacing: 0.08em; }
+  .match-head .chip { font-size: 10px; padding: 2px 8px; }
+  .match-head .phase-step-chip { font-size: 10px; }
+
+  /* battlefield: two flex rows share the short viewport.
+     (undo the narrow-width column stacking — a landscape phone is WIDE) */
+  .match-field { padding: 2px var(--edge-r) 2px var(--edge-l); gap: 3px; }
+  .match .bf-row { flex-direction: row; min-height: 0; gap: 6px; }
+  /* a slim 9px band above the cards keeps the tiny zone label readable
+     instead of under the collapsed row's first card */
+  .match .bf-row .zone { padding: 9px 4px 0 2px; }
+  .match .zone-label { top: 0; left: 4px; font-size: 7px; line-height: 1; letter-spacing: 0.16em; }
+  .match .bf-creatures { min-height: 0; gap: 5px; }
+  /* the redundant empty-state hint would collide with the tiny zone
+     label in the collapsed 16px row — the label alone is enough here */
+  .match .bf-empty-hint { display: none; }
+  .match .tcg-card-battle { min-height: calc(var(--cw) * 1.14); }
+  .match .perm-wafer { min-height: 30px; min-width: 118px; padding: 2px 7px; gap: 5px; }
+  .match .perm-wafer .wafer-name { font-size: 10px; }
+  .match .perm-wafer .wafer-sub { font-size: 8px; }
+
+  /* Champion plaque: round portrait + vital meters only */
+  .match .sov-banner { width: clamp(124px, 17vw, 156px); grid-template-columns: auto 1fr;
+    grid-template-areas: 'card main' 'side side'; gap: 2px 7px; padding: 4px 6px; min-height: 0; }
+  .match .sov-card-slot { display: none; }
+  .match .sov-portrait { display: block; width: 36px; height: 36px; border-radius: 50%; border-width: 1px; }
+  .match .sov-side { display: none; }
+  /* the round portrait already carries the domain identity — the
+     compact plaque spends its width on a readable Champion name */
+  .match .sov-name-sigil, .match .sov-color-dot { display: none; }
+  .match .sov-name-row { font-size: 11px; gap: 0; }
+  .match .sov-name-row .display { font-size: 11px; white-space: normal; overflow: visible; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .match .sov-hp-row { font-size: 9.5px; margin-top: 1px; }
+  .match .sov-ess-row { font-size: 9.5px; margin-top: 1px; }
+  .match .sov-main .hpbar { margin-top: 2px; }
+
+  /* the stack floats above the enemy row instead of pushing layout */
+  .match .match-rift { min-height: 18px; }
+  .match .match-rift.rift-open {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 34;
+    min-height: clamp(80px, 25vh, 106px);
+    align-items: stretch;
+    background: linear-gradient(180deg, rgba(7, 6, 5, 0.92), rgba(7, 6, 5, 0.72));
+    border-bottom: 1px solid rgba(212, 175, 55, 0.4);
+    backdrop-filter: blur(2px);
+  }
+  .match .match-rift.rift-open .panel { min-height: 0; padding: 4px 8px; }
+  .match .match-rift .panel { padding: 2px 8px; }
+  .match .stack-pile { padding: 4px 22px 4px 4px; }
+  /* battle cards everywhere (battlefield + stack) size from --cw-xs above */
+  .match .stack-depth-edge { width: 18px; height: clamp(52px, 16vh, 72px); font-size: 10px; }
+  .match .stack-slot-ability { min-height: 32px; max-width: 168px; padding: 3px 8px; font-size: 10px; gap: 5px; }
+  .match .stack-ability-name { font-size: 10px; }
+  .match .stack-top-tag, .match .stack-counter-tag { font-size: 7px; padding: 0 5px; }
+
+  /* hand + action strip */
+  .match-bottom { padding: 1px var(--edge-r) max(4px, env(safe-area-inset-bottom)) var(--edge-l); }
+  .match .match-hand { height: clamp(96px, 30vh, 132px); overflow: visible; }
+  .match .match-play-btn { min-height: 32px; padding: 0 12px; font-size: 12px; top: -4px; }
+  .match .divider { margin: 2px 0 !important; }
+  .match .action-cluster { min-height: 30px; padding: 1px 0; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .match .action-cluster .btn { min-height: 28px; padding: 0 10px; font-size: 11.5px; flex: none; }
+  .match .action-hint { font-size: 10px; flex: none; }
+  .match .act-tip { display: none; }
+  .match .action-cluster .chip { font-size: 10px; }
+
+  /* targeting banner, menus and modals */
+  .match .targeting-banner { padding: 3px 10px; gap: 8px; }
+  .match .targeting-banner .text-xs { font-size: 10.5px; }
+  .match .targeting-banner .text-\[11px\] { font-size: 9.5px; }
+  .match .targeting-banner .btn { min-height: 26px; padding: 0 8px; font-size: 11px; }
+  .match .match-menu { width: min(320px, 88vw); padding: 12px; gap: 6px; }
+  .match .match-menu-row { min-height: 40px; font-size: 13px; padding: 0 10px; }
+
+  /* full inspector: magnified card beside the rules panel */
+  .match .inspect-body { flex-direction: row; gap: 10px; align-items: stretch; }
+  .match .inspect-card-slot { flex: 0 0 auto; --cw-lg: clamp(150px, 46vh, 224px); }
+  .match .inspect-panel { flex: 1 1 auto; padding: 10px 12px; overflow-y: auto; max-height: 94dvh; }
+  .match .inspect-rules { margin-top: 8px; padding: 9px 11px; font-size: 12.5px; }
+
+  /* the coach keeps its base top-right spot: the hand fan below is
+     never covered, and the chip is non-interactive regardless */
+}

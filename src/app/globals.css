@@ -185,6 +185,7 @@ body {
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 .btn:hover:not(:disabled) {
@@ -270,6 +271,8 @@ input.ctl {
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-touch-callout: none; /* no iOS callout while holding a card to magnify it */
   transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
 }
 
@@ -693,6 +696,7 @@ input.ctl {
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 @media (orientation: portrait) {
   .bf-row { flex-direction: column; }
@@ -755,6 +759,7 @@ input.ctl {
   flex: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .sov-power-btn.sov-power-ready {
@@ -907,6 +912,7 @@ input.ctl {
   flex: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   animation: stack-slot-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
 @keyframes stack-slot-in {
@@ -1206,6 +1212,7 @@ table.labo th:first-child {
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(232, 220, 192, 0.05);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -1379,6 +1386,7 @@ table.labo th:first-child {
   user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 .deck-card:hover {

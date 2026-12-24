@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGame, applyAction } from '../engine';
+import { applyAction } from '../engine';
 import { runSBA } from '../sba';
 import { createPermFromId, fireSummonedTriggers } from '../effects';
 import { fireEvent } from '../core';
@@ -250,7 +250,7 @@ describe('new core-set mechanics', () => {
   });
 
   it('Burning Thicket requires three or more creatures', () => {
-    let s = makeGame();
+    const s = makeGame();
     setHand(s, 0, 'MUL-EV-S01', 9115);
     maxEssence(s, 0);
     mkCreature(s, 0, 1, 1);

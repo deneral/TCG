@@ -130,7 +130,7 @@ export function ActionBar({
         {!myTurn ? (
           <span className="action-hint">{pending.prompt}</span>
         ) : null}
-        <span className="action-hint italic" style={{ fontSize: 11 }}>
+        <span className="action-hint italic act-tip" style={{ fontSize: 11 }}>
           tip: drag an Intervention from your hand onto a target to cast it
         </span>
       </ActionCluster>
@@ -153,7 +153,7 @@ export function ActionBar({
           {s.pending?.prompt ? (
             <span className="action-hint truncate">{s.pending.prompt}</span>
           ) : null}
-          <span className="action-hint italic flex-1 text-right" style={{ fontSize: 11 }}>
+          <span className="action-hint italic act-tip flex-1 text-right" style={{ fontSize: 11 }}>
             long-press any card to inspect it
           </span>
         </>
@@ -164,7 +164,7 @@ export function ActionBar({
 
 function ActionCluster({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 flex-wrap min-h-[48px] py-1">
+    <div className="action-cluster flex items-center gap-2.5 flex-wrap min-h-[48px] py-1">
       {children}
     </div>
   );

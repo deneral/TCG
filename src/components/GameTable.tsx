@@ -10,7 +10,7 @@ import type {
   PlayerId,
   TargetSpec,
 } from '@/lib/game/types';
-import { createGame, applyAction, castTargetRequirement, counterTargetNeeded, mulliganCostFor } from '@/lib/game/engine';
+import { createGame, applyAction, castTargetRequirement, counterTargetNeeded } from '@/lib/game/engine';
 import { getCard, CARD_MAP } from '@/lib/game/registry';
 import { canAttack, canBlock, guardCreatures } from '@/lib/game/battle';
 import { canPlayCardNow, abilityOptions, validPermTargets } from '@/lib/game/legality';
@@ -18,6 +18,9 @@ import { profileAction, AI_LEVELS, type AiLevel } from '@/lib/ai/profiles';
 import { mulberry } from '@/lib/util/rand';
 import { expandDeck, type TestDeck } from '@/lib/game/decks';
 import { CardInspector, type InspectState } from '@/components/ui/CardInspector';
+import { CardPeek } from '@/components/ui/CardPeek';
+import { PeekContext, type PeekApi, type PeekPayload } from '@/components/ui/peek';
+import { useLayoutMode } from '@/components/ui/useLayoutMode';
 import { MatchReport } from '@/components/MatchReport';
 import { ChampionDisplay } from '@/components/game/ChampionDisplay';
 import { PhaseBar } from '@/components/game/PhaseBar';
@@ -90,8 +93,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const [botDelay, setBotDelay] = useState(options?.aiPace !== 'fast');
   const [aiLevel, setAiLevel] = useState<AiLevel>(options?.aiLevel ?? 3);
   const reportedRef = useRef<GameState | null>(null);
-  const [inspect, setInspect] = useState<InspectState | null>(null);
-  const [sovDetails, setSovDetails] = useState<PlayerId | null>(null);
+  const [inspect, setInspectState] = useState<InspectState | null>(null);
+  const [sovDetails, setSovDetailsState] = useState<PlayerId | null>(null);
   const [confirmConcede, setConfirmConcede] = useState(false);
   /** uid of the spell just targeted by a counter (drives the stack's counter animation) */
   const [counteredUid, setCounteredUid] = useState<number | null>(null);
@@ -99,6 +102,33 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const [dragUid, setDragUid] = useState<number | null>(null);
   const [ghosts, setGhosts] = useState<Ghost[]>([]);
   const [floats, setFloats] = useState<FloatNum[]>([]);
+  /** device layout — 'phone-land' arms the compact layout + magnification */
+  const layout = useLayoutMode();
+  const phone = layout === 'phone-land';
+  /** the magnified card held open by a press (iPhone landscape) */
+  const [peekView, setPeekView] = useState<PeekPayload | null>(null);
+  /** one-time coach for the hold-to-magnify gesture */
+  const [peekHintDone, setPeekHintDone] = useState(false);
+
+  // ---------- magnification (phone landscape) ----------
+  // opening the full inspector (long-press) always replaces the transient
+  // magnified view — enforced by these state-wrappers, not in effects.
+  const peekApi: PeekApi = {
+    enabled: phone,
+    open: (payload) => {
+      setPeekView(payload);
+      setPeekHintDone(true); // the first magnification dismisses the gesture coach
+    },
+    close: () => setPeekView(null),
+  };
+  const setInspect = (x: InspectState | null) => {
+    if (x !== null) setPeekView(null);
+    setInspectState(x);
+  };
+  const setSovDetails = (x: PlayerId | null) => {
+    if (x !== null) setPeekView(null);
+    setSovDetailsState(x);
+  };
   const logRef = useRef<HTMLDivElement>(null);
   const [seed] = useState(() => Math.floor(Math.random() * 1_000_000));
   const seedRef = useRef<number>(seed);
@@ -290,8 +320,12 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     setS((prev) => (prev ? applyAction(prev, action) : prev));
   };
 
-
-
+  // the coach also fades itself away after a while
+  useEffect(() => {
+    if (peekHintDone) return;
+    const t = setTimeout(() => setPeekHintDone(true), 12_000);
+    return () => clearTimeout(t);
+  }, [peekHintDone]);
   if (!s) {
     return (
       <div className="h-[100dvh] flex items-center justify-center">
@@ -643,7 +677,11 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   );
 
   return (
-    <div className="game-shell match h-[100dvh] flex flex-col overflow-hidden" style={{ '--cw-xs': '112px' } as React.CSSProperties}>
+    <PeekContext.Provider value={peekApi}>
+    <div
+      className="game-shell match h-[100dvh] flex flex-col overflow-hidden"
+      data-layout={layout}
+    >
       {/* header */}
       <header className="game-header match-head shrink-0">
         <PhaseBar s={s} compact />
@@ -697,7 +735,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         onDrop={dropOnField}
       >
         {/* opponent row */}
-        <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
+        <div className="bf-row flex gap-2 items-stretch flex-1">
           <ChampionDisplay
             s={s}
             player={BOT}
@@ -753,7 +791,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         </div>
 
         {/* player row */}
-        <div className="bf-row flex gap-2 items-stretch flex-1 min-h-[120px]">
+        <div className="bf-row flex gap-2 items-stretch flex-1">
           <ChampionDisplay
             s={s}
             player={HUMAN}
@@ -830,8 +868,10 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
               setArmedUid(null);
               setTargeting(null);
               setDragUid(uid);
+              setPeekView(null); // dragging always ends magnification
             }}
             onCardDragEnd={() => setDragUid(null)}
+            compact={phone}
           />
         </div>
         <div className="divider my-1.5 shrink-0" />
@@ -907,7 +947,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       {/* targeting banner */}
       {targeting ? (
         <div
-          className="fixed top-0 inset-x-0 z-40 py-2 px-4 flex items-center justify-center gap-4 safe-pad"
+          className="targeting-banner fixed top-0 inset-x-0 z-40 py-2 px-4 flex items-center justify-center gap-4 safe-pad"
           style={{ background: 'rgba(10,7,4,0.94)', borderBottom: '1px solid var(--gold-line)' }}
         >
           <span className="text-xs gold display">
@@ -1101,6 +1141,21 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
       {/* card inspection */}
       <CardInspector inspection={inspect} onClose={() => setInspect(null)} />
 
+      {/* hold-to-magnify overlay (phone landscape) */}
+      {peekView ? (
+        <CardPeek s={s} payload={peekView} onClose={() => setPeekView(null)} />
+      ) : null}
+
+      {/* one-time gesture coach for the compact layout — purely informative:
+          pointer-events:none so it can never swallow a press aimed at a card
+          (on the smallest phones it floats over the hand fan); it fades after
+          12s and the first magnification dismisses it immediately. */}
+      {phone && !peekHintDone && !peekView ? (
+        <div className="peek-coach" role="status">
+          Hold any card to magnify it
+        </div>
+      ) : null}
+
       {/* match report */}
       {s.winner !== null ? (
         <MatchReport
@@ -1124,6 +1179,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
         />
       ) : null}
     </div>
+    </PeekContext.Provider>
   );
 }
 

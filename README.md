@@ -17,9 +17,9 @@ abilities are yours for their normal Essence costs.
   eligible Champion**, 20 preconstructed decks (intro + advanced per
   domain, one per color pair)
 - **Essence is the only resource** — no colored mana. Maximum Essence
-  grows with YOUR turn number (1 → 12 across the match) and fully
-  refreshes at the beginning of each of your turns; unspent Essence does
-  not carry over
+  grows with YOUR turn number (1 → 12 across the match, capped by turn 8)
+  and fully refreshes at the beginning of each of your turns; unspent Essence
+  does not carry over
 - **The turn has three phases — Dawn, Battle, Dusk.** Any card playable
   during Dawn may also be played during your Dusk window; Interventions
   are castable in every priority window by both players
@@ -81,9 +81,9 @@ complete 300-card list.
   cards partially match. Neutral/colorless cards are legal in every deck. A
   colorless Sovereign permits only Neutral cards.
 - **Essence is the only resource**. Maximum Essence follows **your own turn
-  number**: 1 (turn 1), 2 (2–3), 3 (4–6), 4 (7–10), 5 (11–15), 6 (16–21),
-  7 (22–28), 8 (29–36), 9 (37–45), 10 (46–55), 11 (56–66), 12 (67+). It
-  refreshes fully at the beginning of each of your turns and unspent Essence
+  number**: 1 (turn 1), 2 (turn 2), 3 (turn 3), then +2 per turn —
+  5 (turn 4), 7 (turn 5), 9 (turn 6), 11 (turn 7), **12 (turn 8+, hard cap)**.
+  It refreshes fully at the beginning of each of your turns and unspent Essence
   does not carry over. Both players progress independently. There are no Echoes.
 - The turn has three phases: **Creation** (the active player casts any card; the
   opponent may cast Miracles) → **Combat** (attackers and blockers are declared;
@@ -108,4 +108,5 @@ Hash-routed app shell (`#/`, `#/play`, `#/decks`, `#/builder/<id>`, `#/settings`
 - **Decks / Deckbuilder:** build around a Sovereign; live legality, curve, type split, interaction count, synergy tags and plan summary; save, duplicate, delete.
 - **Settings:** volumes (stored), motion, effects quality, text size, opponent pace, auto-pass, haptics. Saved to `localStorage`; the game still runs if storage is blocked or corrupted.
 - **Match:** iPad-landscape layout with compact Sovereign plaques, a dedicated portrait arrangement, tap-to-arm / tap-to-play (or Play button), long-press inspect, match menu sheet, condensed result screen.
-- Browser checks: `docs/BROWSER_VERIFICATION.md` (emulated tablets, not physical hardware).
+- **Match on iPhone (landscape):** a dedicated compact layout for phone-class landscape viewports (≤ 480 px tall) — slim header, round-portrait Sovereign plaques, small battlefield cards, a floating spell-stack overlay and a tighter hand fan, all with zero vertical overflow. **Hold-to-magnify**: pressing any card for a moment floats a large readable copy (release to close; keep holding for the full inspector) — hand cards, battlefield creatures, temples/rites, stack spells and Sovereign plaques all support it. A one-time coach chip introduces the gesture.
+- Browser checks: `docs/BROWSER_VERIFICATION.md` (emulated tablets and phones, not physical hardware).

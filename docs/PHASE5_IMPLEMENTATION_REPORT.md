@@ -90,9 +90,9 @@
   `PlayerState`/`PlayerStats`/`GameAction`/`StackItem` carry no Echo fields.
 - **Essence is the only resource** and is colorless. All card costs and
   ability costs are Essence.
-- Maximum Essence follows the player's **own turn number**:
-  turn 1 → 1, 2–3 → 2, 4–6 → 3, 7–10 → 4, 11–15 → 5, 16–21 → 6, 22–28 → 7,
-  29–36 → 8, 37–45 → 9, 46–55 → 10, 56–66 → 11, 67+ → **12** (hard cap).
+- Maximum Essence follows the player's **own turn number** on a fast curve:
+  turn 1 → 1, 2 → 2, 3 → 3, then +2 per own turn — 4 → 5, 5 → 7, 6 → 9,
+  7 → 11, 8+ → **12** (hard cap). Games converge quickly at the top of the curve.
   `maxEssenceForTurn()` in `constants.ts` (data-driven table `ESSENCE_CURVE`).
 - At the beginning of each player's turn their available Essence **refreshes
   fully** to their current maximum; **unspent Essence does not carry over**.

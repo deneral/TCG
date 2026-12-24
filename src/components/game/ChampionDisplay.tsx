@@ -44,7 +44,12 @@ export function ChampionDisplay({
   const theme = DOMAIN_THEMES[def.domain];
   const health = Math.max(0, p.health);
   const colors = colorsOfCard(def);
-  const interaction = useCardInteraction({ onTap: onClick, onLongPress: onInspect });
+  const interaction = useCardInteraction({
+    onTap: onClick,
+    onLongPress: onInspect,
+    // holding the plaque magnifies the Champion card itself
+    peek: () => ({ def, championOf: player as 0 | 1 }),
+  });
   const exhausted = p.champion.exhausted;
 
   const essencePips: React.ReactNode[] = [];
@@ -75,19 +80,23 @@ export function ChampionDisplay({
       onDrop={(e) => onDrop?.(e)}
       {...interaction}
     >
-      {/* the full Champion card — rules text always visible */}
+      {/* the full Champion card — rules text always visible.
+          On the compact phone-landscape layout CSS swaps this slot for
+          the small round portrait (.sov-portrait) below. */}
       <div className="sov-card-slot" aria-label={`${def.name} — Champion card`}>
         <CardView def={def} size="xs" dimmed={exhausted} onInspect={onInspect} />
       </div>
+      <ChampionPortrait domain={def.domain} seedKey={def.id} className="sov-portrait" />
       <div className="sov-main">
-        <div className="flex items-center gap-2 min-w-0">
-          <DomainSigil domain={def.domain} size={16} />
+        <div className="sov-name-row flex items-center gap-2 min-w-0">
+          <DomainSigil domain={def.domain} size={16} className="sov-name-sigil" />
           <span className="display text-sm font-bold truncate" style={{ color: theme.soft }}>
             {def.name.split(',')[0]}
           </span>
           {colors.map((c) => (
             <span
               key={c}
+              className="sov-color-dot"
               title={`${COLOR_META[c].name} color`}
               style={{
                 display: 'inline-block', width: 8, height: 8, borderRadius: '50%',
@@ -97,7 +106,7 @@ export function ChampionDisplay({
             />
           ))}
         </div>
-        <div className="flex items-center gap-2 text-[11px] mt-0.5" style={{ color: 'var(--ink-dim)' }}>
+        <div className="sov-hp-row flex items-center gap-2 text-[11px] mt-0.5" style={{ color: 'var(--ink-dim)' }}>
           <span className="num" aria-label={`${health} of ${CFG.startingHealth} health`}>
             {health}/{CFG.startingHealth} ♥
           </span>
@@ -111,7 +120,7 @@ export function ChampionDisplay({
         <div className="hpbar mt-1">
           <div style={{ width: `${Math.max(0, Math.min(100, (health / CFG.startingHealth) * 100))}%` }} />
         </div>
-        <div className="flex items-center gap-3 mt-1 text-[11px] num">
+        <div className="sov-ess-row flex items-center gap-3 mt-1 text-[11px] num">
           <span className="flex items-center gap-1" title="Essence">
             <span className="pip lit" style={{ width: 7, height: 7 }} />
             {p.essence}/{p.maxEssence}

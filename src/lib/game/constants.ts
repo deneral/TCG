@@ -31,23 +31,19 @@ export const CFG = {
 // PLAYER'S OWN turn number. Refreshed at the beginning of each of
 // that player's turns; unspent Essence does not carry over. Both
 // players progress independently. There are no other resources.
+// Fast curve (games converge quickly): +1, +1, then +2 per own
+// turn until the hard cap — 1, 2, 3, 5, 7, 9, 11, 12 (turn 8+).
 // ------------------------------------------------------------
 
 /** [last turn of the band, maximum Essence in the band] */
 export const ESSENCE_CURVE: readonly [number, number][] = [
   [1, 1],
   [2, 2],
-  [3, 2],
-  [4, 3],
-  [6, 3],
-  [10, 4],
-  [15, 5],
-  [21, 6],
-  [28, 7],
-  [36, 8],
-  [45, 9],
-  [55, 10],
-  [66, 11],
+  [3, 3],
+  [4, 5],
+  [5, 7],
+  [6, 9],
+  [7, 11],
   [Number.POSITIVE_INFINITY, 12],
 ];
 

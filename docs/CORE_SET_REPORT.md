@@ -176,37 +176,49 @@ brief and flavor line for every one of the 300 cards.
 
 Full Champion matrix (level-3 AI both sides, 40 games per pairing,
 **8,400 games**, deterministic seeds — `npm run simulate`, reported in
-`docs/BALANCE_REPORT.md`; multicolor detail in `docs/BALANCE_MULTICOLOR.md`):
+`docs/BALANCE_REPORT.md`; multicolor detail in `docs/BALANCE_MULTICOLOR.md`).
+Re-measured under the **fast Essence curve** (cap 12 by own turn 8), which
+shortened the average match from 23.9 to **19.8 turns** and reshuffled the
+deck band noticeably:
 
-- Zero stalls, zero infinite loops; draws 2-3%.
-- Deck win rates: 12/20 decks inside or near the 40-60% band.
+- Zero stalls, zero infinite loops; draws 3.2%.
+- Deck win rates: 8/20 decks inside or near the 40-60% band — the faster
+  curve compresses late-game value engines and rewards proactive tempo.
 - Champion matrix flags (spec §21) with cause analysis:
-  - **Q Dawnlight Grove ~75%** — the Aurvane Blessing-of-Dawn anthem is a
-    repeatable team pump on the strongest archetype; the same champion led
-    the previous multicolor meta. Deck list already trimmed twice (anthem
-    density cut, defensive bodies added). Needs a champion-ability cost
-    review in a future pass.
-  - **C Wildwood Pack ~70%** — Verdant swarm working as designed (its
-    domain identity is board development); enemy AI blocks only
-    favorably, so wide boards snowball.
-  - **A Cinder Vanguard ~64%** — aggro slightly above target ("agggro
-    viable" band); mostly funded by beating the underperforming control decks.
-  - **R Damned Scribes ~18% / H Starbound Wardens ~34% / M Starlit Legion
-    ~37% / O Rotgarden ~33%** — counter-, discard- and recursion-control
-    decks are systematically under-piloted by the level-3 heuristic AI
-    (it holds reactive cards and cannot exploit hand disruption). Two
-    deck rebuilds and three AI passes (counter threshold 5→4, removal
-    window 3+ attackers, battle-window bounce, spare-Essence discard,
-    cantrip face-burn) already lifted F Court of Silence 15%→56% and
-    S Twilight Court 37%→43%; the rest is AI-skill-side, not card-side.
+  - **D Titanwood ~74%** — growth ramp into discounted titans is the
+    biggest beneficiary of the fast curve: more Essence, sooner, and the
+    level-3 AI cannot punish ramp before the titans land. Top candidate
+    for a cost review in a future pass.
+  - **F Court of Silence ~72%** — attrition control converts the faster
+    resource curve into earlier removal + draw engines; the historical
+    under-pilot problem inverts when every deck reaches its key costs
+    sooner.
+  - **Q Dawnlight Grove ~60%** (down from ~75% under the slow curve) —
+    the Blessing-of-Dawn anthem loses gas as games shorten; now only
+    marginally above the band.
+  - **J Radiant Crusade ~66% / L Ashen Toll ~66%** — proactive midrange
+    pairings riding the same tempo compression.
+  - **I Dawn Bastion ~29% / G Archive Scribes ~34% / R Damned Scribes
+    ~24% / M Starlit Legion ~38% / S Twilight Court ~37% / C Wildwood
+    Pack ~39%** — reactive, defensive and swarm-snowball decks lost the
+    most: the level-3 heuristic AI pilots windows reactively and the
+    faster curve gives it fewer turns to find its footing. The
+    counterplay cards (grave hate, sweepers, Judgment) exist and are
+    tested; closing this gap is AI-skill-side, not card-side.
+  - **A Cinder Vanguard ~51%** (was ~64% under the slow curve) — pure
+    aggro normalizes once everyone hits curve on schedule.
 - AI ladder (5>3 92%, 5>1 100%, monotone levels): `docs/AI_LEVELS.md`.
 
 ## 11. Known balance concerns (accepted)
 
-1. Long average game length (~23 player-turns) — inherited from the
-   preserved Essence progression (1→4 by turn 10, cap 12); intentional,
-   documented, not re-tuned per the directive to preserve the economy.
-2. First-player advantage ~55% (within historical norms).
+1. ~~Long average game length~~ — resolved: the Essence progression was
+   re-tuned to a fast curve (1, 2, 3, then +2 per own turn, cap 12 by own
+   turn 8). Re-measured under the fast curve (`npm run simulate`, 8,400
+   games): average match **19.8 turns** (down from 23.9), 0.0% wins before
+   turn 8, 78.6% after turn 14 — faster, with control still viable late.
+2. First-player advantage ~59% under the fast curve (up from ~56% under
+   the slow curve) — the first mover reaches each curve step first, which
+   is worth watching; the tested levers are documented in the changelog.
 3. The four flagged control decks above — root cause is AI pilot quality;
    higher AI levels (4-5 lookahead) close part of the gap in spot checks.
 4. Neutral Fortunate Bargain (2 Essence → 1 temporary Essence) is

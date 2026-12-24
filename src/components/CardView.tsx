@@ -12,8 +12,8 @@ import { useCardInteraction } from './ui/useCardInteraction';
 // CardView, PermView) on top of the new collectible frame system.
 // ============================================================
 
-export function DomainSigil({ domain, size = 16 }: { domain: string; size?: number }) {
-  const cls = `sigil-${domain}`;
+export function DomainSigil({ domain, size = 16, className }: { domain: string; size?: number; className?: string }) {
+  const cls = className ? `sigil-${domain} ${className}` : `sigil-${domain}`;
   if (domain === 'flame') {
     return (
       <svg className={cls} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
@@ -130,6 +130,8 @@ export function CardView({
   const interaction = useCardInteraction({
     onTap: onClick,
     onLongPress: onInspect,
+    // hold-to-magnify works wherever a PeekContext is armed (match, phone-landscape)
+    peek: () => ({ def }),
     disabled: false, // inspection is always available, tap no-ops if not playable
   });
   return (
@@ -179,13 +181,14 @@ export function PermView({
   const e = eff(s, perm);
   const dmg = perm.markedDamage;
   const isToken = perm.cardId.startsWith('TKN-');
+  // merged live definition: effective stats + granted keywords shown on the battlefield
+  const liveDef: CardDef = { ...view, keywords: e.kws, atk: e.atk, hp: e.hp };
   const interaction = useCardInteraction({
     onTap: onClick,
     onLongPress: onInspect,
+    // magnify shows the LIVE permanent (effective stats, damage, counters)
+    peek: () => ({ def: liveDef, perm }),
   });
-
-  // merged live definition: effective stats + granted keywords shown on the battlefield
-  const liveDef: CardDef = { ...view, keywords: e.kws, atk: e.atk, hp: e.hp };
 
   const stateChips: React.ReactNode[] = [];
   if (label) {

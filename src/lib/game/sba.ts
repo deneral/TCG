@@ -1,5 +1,5 @@
 import type { Effect, GameState, Perm, StackItem } from './types';
-import { eff, getPerm, destroyPerm, checkDefeat, log } from './core';
+import { eff, destroyPerm, checkDefeat, log } from './core';
 import { getCard } from './registry';
 import { runEffects } from './effects';
 

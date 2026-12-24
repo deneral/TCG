@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { contentErrors, validateRegistryOnce, ALL_CARDS, CHAMPION_CANDIDATES, DOMAINS, EXPANSIONS, TOKEN_CARDS, CARD_MAP, PRIMARY_DOMAINS } from '../registry';
-import { colorsOfCard } from '../colors';
 import { COLOR_IDS } from '../types';
 
 // ============================================================

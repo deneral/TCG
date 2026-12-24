@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ALL_CARDS, CARD_MAP, TOKEN_CARDS, CHAMPION_CANDIDATES, DOMAINS, TYPE_LABEL, contentErrors, validateRegistryOnce } from '../registry';
 import { PRIMARY_DOMAINS } from '../registry';
 import { colorsOfCard } from '../colors';
-import type { CardType, ColorId } from '../types';
+import type { ColorId } from '../types';
 
 // ============================================================
 // The Five Realms core set — structural acceptance criteria.

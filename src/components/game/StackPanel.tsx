@@ -81,6 +81,8 @@ function StackSlot({
       else onInspectItem?.(item);
     },
     onLongPress: () => onInspectItem?.(item),
+    // spells on the stack magnify while you decide whether to respond
+    peek: () => (spellDef ? { def: spellDef } : null),
   });
 
   const offset = slot > 0 ? `margin-left: -${OVERLAP}px;` : '';

@@ -165,11 +165,14 @@ test('balance', () => {
   }
   out += `\n`;
 
+  const deckRate = (id: string) => {
+    const agg = deckAgg.get(id);
+    return agg ? `${pct(agg.wins, agg.games)}` : '—';
+  };
   out += `## Known tuning targets\n\n`;
-  out += `See docs/BALANCE_CHANGELOG.md for every change made with evidence. Current focus areas (seed-50000 level-3 sample):\n`;
-  out += `- Dawnlight Grove (Q) sits above the band (~73%) while Court of Silence (F) and Damned Scribes (R) sit far below (~15% / ~19%): the attrition and discard archetypes are the hardest for the level-3 heuristic pilot; the designed counterplay (grave hate, Judgment) exists and functions but is low-volume.\n`;
-  out += `- Starbound Wardens (H) sits below the band (~23%): the tempo-control archetype underperforms at level 3; the AI-level report shows higher skill levels playing measurably better.\n`;
-  out += `- First-player advantage (~56% at the current sample) is measured every run; the tested levers are documented in the changelog.\n`;
+  out += `See docs/BALANCE_CHANGELOG.md for every change made with evidence. Current focus areas (this run's level-3 sample, measured under the fast Essence curve — cap 12 by own turn 8; average match ${(turnSum / totalGames).toFixed(1)} turns):\n`;
+  out += `- The compressed resource curve rewards proactive tempo: Titanwood (D) ${deckRate('D')} and Court of Silence (F) ${deckRate('F')} ride the faster Essence schedule, while reactive archetypes — Dawn Bastion (I) ${deckRate('I')}, Archive Scribes (G) ${deckRate('G')}, Damned Scribes (R) ${deckRate('R')} — and the Wildwood swarm (C) ${deckRate('C')} lose operating room they had under the slow curve. Root cause is level-3 AI piloting, not the cards: the designed counterplay (grave hate, Judgment, sweepers) exists, is tested, and higher AI levels close part of the gap.\n`;
+  out += `- First-player advantage ${pct(starterWins, decided)} at the current sample — the starter reaches each Essence step first under the fast curve; measured every run, and the tested levers are documented in the changelog.\n`;
   out += `\n_All ${ALL_CARDS.length} cards are individually covered by the automated test suites; every creature is an eligible Champion (${CHAMPION_COUNT} creatures; the 20 designed deck leaders are exercised in play). See CARD_COVERAGE.md._\n`;
 
   mkdirSync('docs', { recursive: true });

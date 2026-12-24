@@ -40,13 +40,13 @@ export function CardInspector({
       aria-label={`Inspect ${def.name}`}
     >
       <div
-        className="max-w-[820px] w-full max-h-full overflow-y-auto flex items-start justify-center gap-6 flex-col md:flex-row"
+        className="inspect-body max-w-[820px] w-full max-h-full overflow-y-auto flex items-start justify-center gap-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex-1 min-w-0 flex justify-center md:justify-end" style={{ maxWidth: 320 }}>
+        <div className="inspect-card-slot flex-1 min-w-0 flex justify-center md:justify-end" style={{ maxWidth: 320 }}>
           <CardFrame def={def} size="lg" showFlavor />
         </div>
-        <div className="flex-1 min-w-0 panel p-5">
+        <div className="inspect-panel flex-1 min-w-0 panel p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="display text-xl gold-bright leading-tight">{def.name}</div>
@@ -78,7 +78,7 @@ export function CardInspector({
           </div>
 
           <div
-            className="mt-4 p-4 rounded-lg text-sm leading-relaxed"
+            className="inspect-rules mt-4 p-4 rounded-lg text-sm leading-relaxed"
             style={{
               background: 'linear-gradient(175deg, rgba(233,220,190,0.94), rgba(210,195,160,0.92))',
               color: '#241c0e',

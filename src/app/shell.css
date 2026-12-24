@@ -156,6 +156,38 @@ html { font-size: calc(100% * var(--text-scale, 1)); }
   .builder-filters { top: 64px; }
 }
 
+/* ---------- compact phone landscape (iPhone-class: wide but short) ---------- */
+@media (orientation: landscape) and (max-height: 480px) {
+  .screen-head { min-height: 44px; padding: calc(env(safe-area-inset-top) + 3px) 14px 3px; }
+  .screen-head .screen-title .display { font-size: 16px; }
+  .screen-head .screen-sub { font-size: 10px; }
+  .screen-body { padding: 10px 14px; }
+  .btn { min-height: 38px; }
+  .btn-sm { min-height: 32px; }
+  .seg { min-height: 36px; padding: 0 12px; font-size: 13px; }
+  .toggle { min-height: 36px; min-width: 76px; font-size: 13px; }
+  .menu { grid-template-columns: 1.1fr 1fr; gap: 14px;
+    padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 26px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 26px); }
+  .menu-logo { font-size: clamp(24px, 4.2vw, 38px); }
+  .menu-tag { font-size: 12px; }
+  .menu-stat { margin-top: 10px; font-size: 11px; }
+  .menu-list { gap: 6px; max-width: 400px; }
+  .menu-btn { min-height: 46px; padding: 5px 14px; border-radius: 9px; }
+  .menu-btn-label { font-size: 16px; }
+  .menu-btn-sub { font-size: 10.5px; }
+  .menu-lab { min-height: 32px; font-size: 11px; }
+  .play-h { font-size: 15px; margin-bottom: 8px; }
+  .play-col { padding: 10px; }
+  .set-row { min-height: 44px; }
+  .builder-filters { top: 50px; padding-bottom: 6px; }
+  .builder-deck { top: 54px; max-height: calc(100dvh - 70px); padding: 10px; }
+  .search { min-height: 36px; font-size: 14px; }
+  .chip-btn { min-height: 32px; padding: 0 11px; font-size: 12px; }
+  .step { width: 38px; height: 38px; font-size: 19px; }
+  .modal-card { padding: 12px; }
+  .modal { padding: 10px; }
+}
+
 /* compact deck tiles inside the Play lists keep both columns short enough for an iPad screen */
 .play-col .deck-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .play-col .deck-card-art { height: 44px; }

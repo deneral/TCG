@@ -48,7 +48,12 @@ export function CreatureSlot({
 }: PermSlotProps) {
   const view = getCard(perm.cardId);
   const e = eff(s, perm);
-  const interaction = useCardInteraction({ onTap: onClick, onLongPress: onInspect ? () => onInspect(view, perm) : undefined });
+  const interaction = useCardInteraction({
+    onTap: onClick,
+    onLongPress: onInspect ? () => onInspect(view, perm) : undefined,
+    // hold-to-magnify: the live card with effective stats and state
+    peek: () => ({ def: view, perm }),
+  });
   const liveDef: CardDef = { ...view, keywords: e.kws, atk: e.atk, hp: e.hp };
   const isToken = perm.cardId.startsWith('TKN-');
   const tint = FRAME_TINTS[view.domain];
@@ -150,7 +155,12 @@ export function NoncreatureSlot({
   void s;
   const view = getCard(perm.cardId);
   const theme = DOMAIN_THEMES[view.domain];
-  const interaction = useCardInteraction({ onTap: onClick, onLongPress: onInspect ? () => onInspect(view, perm) : undefined });
+  const interaction = useCardInteraction({
+    onTap: onClick,
+    onLongPress: onInspect ? () => onInspect(view, perm) : undefined,
+    // temples and rites magnify too — the wafer is tiny on a phone
+    peek: () => ({ def: view, perm }),
+  });
   return (
     <div
       ref={cardRef}
@@ -215,7 +225,7 @@ export function BattlefieldZone({
 
   return (
     <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-      <div className="flex items-end gap-2 flex-wrap min-h-[100px]">
+      <div className="bf-creatures flex items-end gap-2 flex-wrap">
         {creatures.map((perm) => (
           <CreatureSlot
             key={perm.uid}
@@ -226,7 +236,7 @@ export function BattlefieldZone({
           />
         ))}
         {creatures.length === 0 && noncreatures.length === 0 ? (
-          <span className="text-[11px] italic px-2" style={{ color: 'var(--ink-faint)' }}>
+          <span className="bf-empty-hint text-[11px] italic px-2" style={{ color: 'var(--ink-faint)' }}>
             — no forces on this field —
           </span>
         ) : null}

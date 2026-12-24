@@ -205,11 +205,11 @@ describe('Essence economy (independent per player)', () => {
     let s = makeGame();
     expect(s.players[0].maxEssence).toBe(1); // first turn already begun
     expect(s.players[1].maxEssence).toBe(1); // pre-first-turn allowance
-    s = skipToTurn(s, 8); // global turn 8 = each player's 4th own turn
-    expect(s.players[0].maxEssence).toBe(3);
-    expect(s.players[1].maxEssence).toBe(3);
-    s = skipToTurn(s, 21); // player 0's 11th Dawn = table turn 11 → 5
+    s = skipToTurn(s, 8); // global turn 8 = each player's 4th own turn → 5
     expect(s.players[0].maxEssence).toBe(5);
+    expect(s.players[1].maxEssence).toBe(5);
+    s = skipToTurn(s, 21); // player 0's 11th Dawn → capped at 12
+    expect(s.players[0].maxEssence).toBe(12);
     // no carryover: spend everything, next own turn is a full refill
     s = skipToTurn(s, 22);
     s.players[0].essence = 0;
@@ -217,11 +217,11 @@ describe('Essence economy (independent per player)', () => {
     expect(s.players[0].essence).toBe(s.players[0].maxEssence);
   });
 
-  it('matches the Essence table exactly (max 12, turn 67+ capped)', () => {
+  it('matches the fast Essence table exactly (max 12, turn 8+ capped)', () => {
+    // 1, 2, 3 then +2 per turn: 5, 7, 9, 11, 12 (capped)
     const table: [number, number][] = [
-      [1, 1], [2, 2], [3, 2], [4, 3], [5, 3], [6, 3], [7, 4], [10, 4],
-      [11, 5], [15, 5], [16, 6], [21, 6], [22, 7], [28, 7], [29, 8], [36, 8],
-      [37, 9], [45, 9], [46, 10], [55, 10], [56, 11], [66, 11], [67, 12], [120, 12],
+      [1, 1], [2, 2], [3, 3], [4, 5], [5, 7], [6, 9], [7, 11],
+      [8, 12], [10, 12], [30, 12], [120, 12],
     ];
     for (const [turn, want] of table) expect(maxEssenceForTurn(turn)).toBe(want);
     expect(CFG.maxEssence).toBe(12);

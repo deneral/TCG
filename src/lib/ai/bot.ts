@@ -28,6 +28,11 @@ export function botAction(s0: GameState): GameAction {
       return { t: 'blockers', blocks: botBlockers(s, me) };
     case 'discard-dusk':
       return { t: 'discard-dusk', cardUids: botDiscardUids(s, me) };
+    case 'discard':
+      // "discard a card" — the bot's own choice (safety net: the engine
+      // auto-resolves bot discards at effect time; this covers any queued
+      // window the bot still happens to receive)
+      return { t: 'discard-choice', cardUids: botDiscardUids(s, me, p.n ?? 1) };
     case 'mulligan':
       return { t: 'mulligan', player: me, take: botMulliganTake(s, me) };
     case 'priority':
@@ -327,6 +332,35 @@ function botSpareSpell(s: GameState, me: PlayerId): GameAction | null {
       }
       continue;
     }
+    // Essence rituals & permanent ramp: fuel the rest of the turn
+    if (
+      !spec &&
+      effs.some((e) => e.t === 'essence' || e.t === 'essenceRamp') &&
+      !effs.some((e) => e.t === 'sacrifice' || e.t === 'damage' || e.t === 'damageChampion')
+    ) {
+      const ramps = effs.some((e) => e.t === 'essenceRamp');
+      const gain = effs.reduce((n, e) => n + (e.t === 'essence' ? e.n : 0), 0);
+      const draws = effs.reduce((n, e) => n + (e.t === 'draw' ? e.n : 0), 0);
+      if (ramps && p.maxEssence < CFG.maxEssence) {
+        // permanent growth is worth a real card
+        options.push({ score: 4.5, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
+        continue;
+      }
+      if (gain - def.essence > 0 || draws > 0) {
+        // net-positive ritual (or one that replaces itself): best when the
+        // surge funds a follow-up play this very turn
+        const after = p.essence - def.essence + gain;
+        const fuel = p.hand.some(
+          (other) =>
+            other.uid !== c.uid &&
+            getCard(other.cardId).essence > p.essence - def.essence &&
+            getCard(other.cardId).essence <= after &&
+            getCard(other.cardId).type !== 'intervention',
+        );
+        options.push({ score: fuel ? 3.2 : 1.4, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
+        continue;
+      }
+    }
     // single draw
     if (!spec && effs.length === 1 && effs[0].t === 'draw' && effs[0].n === 1 && p.hand.length <= 5) {
       options.push({ score: 2, action: { t: 'playCard', cardUid: c.uid, targetUids: [] } });
@@ -368,7 +402,7 @@ function botAbility(s: GameState, me: PlayerId): GameAction | null {
       // draw / heal / token engines: use them with spare Essence
       if (
         ab.effects.length > 0 &&
-        ab.effects.every((e) => e.t === 'draw' || e.t === 'discardWorst' || e.t === 'heal' || e.t === 'token' || e.t === 'discardRandom')
+        ab.effects.every((e) => e.t === 'draw' || e.t === 'discardWorst' || e.t === 'discardChoice' || e.t === 'heal' || e.t === 'token' || e.t === 'discardRandom')
       ) {
         const spare = s.players[me].essence >= (ab.essence ?? 0) + 2 || s.players[me].hand.length <= 1;
         if (spare && !ab.effects.some((e) => e.t === 'discardRandom')) {
@@ -426,8 +460,13 @@ function championAbilityUseful(s: GameState, me: PlayerId, ab: ActivatedSpec): b
       case 'discardRandom':
         if (e.who === 'opp') return s.players[other(me)].hand.length > 0;
         return false;
+      case 'discardChoice':
+        // own loot: fine when the hand is not about to be emptied
+        return p.hand.length >= 2;
       case 'essence':
         return true;
+      case 'essenceRamp':
+        return p.maxEssence < 12; // wasted at the hard cap
       default:
         break;
     }
@@ -745,14 +784,14 @@ function botBlockers(s: GameState, me: PlayerId): { blockerUid: number; attacker
 // Dusk discard (hand limit)
 // ------------------------------------------------------------
 
-function botDiscardUids(s: GameState, me: PlayerId): number[] {
+function botDiscardUids(s: GameState, me: PlayerId, n?: number): number[] {
   const p = s.players[me];
-  const excess = p.hand.length - CFG.handLimit;
+  const count = n ?? p.hand.length - CFG.handLimit;
   const sorted = [...p.hand].sort((a, b) => {
     const da = getCard(a.cardId);
     const db = getCard(b.cardId);
     return db.essence - da.essence || (da.type === 'creature' ? 1 : 0) - (db.type === 'creature' ? 1 : 0);
   });
   void s;
-  return sorted.slice(0, Math.max(0, excess)).map((c) => c.uid);
+  return sorted.slice(0, Math.max(0, count)).map((c) => c.uid);
 }

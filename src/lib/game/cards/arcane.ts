@@ -15,7 +15,7 @@ const { C, T: TP, S, R } = cardFactory('arcane');
 
 const loot: Effect[] = [
   { t: 'draw', n: 1, who: 'self' },
-  { t: 'discardWorst', n: 1 },
+  { t: 'discardChoice', n: 1, who: 'self' },
 ];
 
 export const ARCANE_CARDS: CardDef[] = [
@@ -41,9 +41,12 @@ export const ARCANE_CARDS: CardDef[] = [
     subtypes: ['Mortal', 'Wizard'],
     triggers: [{ event: 'summoned', effects: [...loot], text: 'When summoned, draw a card, then discard a card.' }],
   }),
-  C('ARC-C007', 'Riftwalker', 3, 2, 3, 'common', 'When summoned, gain 1 temporary Essence.', {
+  C('ARC-C007', 'Riftwalker', 3, 2, 3, 'uncommon', 'When summoned, gain 1 temporary Essence. Once per turn, when you cast an Intervention, gain 1 temporary Essence.', {
     subtypes: ['Mortal', 'Wizard'],
-    triggers: [{ event: 'summoned', effects: [{ t: 'essence', n: 1, temp: true }], text: 'When summoned, gain 1 temporary Essence.' }],
+    triggers: [
+      { event: 'summoned', effects: [{ t: 'essence', n: 1, temp: true }], text: 'When summoned, gain 1 temporary Essence.' },
+      { event: 'interventionCast', oncePerTurn: true, effects: [{ t: 'essence', n: 1, temp: true }], text: 'Once per turn, when you cast an Intervention, gain 1 temporary Essence.' },
+    ],
   }),
   C('ARC-C008', 'Fatespinner', 3, 2, 3, 'uncommon', 'When summoned, draw a card. At your Dawn, gain 1 temporary Essence.', {
     subtypes: ['Spirit'],
@@ -135,7 +138,7 @@ export const ARCANE_CARDS: CardDef[] = [
   S('ARC-S001', 'Glimpse Beyond', 1, 'uncommon', 'Draw two cards, then discard a card.', {
     effects: [
       { t: 'draw', n: 2, who: 'self' },
-      { t: 'discardWorst', n: 1 },
+      { t: 'discardChoice', n: 1, who: 'self' },
     ],
   }),
   S('ARC-S002', 'Refute the Void', 2, 'common', 'Counter target Intervention.', {
@@ -159,8 +162,11 @@ export const ARCANE_CARDS: CardDef[] = [
   S('ARC-S007', 'Void Catalogue', 2, 'uncommon', 'Exile up to 2 creature cards from the opposing player\u2019s Graveyard.', {
     effects: [{ t: 'exileGraveyard', n: 2, who: 'opp' }],
   }),
-  S('ARC-S008', 'Arcane Reversal', 3, 'uncommon', 'Counter target Intervention.', {
-    effects: [{ t: 'counter' }],
+  S('ARC-S008', 'Arcane Reversal', 3, 'uncommon', 'Counter target Intervention. Draw a card.', {
+    effects: [
+      { t: 'counter' },
+      { t: 'draw', n: 1, who: 'self' },
+    ],
   }),
   S('ARC-S009', 'Temporal Snare', 3, 'uncommon', 'Exhaust target creature. It does not ready during its controller\u2019s next Dawn.', {
     effects: [{ t: 'exhaust', target: T.anyCreature() }],
@@ -168,19 +174,23 @@ export const ARCANE_CARDS: CardDef[] = [
   S('ARC-S010', 'Celestial Wisdom', 5, 'uncommon', 'Draw 3 cards.', {
     effects: [{ t: 'draw', n: 3, who: 'self' }],
   }),
-  S('ARC-S011', 'Conclave Decree', 4, 'rare', 'Counter target Intervention.', {
-    effects: [{ t: 'counter' }],
-  }),
-  S('ARC-S012', 'Dispel the Unseen', 4, 'rare', 'Counter target Intervention. Draw a card.', {
+  S('ARC-S011', 'Conclave Decree', 4, 'rare', 'Counter target Intervention. Gain 2 temporary Essence.', {
     effects: [
       { t: 'counter' },
-      { t: 'draw', n: 1, who: 'self' },
+      { t: 'essence', n: 2, temp: true },
     ],
   }),
-  S('ARC-S013', 'Thought Spiral', 4, 'rare', 'Draw three cards, then discard a card.', {
+  S('ARC-S012', 'Dispel the Unseen', 4, 'rare', 'Counter target Intervention. Draw two cards.', {
+    effects: [
+      { t: 'counter' },
+      { t: 'draw', n: 2, who: 'self' },
+    ],
+  }),
+  S('ARC-S013', 'Thought Spiral', 4, 'rare', 'Draw three cards, then discard a card. Gain 2 temporary Essence.', {
     effects: [
       { t: 'draw', n: 3, who: 'self' },
-      { t: 'discardWorst', n: 1 },
+      { t: 'discardChoice', n: 1, who: 'self' },
+      { t: 'essence', n: 2, temp: true },
     ],
   }),
 

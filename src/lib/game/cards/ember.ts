@@ -56,8 +56,9 @@ export const EMBER_CARDS: CardDef[] = [
     kw: [K.haste()],
     triggers: [{ event: 'summoned', effects: [{ t: 'damageChampion', n: 2, who: 'opp' }], text: 'When summoned, deal 2 damage to the opposing Champion.' }],
   }),
-  C('EMB-C019', 'Warlord of the Crimson Host', 6, 5, 5, 'rare', 'When this creature attacks, your other creatures get +1 Attack until Dusk.', {
+  C('EMB-C019', 'Warlord of the Crimson Host', 6, 5, 5, 'rare', 'Haste. When this creature attacks, your other creatures get +1 Attack until Dusk.', {
     subtypes: ['Mortal', 'Champion'],
+    kw: [K.haste()],
     triggers: [{ event: 'attacked', effects: [{ t: 'buffOwn', atk: 1, dur: 'dusk' }], text: 'When this creature attacks, your other creatures get +1 Attack until Dusk.' }],
   }),
   C('EMB-C020', 'Dragon of the Ashen Peaks', 7, 6, 5, 'rare', 'Flying. Haste.', { subtypes: ['Dragon'], kw: [K.flying(), K.haste()] }),
@@ -112,8 +113,11 @@ export const EMBER_CARDS: CardDef[] = [
   S('EMB-S003', 'Last Ember', 2, 'common', 'Target creature gets +3 Attack until Dusk.', {
     effects: [{ t: 'buff', atk: 3, target: T.anyCreature(), dur: 'dusk' }],
   }),
-  S('EMB-S004', 'Ashen Retribution', 2, 'uncommon', 'Deal 3 damage to target creature or Champion.', {
-    effects: [{ t: 'damage', n: 3, target: T.creatureOrChampion() }],
+  S('EMB-S004', 'Ashen Retribution', 2, 'uncommon', 'Deal 2 damage to target creature or Champion. If it is a creature, it cannot block until Dusk.', {
+    effects: [
+      { t: 'damage', n: 2, target: T.creatureOrChampion() },
+      { t: 'grantKw', kw: [K.cannotBlock()], target: T.anyCreature(), dur: 'dusk' },
+    ],
   }),
   S('EMB-S005', 'Cinder Storm', 3, 'common', 'Deal 1 damage to all creatures.', {
     effects: [{ t: 'damageAllCreatures', n: 1, who: 'all' }],

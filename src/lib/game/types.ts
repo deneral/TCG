@@ -158,7 +158,9 @@ export type Effect =
   | { t: 'sacrifice'; target: TargetSpec }
   | { t: 'draw'; n: number; who: 'self' | 'opp' }
   | { t: 'discardRandom'; n: number; who: 'self' | 'opp' }
-  | { t: 'discardWorst'; n: number } // discard the n most expensive cards from own hand
+  | { t: 'discardChoice'; n: number; who: 'self' | 'opp' } // "discard a card" — the discarding player chooses (AI/sims auto-pick)
+  | { t: 'discardWorst'; n: number } // legacy auto-discard (highest Essence cost) — kept for compat
+  | { t: 'essenceRamp'; n: number } // permanently raise maximum Essence (hard cap 12)
   | { t: 'heal'; n: number; who: 'self' | 'opp' }
   | { t: 'token'; n: number; atk: number; hp: number; subtypes: string[]; kw?: Keyword[]; name: string; token?: string }
   | { t: 'essence'; n: number; temp: boolean }
@@ -422,10 +424,12 @@ export interface LogEntry {
 
 /** Pending decision the engine waits for. */
 export interface Pending {
-  kind: 'priority' | 'attackers' | 'blockers' | 'discard-dusk' | 'mulligan';
+  kind: 'priority' | 'attackers' | 'blockers' | 'discard-dusk' | 'discard' | 'mulligan';
   player: PlayerId;
   prompt: string;
   cardUids?: number[];
+  /** discard: how many cards the player must choose */
+  n?: number;
   /** mulligan: the Health cost of taking another redraw */
   mulliganCost?: number;
 }
@@ -460,6 +464,9 @@ export interface PlayerState {
   health: number;
   /** number of own turns taken — maximum Essence = ESSENCE_CURVE(dawns) */
   dawns: number;
+  /** permanent Essence ramp: raises the curve maximum by this much
+   * (Roots of the World and friends); the hard cap CFG.maxEssence still applies */
+  essenceBonus: number;
   maxEssence: number;
   essence: number;
   tempEssence: number;
@@ -489,6 +496,9 @@ export interface GameState {
   rngSeed: number;
   uidCounter: number;
   pending: Pending | null;
+  /** queued "discard a card of your choice" decisions opened after the
+   * current stack item finishes resolving (interactive games only) */
+  discardQueue: { player: PlayerId; n: number; source: string }[];
   priority: PlayerId | null;
   winner: PlayerId | 'draw' | null;
   stats: MatchReport;
@@ -529,6 +539,7 @@ export type GameAction =
   | { t: 'attackers'; attacks: BattleAssignment[] }
   | { t: 'blockers'; blocks: { blockerUid: number; attackerUid: number }[] }
   | { t: 'discard-dusk'; cardUids: number[] }
+  | { t: 'discard-choice'; cardUids: number[] } // answer to a pending 'discard' window
   | { t: 'mulligan'; player: PlayerId; take: boolean }
   | { t: 'proceed' };
 

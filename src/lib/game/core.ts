@@ -10,7 +10,7 @@ import type {
   TriggerSpec,
   TargetSpec,
 } from './types';
-import { CFG } from './constants';
+import { CFG, maxEssenceForTurn } from './constants';
 import { getCard, CARD_MAP } from './registry';
 import { nextRand } from './rng';
 
@@ -166,6 +166,31 @@ export function gainEssence(s: GameState, player: PlayerId, n: number, temp: boo
   p.essence += n;
   if (temp) p.tempEssence += n;
   log(s, `${sName(s, player)} gains ${n} ${temp ? 'temporary ' : ''}Essence.`, 'effect', player);
+}
+
+/** The player's current maximum Essence: curve + permanent ramp, hard-capped. */
+export function effectiveMaxEssence(p: PlayerState): number {
+  return Math.min(CFG.maxEssence, maxEssenceForTurn(p.dawns) + p.essenceBonus);
+}
+
+/** Permanent Essence ramp (Roots of the World & friends): raises the
+ * player's maximum Essence by n forever (still capped at CFG.maxEssence)
+ * and tops up the same amount this turn. */
+export function applyEssenceRamp(s: GameState, player: PlayerId, n: number): void {
+  const p = s.players[player];
+  p.essenceBonus += n;
+  const oldMax = p.maxEssence;
+  // monotonic: never lowers an (artificial or future) higher maximum
+  p.maxEssence = Math.max(p.maxEssence, effectiveMaxEssence(p));
+  const base = p.essence - p.tempEssence; // permanent portion of current Essence
+  const add = Math.max(0, Math.min(p.maxEssence - base, n));
+  if (add > 0) p.essence += add;
+  log(
+    s,
+    `${sName(s, player)}'s maximum Essence increases to ${p.maxEssence}${p.maxEssence === oldMax ? ' (already at the cap)' : ` (was ${oldMax})`}.`,
+    'effect',
+    player,
+  );
 }
 
 export function healChampion(s: GameState, player: PlayerId, n: number): void {
@@ -486,6 +511,7 @@ export function emptyPlayerState(
     maxEssence: CFG.startingEssence, // Essence available before the first turn
     essence: CFG.startingEssence,
     tempEssence: 0,
+    essenceBonus: 0,
     deck,
     hand: [],
     graveyard: [],

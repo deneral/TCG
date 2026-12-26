@@ -107,6 +107,7 @@ describe('regression tests (suite J)', () => {
     // Root cause: targetPerms did not handle the 'chosen-creature-or-champion'
     // kind, so the creature half of the effect resolved to nothing.
     // Fix: added to the resolution switch in effects.ts.
+    // (2026-07 rework: 2 damage + "that creature cannot block until Dusk".)
     const s = game();
     const victim = createPermFromId(s, 'TKN-FORGED', 1, 1, 'effect');
     victim.baseAtk = 3;
@@ -118,7 +119,8 @@ describe('regression tests (suite J)', () => {
     out = applyAction(out, { t: 'pass' });
     out = applyAction(out, { t: 'pass' });
     const after = out.battlefield.find((p) => p.uid === victim.uid);
-    expect(after && after.markedDamage).toBe(3); // 3 damage marked on the creature
+    expect(after && after.markedDamage).toBe(2); // 2 damage marked on the creature
+    expect(after && after.buffs.some((b) => b.grantKw.some((k) => k.id === 'cannotBlock'))).toBe(true);
   });
 
   it('BUG-2026-07: Wildseed Nurturer triggered on its own summon ("another creature" semantics)', () => {

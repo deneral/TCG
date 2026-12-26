@@ -72,9 +72,9 @@ export const UMBRAL_CARDS: CardDef[] = [
     subtypes: ['Undead', 'Soldier'],
     triggers: [{ event: 'summoned', effects: [{ t: 'destroy', target: T.damagedCreature() }], text: 'When summoned, destroy a damaged Creature.' }],
   }),
-  C('UMB-C017', 'Tomb Colossus', 6, 6, 7, 'rare', 'When summoned, return a creature costing 2 or less Essence from your Graveyard to your hand.', {
+  C('UMB-C017', 'Tomb Colossus', 6, 6, 7, 'rare', 'When summoned, return a creature costing 3 or less Essence from your Graveyard to your hand.', {
     subtypes: ['Undead', 'Construct'],
-    triggers: [{ event: 'summoned', effects: [{ t: 'returnFromGraveyard', to: 'hand', maxEssence: 2, pick: 'auto-best' }], text: 'When summoned, return a creature costing 2 or less Essence from your Graveyard to your hand.' }],
+    triggers: [{ event: 'summoned', effects: [{ t: 'returnFromGraveyard', to: 'hand', maxEssence: 3, pick: 'auto-best' }], text: 'When summoned, return a creature costing 3 or less Essence from your Graveyard to your hand.' }],
   }),
   C('UMB-C018', 'Charnel Wyrm', 6, 6, 6, 'rare', 'When this creature destroys another creature in combat, it gets +2/+2 permanently.', {
     subtypes: ['Undead', 'Dragon'],
@@ -111,7 +111,7 @@ export const UMBRAL_CARDS: CardDef[] = [
       costEssence: 1,
       effects: [
         { t: 'draw', n: 1, who: 'self' },
-        { t: 'discardWorst', n: 1 },
+        { t: 'discardChoice', n: 1, who: 'self' },
       ],
       text: 'Once per turn, when your creature dies, you may pay 1 Essence to draw a card, then discard a card.',
     }],

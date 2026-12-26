@@ -397,3 +397,99 @@ mirrors, level-3 AI, fixed seeds).
 - First-player advantage across multicolor rounds: 43.6% (single-identity
   baseline ~61%); draws 0.1%; stalls 0. The single-identity balance matrix was
   regenerated after the change and is byte-identical to the pre-phase report.
+
+## Phase 7 (2026-12-25) — Essence ramp rework, chosen discard, duplicate-effect audit
+
+**Scope**: three playtest directives, engine + card data + UI.
+
+### 1. Ramp cards actually ramp (mechanic rework)
+
+**Problem**: the "ritual" spells were net-negative or net-zero temporary Essence
+and could never accelerate anything:
+`Natural Expansion` 2E → +2 temp (net 0), `Roots of the World` 4E → +3 temp (net −1),
+`Fortunate Bargain` 2E → +1 temp (net −1, strictly harmful). Only creatures with
+summon-refunds (`Elderbark Druid` & co.) and Dawn triggers (`Fatespinner`) worked.
+
+**Changes**
+1. New effect `{ t: 'essenceRamp', n }` — permanently raises the player's maximum
+   Essence by n (curve + bonus, hard cap `CFG.maxEssence` = 12). New player field
+   `essenceBonus`; every Dawn refresh now resolves `effectiveMaxEssence(p)`.
+2. `VRD-S006 Natural Expansion` (2E): +2 temp → **+4 temp** (net +2 ritual).
+3. `VRD-S009 Roots of the World` (4E): +3 temp → **"Your maximum Essence increases
+   by 1 (up to 12). Create a 1/1 Spirit creature."** — the first permanent ramp.
+4. `NEU-S007 Fortunate Bargain` (2E): +1 temp → **+3 temp** (net +1, a step below
+   the Verdant ritual as Neutral demands).
+5. `MUL-VA-S02 Growth Insight` (3E): +2 temp + draw → **+3 temp + draw** (net 0
+   Essence, +1 card).
+6. Every-turn ramp sources: `VRD-C010 Grove Nymph` (3E 1/4) reworked from a
+   summon-refund to **"At your Dawn, gain 1 temporary Essence"**;
+   `VRD-T004 Worldtree Sanctuary` (7E) adds the same Dawn trigger on top of +1/+1
+   (was a pure stat-scaled duplicate of Elderwood Sanctuary);
+   `ARC-C007 Riftwalker` (3E 2/3, common→uncommon) gains **"Once per turn, when you
+   cast an Intervention, gain 1 temporary Essence"** (an Intervention-powered ramp).
+7. AI: `botSpareSpell` now values permanent ramp (score 4.5) and net-positive
+   rituals (fuel-check scored), so the bots actually cast them.
+
+**Ramp design space after the rework** — refunds (Elderbark Druid), per-Dawn
+sources (Grove Nymph, Worldtree, Lorekeeper Treant), burst rituals (Natural
+Expansion, Fortunate Bargain), permanent growth (Roots of the World), and
+spell-synergy engines (Riftwalker).
+
+### 2. "Discard a card" is now a choice; "at random" rolls automatically
+
+**Problem**: every "draw a card, then discard a card" resolved by auto-discarding
+the most expensive card (`discardWorst`) — no player agency, and "at random" and
+"of your choice" were indistinguishable in play.
+
+**Changes**
+1. New effect `{ t: 'discardChoice', n, who }`: the discarding player picks the
+   card(s). In live matches (vsAi + not silent) a new engine pending `kind: 'discard'`
+   opens right after the resolving stack item (before any new response window);
+   the UI reuses the hand-limit picker. AI seats, silent simulations and engine
+   tests auto-resolve with the deterministic worst-card heuristic, so sims stay
+   byte-stable.
+2. All loot cards ("draw a card, then discard a card") now use `discardChoice`:
+   ARC-C002/C006/C011/C013, ARC-S001/S013, ARC-T001, NEU-T002, UMB-T001,
+   MUL-EA-C02/S01, MUL-UA-C01/C02/S01, MUL-VA-C03/S01.
+3. "Discard a card at random" (UMB-C006/C012/C020, UMB-S008, UMB-R002,
+   MUL-UA-S02/R01, MUL-UA-T01) is unchanged: the engine rolls immediately and logs
+   the exact card lost.
+
+### 3. Duplicate-effect audit (same domain, same effect, different cost)
+
+**Rule**: within one domain a pricier card must add a genuinely new effect, not
+just a bigger number of the same one.
+
+| Card | Was | Now |
+| --- | --- | --- |
+| ARC-S008 Arcane Reversal (3E) | "Counter target Intervention" (identical to S002 2E) | Counter + **draw a card** |
+| ARC-S011 Conclave Decree (4E) | same text again | Counter + **gain 2 temporary Essence** |
+| ARC-S012 Dispel the Unseen (4E) | Counter + draw 1 | Counter + **draw two cards** |
+| ARC-S013 Thought Spiral (4E) | draw 3, discard 1 (Glimpse Beyond scaled) | + **gain 2 temporary Essence** |
+| VRD-C008 Grove Shepherd (3E) | identical to Whispering Dryad (2E 2/3) | + **gain 1 temporary Essence** |
+| VRD-T004 Worldtree Sanctuary (7E) | +1/+1 (Elderwood scaled) | + **Dawn Essence trigger** |
+| EMB-S004 Ashen Retribution (2E) | 3 damage (Flameburst scaled) | **2 damage + cannot block until Dusk** |
+| EMB-C019 Warlord of the Crimson Host (6E) | near-duplicate of Furnace Warlord | + **Haste** |
+| RAD-C012 Dawnshield Paladin (4E) | Ward 1 (Aegis Champion clone) | Ward 1 **+ Guard**, 2/6 |
+| RAD-C013 Templar of the Sacred Oath (4E) | heal 2 (Sunfield Healer clone) | + **Guard** |
+| RAD-C015 Dawnbringer Paladin (5E) | Vigilance+Lifelink (Justiciar clone) | + **heal 2 on summon** |
+| UMB-C017 Tomb Colossus (6E) | recursion 2-or-less (Crypt Reaper clone) | recursion **3-or-less** |
+| MUL-VA-C02 Runesap Dryad (2E 1/3) | identical to Elderbark Druid | + **draw a card** |
+
+**Measured outcome** (quick sim, 1,260 games, level-3 AI, fixed seeds):
+avg 20.3 turns, first-player advantage 58.8%, early ends (<8 turns) 0.0%,
+draws 65, stalls 0 — all inside the guardrails the balance suite enforces
+(`npm test`, `npm run quick`).
+
+### Champion keywords — rules clarification (no change)
+
+A Champion's **printed keywords do not transfer** to your creatures: the Champion
+never enters the battlefield, so `Haste` printed on it does nothing while it
+commands. What does transfer from the command zone: (a) the card's **static
+passive** (e.g. Thornmane Alpha's "Your other Beasts get +1 Attack" applies to
+every Beast you control), which is exactly how a keyword would be shared — via a
+`grantKw` static, the pattern EMB-T003 Arena of Endless War ("Your creatures have
+Haste") uses on the battlefield; (b) its **activated abilities** (normal costs,
+timing, once-per-turn); (c) triggers explicitly flagged `championZone: true`.
+Letting any creature's printed keywords ride the Champion zone would make every
+Haste creature a strictly-better Champion pick, so the distinction stays.

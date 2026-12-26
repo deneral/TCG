@@ -199,6 +199,7 @@ function snapshot(s: GameState, player: PlayerId) {
   return {
     health: p.health,
     essence: p.essence,
+    maxEssence: p.maxEssence,
     hand: p.hand.length,
     graveyard: p.graveyard.length,
     creatures: myCreatures(s, player).length,
@@ -233,8 +234,8 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
   // --- generic zone/cost checks ---
   assert(!s.players[0].hand.some((c) => c.uid === f.cardUid), 'card should leave the hand');
   const essenceGain = allEffects(def)
-    .filter((e) => e.t === 'essence')
-    .reduce((n, e) => n + (e.t === 'essence' ? e.n : 0), 0);
+    .filter((e) => e.t === 'essence' || e.t === 'essenceRamp')
+    .reduce((n, e) => n + (e.t === 'essence' || e.t === 'essenceRamp' ? e.n : 0), 0);
   const spent = before.p0.essence - s.players[0].essence;
   assert(
     spent === def.essence - essenceGain || spent === def.essence,
@@ -265,7 +266,7 @@ function playAndResolve(def: CardDef, f: Fixture, targets: ReturnType<typeof pic
   // "return a creature from your Graveyard" both change the final hand size —
   // the draw oracle must account for them
   const selfDiscard = (def.effects ?? [])
-    .filter((e): e is Extract<Effect, { t: 'discardWorst' }> => e.t === 'discardWorst')
+    .filter((e): e is Extract<Effect, { t: 'discardWorst' | 'discardChoice' }> => e.t === 'discardWorst' || e.t === 'discardChoice')
     .reduce((n, e) => n + e.n, 0);
   const selfReturn = (def.effects ?? [])
     .filter((e): e is Extract<Effect, { t: 'returnFromGraveyard' }> => e.t === 'returnFromGraveyard')
@@ -466,8 +467,16 @@ function verifyEffect(
       }
       break;
     }
-    case 'discardWorst': {
+    case 'discardWorst':
+    case 'discardChoice': {
       assert(s.players[0].graveyard.length >= before.p0.graveyard, 'discarded card should hit the Graveyard');
+      break;
+    }
+    case 'essenceRamp': {
+      assert(
+        s.players[0].essenceBonus === e.n && s.players[0].maxEssence >= before.p0.maxEssence,
+        `permanent Essence ramp should raise the maximum by ${e.n}`,
+      );
       break;
     }
     case 'heal': {

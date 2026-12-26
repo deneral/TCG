@@ -40,13 +40,18 @@ export const RADIANT_CARDS: CardDef[] = [
     subtypes: ['Spirit'],
     triggers: [{ event: 'summoned', effects: [{ t: 'buffOwn', hp: 1, dur: 'perm' }], text: 'When summoned, your creatures get +0/+1 permanently.' }],
   }),
-  C('RAD-C012', 'Dawnshield Paladin', 4, 3, 4, 'uncommon', 'Ward 1.', { subtypes: ['Mortal', 'Knight'], kw: [K.ward(1)] }),
-  C('RAD-C013', 'Templar of the Sacred Oath', 4, 2, 5, 'uncommon', 'When summoned, heal 2.', {
+  C('RAD-C012', 'Dawnshield Paladin', 4, 2, 6, 'uncommon', 'Ward 1. Guard.', { subtypes: ['Mortal', 'Knight'], kw: [K.ward(1), K.guard()] }),
+  C('RAD-C013', 'Templar of the Sacred Oath', 4, 2, 5, 'uncommon', 'Guard. When summoned, heal 2.', {
     subtypes: ['Mortal', 'Knight'],
+    kw: [K.guard()],
     triggers: [{ event: 'summoned', effects: [{ t: 'heal', n: 2, who: 'self' }], text: 'When summoned, heal 2.' }],
   }),
   C('RAD-C014', 'Radiant Justiciar', 5, 3, 5, 'uncommon', 'Vigilance, Lifelink.', { subtypes: ['Mortal', 'Knight'], kw: [K.vigilance(), K.lifelink()] }),
-  C('RAD-C015', 'Dawnbringer Paladin', 5, 4, 4, 'rare', 'Vigilance. Lifelink.', { subtypes: ['Mortal', 'Knight'], kw: [K.vigilance(), K.lifelink()] }),
+  C('RAD-C015', 'Dawnbringer Paladin', 5, 4, 4, 'rare', 'Vigilance. Lifelink. When summoned, heal 2.', {
+    subtypes: ['Mortal', 'Knight'],
+    kw: [K.vigilance(), K.lifelink()],
+    triggers: [{ event: 'summoned', effects: [{ t: 'heal', n: 2, who: 'self' }], text: 'When summoned, heal 2.' }],
+  }),
   C('RAD-C016', 'Vanguard of the Order', 5, 4, 5, 'uncommon', 'Guard. Vigilance.', { subtypes: ['Mortal', 'Knight'], kw: [K.guard(), K.vigilance()] }),
   C('RAD-C017', 'Guardian of the Seven Gates', 6, 4, 7, 'uncommon', 'Guard.', { subtypes: ['Mortal', 'Soldier'], kw: [K.guard()] }),
   C('RAD-C018', 'Sunward Avenger', 6, 5, 6, 'rare', 'When this creature blocks, it gets +1 Attack permanently.', {

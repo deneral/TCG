@@ -23,6 +23,7 @@ export function ChampionDisplay({
   aiLevelName,
   onInspect,
   onClick,
+  onOpenGrave,
   targetable,
   bannerRef,
   dropTargettable,
@@ -33,6 +34,8 @@ export function ChampionDisplay({
   aiLevelName?: string;
   onInspect?: () => void;
   onClick?: () => void;
+  /** open this player's Graveyard inspector (available any time, even mid-combat) */
+  onOpenGrave?: (player: PlayerId) => void;
   targetable?: boolean;
   bannerRef?: React.Ref<HTMLDivElement>;
   /** drag & drop: this Champion accepts a dropped creature-or-Champion Intervention */
@@ -127,12 +130,30 @@ export function ChampionDisplay({
             {p.tempEssence > 0 ? <span style={{ color: 'var(--gold)' }}>+{p.tempEssence}</span> : null}
           </span>
         </div>
+        {/* zone strip — always visible, including the compact phone-landscape
+            plaque: every player's hand / deck / Graveyard counts are known at
+            any time, and the Graveyard opens its inspector */}
+        <div className="sov-zone-row flex items-center gap-1.5 mt-1 text-[10px] num">
+          <span title="cards in hand">hand {p.hand.length}</span>
+          <span className="zone-deck" title="cards left in the deck">deck {p.deck.length}</span>
+          <button
+            type="button"
+            className="zone-chip zone-chip-grave"
+            title={`${p.graveyard.length} cards in ${def.name.split(',')[0]}'s Graveyard — tap to inspect`}
+            aria-label={`Inspect ${def.name}'s Graveyard (${p.graveyard.length} cards)`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenGrave?.(player);
+            }}
+          >
+            grave {p.graveyard.length}
+          </button>
+        </div>
       </div>
       <div className="sov-side">
         <div className="pip-row">{essencePips}</div>
-        <div className="text-[10px] num" style={{ color: 'var(--ink-dim)' }}>
-          hand {p.hand.length} · deck {p.deck.length} · grave {p.graveyard.length}
-        </div>
       </div>
     </div>
   );

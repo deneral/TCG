@@ -32,14 +32,14 @@ export const VERDANT_CARDS: CardDef[] = [
   }),
   C('VRD-C006', 'Wildwood Tracker', 2, 2, 2, 'common', 'Reach.', { subtypes: ['Mortal', 'Ranger'], kw: [K.reach()] }),
   C('VRD-C007', 'Mossborn Elk', 2, 3, 2, 'common', '', { subtypes: ['Beast'] }),
-  C('VRD-C008', 'Grove Shepherd', 3, 2, 3, 'common', 'When summoned, create a 1/1 Spirit creature.', {
+  C('VRD-C008', 'Grove Shepherd', 3, 2, 3, 'common', 'When summoned, create a 1/1 Spirit creature and gain 1 temporary Essence.', {
     subtypes: ['Mortal', 'Druid'],
-    triggers: [{ event: 'summoned', effects: [{ ...spiritToken }], text: 'When summoned, create a 1/1 Spirit creature.' }],
+    triggers: [{ event: 'summoned', effects: [{ ...spiritToken }, { t: 'essence', n: 1, temp: true }], text: 'When summoned, create a 1/1 Spirit creature and gain 1 temporary Essence.' }],
   }),
   C('VRD-C009', 'Briarback Bear', 3, 3, 3, 'common', '', { subtypes: ['Beast'] }),
-  C('VRD-C010', 'Grove Nymph', 3, 2, 3, 'common', 'When summoned, gain 1 temporary Essence.', {
+  C('VRD-C010', 'Grove Nymph', 3, 1, 4, 'common', 'At your Dawn, gain 1 temporary Essence.', {
     subtypes: ['Spirit'],
-    triggers: [{ event: 'summoned', effects: [{ t: 'essence', n: 1, temp: true }], text: 'When summoned, gain 1 temporary Essence.' }],
+    triggers: [{ event: 'dawn', effects: [{ t: 'essence', n: 1, temp: true }], text: 'At your Dawn, gain 1 temporary Essence.' }],
   }),
   C('VRD-C011', 'Ironroot Guardian', 4, 3, 5, 'common', 'Guard.', { subtypes: ['Plant'], kw: [K.guard()] }),
   C('VRD-C012', 'Spore Colonist', 4, 2, 2, 'uncommon', 'When summoned, create two 1/1 Spirit creatures.', {
@@ -110,9 +110,10 @@ export const VERDANT_CARDS: CardDef[] = [
       text: 'Once per turn, when you summon a Creature costing 4 or more, create a 1/1 Spirit creature.',
     }],
   }),
-  TP('VRD-T004', 'Worldtree Sanctuary', 7, 'rare', 'Your creatures have +1/+1.', {
+  TP('VRD-T004', 'Worldtree Sanctuary', 7, 'rare', 'Your creatures have +1/+1. At your Dawn, gain 1 temporary Essence.', {
     subtypes: ['Grove'],
     static: { atk: 1, hp: 1, text: 'Your creatures have +1/+1.' },
+    triggers: [{ event: 'dawn', effects: [{ t: 'essence', n: 1, temp: true }], text: 'At your Dawn, gain 1 temporary Essence.' }],
   }),
 
   // ---------- Interventions (11) ----------
@@ -131,8 +132,8 @@ export const VERDANT_CARDS: CardDef[] = [
   S('VRD-S005', 'Snapping Vines', 2, 'uncommon', 'Destroy target attacking creature with Essence cost 3 or less.', {
     effects: [{ t: 'destroy', target: { kind: 'chosen-attacker', maxEssenceCost: 3 } }],
   }),
-  S('VRD-S006', 'Natural Expansion', 2, 'uncommon', 'Gain 2 temporary Essence.', {
-    effects: [{ t: 'essence', n: 2, temp: true }],
+  S('VRD-S006', 'Natural Expansion', 2, 'uncommon', 'Gain 4 temporary Essence.', {
+    effects: [{ t: 'essence', n: 4, temp: true }],
   }),
   S('VRD-S007', 'Wildheart Awakening', 3, 'uncommon', 'Target creature gets Trample and +2 Attack until Dusk.', {
     effects: [
@@ -143,8 +144,11 @@ export const VERDANT_CARDS: CardDef[] = [
   S('VRD-S008', 'Call of the Pack', 3, 'uncommon', 'Create three 1/1 Beasts.', {
     effects: [{ t: 'token', n: 3, atk: 1, hp: 1, subtypes: ['Beast'], name: 'Beast', token: 'TKN-BEASTCUB' }],
   }),
-  S('VRD-S009', 'Roots of the World', 4, 'uncommon', 'Gain 3 temporary Essence.', {
-    effects: [{ t: 'essence', n: 3, temp: true }],
+  S('VRD-S009', 'Roots of the World', 4, 'uncommon', 'Your maximum Essence increases by 1 (up to 12). Create a 1/1 Spirit creature.', {
+    effects: [
+      { t: 'essenceRamp', n: 1 },
+      { ...spiritToken },
+    ],
   }),
   S('VRD-S010', 'Ancient Growth', 4, 'uncommon', 'Target creature gets +2/+2 permanently.', {
     effects: [{ t: 'buff', atk: 2, hp: 2, target: T.anyCreature(), dur: 'perm' }],

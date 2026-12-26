@@ -52,7 +52,7 @@ export const NEUTRAL_CARDS: CardDef[] = [
       timing: 'any',
       effects: [
         { t: 'draw', n: 1, who: 'self' },
-        { t: 'discardWorst', n: 1 },
+        { t: 'discardChoice', n: 1, who: 'self' },
       ],
       text: 'Once per turn, pay 1 Essence: draw a card, then discard a card.',
     }],
@@ -99,7 +99,7 @@ export const NEUTRAL_CARDS: CardDef[] = [
   S('NEU-S006', 'Second Wind', 3, 'uncommon', 'Heal 4.', {
     effects: [{ t: 'heal', n: 4, who: 'self' }],
   }),
-  S('NEU-S007', 'Fortunate Bargain', 2, 'common', 'Gain 1 temporary Essence.', {
-    effects: [{ t: 'essence', n: 1, temp: true }],
+  S('NEU-S007', 'Fortunate Bargain', 2, 'common', 'Gain 3 temporary Essence.', {
+    effects: [{ t: 'essence', n: 3, temp: true }],
   }),
 ];

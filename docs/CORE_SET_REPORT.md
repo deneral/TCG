@@ -221,8 +221,9 @@ deck band noticeably:
    is worth watching; the tested levers are documented in the changelog.
 3. The four flagged control decks above — root cause is AI pilot quality;
    higher AI levels (4-5 lookahead) close part of the gap in spot checks.
-4. Neutral Fortunate Bargain (2 Essence → 1 temporary Essence) is
-   intentionally below curve (spec-mandated) — a flavor cantrip.
+4. Neutral Fortunate Bargain (2 Essence → 3 temporary Essence, net +1) sits
+   one step below Verdant’s Natural Expansion (net +2) — Neutral ramp stays a
+   step below the domain version by design (see BALANCE_CHANGELOG Phase 7).
 
 ## 12. UI & player-facing delivery
 
@@ -301,7 +302,7 @@ deck band noticeably:
 | VRD-C007 | Mossborn Elk | Verdant | creature | 2 | 3/2 | common |
 | VRD-C008 | Grove Shepherd | Verdant | creature | 3 | 2/3 | common |
 | VRD-C009 | Briarback Bear | Verdant | creature | 3 | 3/3 | common |
-| VRD-C010 | Grove Nymph | Verdant | creature | 3 | 2/3 | common |
+| VRD-C010 | Grove Nymph | Verdant | creature | 3 | 1/4 | common |
 | VRD-C011 | Ironroot Guardian | Verdant | creature | 4 | 3/5 | common |
 | VRD-C012 | Spore Colonist | Verdant | creature | 4 | 2/2 | uncommon |
 | VRD-C013 | Thornback Matriarch | Verdant | creature | 4 | 3/4 | rare |
@@ -422,7 +423,7 @@ deck band noticeably:
 | RAD-C009 | Dawnlance Cavalier | Radiant | creature | 4 | 4/3 | uncommon |
 | RAD-C010 | Aegis Champion | Radiant | creature | 4 | 3/5 | uncommon |
 | RAD-C011 | Choir of Light | Radiant | creature | 4 | 3/3 | uncommon |
-| RAD-C012 | Dawnshield Paladin | Radiant | creature | 4 | 3/4 | uncommon |
+| RAD-C012 | Dawnshield Paladin | Radiant | creature | 4 | 2/6 | uncommon |
 | RAD-C013 | Templar of the Sacred Oath | Radiant | creature | 4 | 2/5 | uncommon |
 | RAD-C014 | Radiant Justiciar | Radiant | creature | 5 | 3/5 | uncommon |
 | RAD-C015 | Dawnbringer Paladin | Radiant | creature | 5 | 4/4 | rare |

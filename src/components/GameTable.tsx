@@ -95,6 +95,8 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const reportedRef = useRef<GameState | null>(null);
   const [inspect, setInspectState] = useState<InspectState | null>(null);
   const [sovDetails, setSovDetailsState] = useState<PlayerId | null>(null);
+  /** Graveyard inspector — which player's Graveyard is open (any time, incl. combat) */
+  const [graveView, setGraveViewState] = useState<PlayerId | null>(null);
   const [confirmConcede, setConfirmConcede] = useState(false);
   /** uid of the spell just targeted by a counter (drives the stack's counter animation) */
   const [counteredUid, setCounteredUid] = useState<number | null>(null);
@@ -128,6 +130,10 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
   const setSovDetails = (x: PlayerId | null) => {
     if (x !== null) setPeekView(null);
     setSovDetailsState(x);
+  };
+  const setGraveView = (x: PlayerId | null) => {
+    if (x !== null) setPeekView(null);
+    setGraveViewState(x);
   };
   const logRef = useRef<HTMLDivElement>(null);
   const [seed] = useState(() => Math.floor(Math.random() * 1_000_000));
@@ -165,6 +171,11 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     onResult(w === HUMAN ? 'win' : w === BOT ? 'loss' : 'draw', s.turn, aiLevel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s?.winner]);
+
+  // discard selections never leak between windows (hand-limit, chosen discard)
+  useEffect(() => {
+    setDiscardSel([]);
+  }, [s?.pending]);
 
   // bot driver + human auto-pass
   useEffect(() => {
@@ -306,6 +317,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (confirmConcede) setConfirmConcede(false);
+        else if (graveView !== null) setGraveView(null);
         else if (sovDetails !== null) setSovDetails(null);
         else if (inspect) setInspect(null);
         else if (armedUid !== null) setArmedUid(null);
@@ -314,7 +326,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirmConcede, sovDetails, inspect, targeting, armedUid]);
+  }, [confirmConcede, graveView, sovDetails, inspect, targeting, armedUid]);
 
   const dispatch = (action: GameAction) => {
     setS((prev) => (prev ? applyAction(prev, action) : prev));
@@ -583,6 +595,12 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
     setDiscardSel([]);
   };
 
+  const confirmChoiceDiscard = () => {
+    if (pending?.kind !== 'discard') return;
+    dispatch({ t: 'discard-choice', cardUids: discardSel });
+    setDiscardSel([]);
+  };
+
   const attackerUidSet = new Set((s.battle?.attackers ?? []).map((a) => a.uid));
   const blockerUidSet = new Set(Object.keys(s.battle?.blocks ?? {}).map(Number));
 
@@ -742,6 +760,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
             aiLevelName={`AI Lv ${aiLevel}`}
             onClick={() => clickChampion(BOT)}
             onInspect={() => setSovDetails(BOT)}
+            onOpenGrave={setGraveView}
             targetable={championTargettable && targeting !== null}
             bannerRef={sov1Ref}
             dropTargettable={dragUid !== null && dragSpec?.kind === 'chosen-creature-or-champion'}
@@ -798,6 +817,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
             aiLevelName="You"
             onClick={() => clickChampion(HUMAN)}
             onInspect={() => setSovDetails(HUMAN)}
+            onOpenGrave={setGraveView}
             bannerRef={sov0Ref}
           />
           <div className="zone flex-1 p-2 pt-4 min-w-0">
@@ -985,7 +1005,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
                     key={c.uid}
                     def={def}
                     dimmed={picked}
-                    size="md"
+                    size={phone ? 'sm' : 'md'}
                     onClick={() =>
                       setDiscardSel((prev) =>
                         prev.includes(c.uid) ? prev.filter((x) => x !== c.uid) : [...prev, c.uid],
@@ -996,7 +1016,7 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
                 );
               })}
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="modal-actions mt-5 flex justify-end gap-2">
               <button
                 className="btn btn-primary"
                 disabled={discardSel.length !== me.hand.length - 7}
@@ -1025,6 +1045,122 @@ export function GameTable({ deck, oppDeck, onExit, options, onResult }: Props) {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {/* chosen-discard modal — "discard a card" (your choice) from a resolving effect */}
+      {pending?.kind === 'discard' && pending.player === HUMAN ? (
+        (() => {
+          const n = pending.n ?? 1;
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(6,4,2,0.88)' }}>
+              <div className="panel p-5 max-w-4xl w-full max-h-[92dvh] overflow-y-auto">
+                <div className="display text-lg gold mb-1">Discard {n} card{n === 1 ? '' : 's'}</div>
+                <div className="text-xs mb-4" style={{ color: 'var(--ink-dim)' }}>
+                  {pending.prompt} — tap to select, long-press to inspect
+                </div>
+                <div className="flex flex-wrap gap-3 justify-center">
+                  {me.hand.map((c) => {
+                    const def = getCard(c.cardId);
+                    const picked = discardSel.includes(c.uid);
+                    return (
+                      <CardView
+                        key={c.uid}
+                        def={def}
+                        dimmed={picked}
+                        size={phone ? 'sm' : 'md'}
+                        onClick={() =>
+                          setDiscardSel((prev) =>
+                            prev.includes(c.uid)
+                              ? prev.filter((x) => x !== c.uid)
+                              : prev.length < n
+                                ? [...prev, c.uid]
+                                : prev,
+                          )
+                        }
+                        onInspect={() => setInspect({ def })}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="modal-actions mt-5 flex justify-end gap-2">
+                  <button
+                    className="btn btn-primary"
+                    disabled={discardSel.length !== n}
+                    onClick={confirmChoiceDiscard}
+                  >
+                    Discard {discardSel.length}
+                  </button>
+                  <button
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      const w = [...me.hand];
+                      const picks: number[] = [];
+                      for (let i = 0; i < n; i++) {
+                        let worst = 0;
+                        for (let j = 1; j < w.length; j++) {
+                          if (getCard(w[j].cardId).essence > getCard(w[worst].cardId).essence) worst = j;
+                        }
+                        picks.push(w[worst].uid);
+                        w.splice(worst, 1);
+                      }
+                      setDiscardSel(picks);
+                    }}
+                  >
+                    Auto (most expensive)
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()
+      ) : null}
+
+      {/* Graveyard inspector — both players, any time during the match (incl. combat) */}
+      {graveView !== null ? (
+        (() => {
+          const gp = s.players[graveView];
+          const gDef = getCard(gp.champion.cardId);
+          const theme = DOMAIN_THEMES[gDef.domain];
+          return (
+            <div
+              className="fixed inset-0 z-[70] flex items-center justify-center p-4"
+              style={{ background: 'rgba(4,3,2,0.84)', backdropFilter: 'blur(2px)' }}
+              onClick={() => setGraveView(null)}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${gDef.name} Graveyard`}
+            >
+              <div className="panel p-5 w-[720px] max-w-full max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="display text-xl" style={{ color: theme.soft }}>
+                      {gDef.name.split(',')[0]} — Graveyard
+                    </div>
+                    <div className="text-xs mt-1" style={{ color: 'var(--ink-dim)' }}>
+                      {gp.graveyard.length} card{gp.graveyard.length === 1 ? '' : 's'} · {gp.exile.length} exiled · tap a card to inspect
+                    </div>
+                  </div>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setGraveView(null)} aria-label="Close Graveyard">
+                    ✕ Close
+                  </button>
+                </div>
+                <div className="divider my-3" />
+                {gp.graveyard.length === 0 ? (
+                  <div className="text-xs italic" style={{ color: 'var(--ink-dim)' }}>
+                    The Graveyard is empty.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-3 justify-start">
+                    {gp.graveyard.map((c) => {
+                      const def = getCard(c.cardId);
+                      return <CardView key={c.uid} def={def} size="sm" onInspect={() => setInspect({ def })} />;
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()
       ) : null}
 
       {/* log drawer */}

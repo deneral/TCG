@@ -7,6 +7,7 @@ import {
   getPerm,
   myCreatures,
   gainEssence,
+  applyEssenceRamp,
   healChampion,
   damageChampion,
   drawCards,
@@ -333,6 +334,28 @@ function applyEffect(
       discardRandomCards(s, target, effect.n);
       break;
     }
+    case 'discardChoice': {
+      // "discard a card" (their choice): the discarding player selects the
+      // card(s). Interactive games with the UI human open a pick window
+      // (queued and opened after the current stack item resolves); every
+      // other context (AI seat, silent simulations, engine tests) resolves
+      // immediately with the deterministic worst-card heuristic.
+      const target = effect.who === 'self' ? controller : opp;
+      const p = s.players[target];
+      if (p.hand.length === 0) {
+        log(s, `${sName(s, target)} has no cards to discard.`, 'effect', controller);
+        break;
+      }
+      const n = Math.min(effect.n, p.hand.length);
+      const interactive = !s.config.silent && s.config.vsAi && target === s.config.humanPlayer;
+      if (interactive) {
+        s.discardQueue.push({ player: target, n, source: item.name });
+        log(s, `${sName(s, target)} will discard ${n} card${n > 1 ? 's' : ''} — their choice.`, 'effect', controller);
+      } else {
+        for (let i = 0; i < n; i++) discardWorstCard(s, target);
+      }
+      break;
+    }
     case 'discardWorst': {
       for (let i = 0; i < effect.n; i++) {
         discardWorstCard(s, controller);
@@ -357,6 +380,10 @@ function applyEffect(
     }
     case 'essence': {
       gainEssence(s, controller, effect.n, effect.temp);
+      break;
+    }
+    case 'essenceRamp': {
+      applyEssenceRamp(s, controller, effect.n);
       break;
     }
     case 'counter': {

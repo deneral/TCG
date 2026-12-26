@@ -126,7 +126,7 @@ export const MULTICOLOR_CARDS: CardDef[] = [
   }),
   ea.C('MUL-EA-C02', 'Ember Scholar', 2, 2, 2, 'common', 'When summoned, draw a card, then discard a card.', {
     subtypes: ['Mortal', 'Wizard'], colors: EA,
-    triggers: [{ event: 'summoned', effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardWorst', n: 1 }], text: 'When summoned, draw a card, then discard a card.' }],
+    triggers: [{ event: 'summoned', effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardChoice', n: 1, who: 'self' }], text: 'When summoned, draw a card, then discard a card.' }],
   }),
   ea.C('MUL-EA-C03', 'Runeflame Adept', 3, 2, 2, 'uncommon', 'Once per turn, when you cast an Intervention, deal 1 damage to the opposing Champion.', {
     subtypes: ['Mortal', 'Wizard'], colors: EA,
@@ -141,7 +141,7 @@ export const MULTICOLOR_CARDS: CardDef[] = [
     effects: [
       { t: 'damageChampion', n: 1, who: 'opp' },
       { t: 'draw', n: 1, who: 'self' },
-      { t: 'discardWorst', n: 1 },
+      { t: 'discardChoice', n: 1, who: 'self' },
     ],
   }),
   ea.S('MUL-EA-S02', 'Cinder Sigil', 2, 'common', 'Deal 1 damage to target creature or Champion. Draw a card.', {
@@ -242,13 +242,13 @@ export const MULTICOLOR_CARDS: CardDef[] = [
     subtypes: ['Mortal', 'Wizard', 'Champion'], colors: VA, legendary: true, kw: [K.reach()],
     triggers: [{ event: 'dawn', effects: [{ t: 'draw', n: 1, who: 'self' }], text: 'At your Dawn, draw a card.' }],
   }),
-  va.C('MUL-VA-C02', 'Runesap Dryad', 2, 1, 3, 'common', 'When summoned, gain 1 temporary Essence.', {
+  va.C('MUL-VA-C02', 'Runesap Dryad', 2, 1, 3, 'common', 'When summoned, gain 1 temporary Essence and draw a card.', {
     subtypes: ['Plant', 'Druid'], colors: VA,
-    triggers: [{ event: 'summoned', effects: [{ t: 'essence', n: 1, temp: true }], text: 'When summoned, gain 1 temporary Essence.' }],
+    triggers: [{ event: 'summoned', effects: [{ t: 'essence', n: 1, temp: true }, { t: 'draw', n: 1, who: 'self' }], text: 'When summoned, gain 1 temporary Essence and draw a card.' }],
   }),
   va.C('MUL-VA-C03', 'Windwise Owl', 3, 2, 2, 'common', 'Flying. When summoned, draw a card, then discard a card.', {
     subtypes: ['Beast'], colors: VA, kw: [K.flying()],
-    triggers: [{ event: 'summoned', effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardWorst', n: 1 }], text: 'When summoned, draw a card, then discard a card.' }],
+    triggers: [{ event: 'summoned', effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardChoice', n: 1, who: 'self' }], text: 'When summoned, draw a card, then discard a card.' }],
   }),
   va.C('MUL-VA-C04', 'Lorekeeper Treant', 5, 3, 7, 'uncommon', 'Guard. At your Dawn, gain 1 temporary Essence.', {
     subtypes: ['Plant', 'Titan'], colors: VA, kw: [K.guard()],
@@ -262,14 +262,14 @@ export const MULTICOLOR_CARDS: CardDef[] = [
     colors: VA,
     effects: [
       { t: 'draw', n: 1, who: 'self' },
-      { t: 'discardWorst', n: 1 },
+      { t: 'discardChoice', n: 1, who: 'self' },
       { t: 'buffOwn', hp: 1, dur: 'dusk', subtypes: ['Spirit'] },
     ],
   }),
-  va.S('MUL-VA-S02', 'Growth Insight', 3, 'uncommon', 'Gain 2 temporary Essence and draw a card.', {
+  va.S('MUL-VA-S02', 'Growth Insight', 3, 'uncommon', 'Gain 3 temporary Essence and draw a card.', {
     colors: VA,
     effects: [
-      { t: 'essence', n: 2, temp: true },
+      { t: 'essence', n: 3, temp: true },
       { t: 'draw', n: 1, who: 'self' },
     ],
   }),
@@ -321,11 +321,11 @@ export const MULTICOLOR_CARDS: CardDef[] = [
   // ============================ UMBRAL / ARCANE ============================
   ua.C('MUL-UA-C01', 'Morvax, Quill of the Damned', 6, 5, 5, 'rare', 'Flying. Once per turn, when you cast an Intervention, draw a card, then discard a card.', {
     subtypes: ['Undead', 'Avatar', 'Champion'], colors: UA, legendary: true, kw: [K.flying()],
-    triggers: [{ event: 'interventionCast', oncePerTurn: true, effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardWorst', n: 1 }], text: 'Once per turn, when you cast an Intervention, draw a card, then discard a card.' }],
+    triggers: [{ event: 'interventionCast', oncePerTurn: true, effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardChoice', n: 1, who: 'self' }], text: 'Once per turn, when you cast an Intervention, draw a card, then discard a card.' }],
   }),
   ua.C('MUL-UA-C02', 'Crypt Scholar', 2, 1, 3, 'common', 'When summoned, draw a card, then discard a card.', {
     subtypes: ['Undead', 'Wizard'], colors: UA,
-    triggers: [{ event: 'summoned', effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardWorst', n: 1 }], text: 'When summoned, draw a card, then discard a card.' }],
+    triggers: [{ event: 'summoned', effects: [{ t: 'draw', n: 1, who: 'self' }, { t: 'discardChoice', n: 1, who: 'self' }], text: 'When summoned, draw a card, then discard a card.' }],
   }),
   ua.C('MUL-UA-C03', 'Raven of Lost Words', 3, 2, 2, 'common', 'Flying. When summoned, your opponent discards a card at random.', {
     subtypes: ['Undead', 'Beast'], colors: UA, kw: [K.flying()],
@@ -344,7 +344,7 @@ export const MULTICOLOR_CARDS: CardDef[] = [
     effects: [
       { t: 'returnFromGraveyard', to: 'hand', maxEssence: 2, pick: 'auto-best' },
       { t: 'draw', n: 1, who: 'self' },
-      { t: 'discardWorst', n: 1 },
+      { t: 'discardChoice', n: 1, who: 'self' },
     ],
   }),
   ua.S('MUL-UA-S02', 'Shrouded Whispers', 3, 'uncommon', 'Your opponent discards a card at random. Draw a card.', {

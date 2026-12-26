@@ -183,6 +183,16 @@ function beginnerAction(s: GameState, me: PlayerId, rand: () => number): GameAct
       }
       return { t: 'discard-dusk', cardUids: picks };
     }
+    case 'discard': {
+      // "discard a card" (their choice) — beginners drop a random card
+      const n = p.n ?? 1;
+      const uids = [...s.players[me].hand].map((c) => c.uid);
+      const picks: number[] = [];
+      while (picks.length < n && uids.length > 0) {
+        picks.push(uids.splice(Math.floor(rand() * uids.length), 1)[0]);
+      }
+      return { t: 'discard-choice', cardUids: picks };
+    }
   }
   return { t: 'pass' };
 }

@@ -9,7 +9,7 @@ import type {
   StackItem,
   TargetSpec,
 } from './types';
-import { CFG, maxEssenceForTurn } from './constants';
+import { CFG } from './constants';
 import { getCard, validateRegistryOnce, isChampionCandidate } from './registry';
 import { shuffleInPlace } from './rng';
 import {
@@ -27,6 +27,7 @@ import {
   checkDefeat,
   drawCards,
   emptyPlayerState,
+  effectiveMaxEssence,
   championOf,
   rand,
 } from './core';
@@ -166,6 +167,7 @@ export function createGame(cfg: GameConfig): GameState {
     rngSeed: (cfg.seed >>> 0) || 1,
     uidCounter: 1000,
     pending: null,
+    discardQueue: [],
     priority: null,
     winner: null,
     creatureDestroyedThisTurn: false,
@@ -244,6 +246,9 @@ export function applyAction(
       case 'discard-dusk':
         doDiscardDusk(s, action.cardUids);
         break;
+      case 'discard-choice':
+        doDiscardChoice(s, action.cardUids);
+        break;
       case 'mulligan':
         doMulligan(s, action);
         break;
@@ -290,10 +295,34 @@ function handlePass(s: GameState): void {
     resolveTop(s);
     runSBA(s);
     if (s.winner !== null) return;
+    // a "discard a card (your choice)" created by the resolving item is
+    // answered BEFORE any new response window opens
+    if (openQueuedDiscard(s)) return;
     openWindow(s, 'Response window');
   } else {
     stepForward(s);
   }
+}
+
+/** Pop the next queued chosen-discard and open its pick window.
+ * Returns false when nothing is queued (or every entry is stale). */
+function openQueuedDiscard(s: GameState): boolean {
+  while (s.discardQueue.length > 0 && s.winner === null) {
+    const next = s.discardQueue.shift()!;
+    const p = s.players[next.player];
+    if (p.hand.length === 0) continue; // hand emptied by a later effect
+    const n = Math.min(next.n, p.hand.length);
+    s.pending = {
+      kind: 'discard',
+      player: next.player,
+      n,
+      cardUids: p.hand.map((c) => c.uid),
+      prompt: `${next.source}: discard ${n} card${n > 1 ? 's' : ''} — your choice`,
+    };
+    s.priority = next.player;
+    return true;
+  }
+  return false;
 }
 
 function stepForward(s: GameState): void {
@@ -375,6 +404,8 @@ function advanceUntilDecision(s: GameState): void {
   let guard = 0;
   checkDefeat(s);
   while (s.winner === null && !s.pending && guard++ < 400) {
+    // queued chosen-discards are always answered before anything else
+    if (s.discardQueue.length > 0 && openQueuedDiscard(s)) continue;
     switch (s.phase) {
       case 'mulligan':
         mulliganAuto(s);
@@ -498,9 +529,10 @@ function beginTurn(s: GameState): void {
   const p = s.players[s.active];
   p.dawns++;
   // Essence economy: maximum Essence progresses by the player's OWN
-  // turn number (independent for both players) and refreshes fully at
-  // the beginning of each of their turns. Unspent Essence never carries over.
-  p.maxEssence = maxEssenceForTurn(p.dawns);
+  // turn number (independent for both players) plus any permanent ramp,
+  // and refreshes fully at the beginning of each of their turns.
+  // Unspent Essence never carries over.
+  p.maxEssence = effectiveMaxEssence(p);
   p.essence = p.maxEssence;
   p.tempEssence = 0;
   s.stats.stats[s.active].essenceTotal += p.maxEssence;
@@ -530,6 +562,8 @@ function beginTurn(s: GameState): void {
     drawCards(s, s.active, 1);
   }
   if (s.winner !== null) return;
+  // dawn-triggered chosen-discards are answered before the Dawn window opens
+  if (openQueuedDiscard(s)) return;
   openWindow(s, `Dawn — turn ${s.turn} (${sName(s, s.active)})`);
 }
 
@@ -665,6 +699,9 @@ function duskAuto(s: GameState): void {
     }
   }
   if (s.step === 'dusk-hand') {
+    // queued chosen-discards from the turn-ending triggers are answered
+    // before the turn passes
+    if (s.discardQueue.length > 0 && openQueuedDiscard(s)) return;
     nextTurn(s);
   }
 }
@@ -1077,6 +1114,31 @@ function doDiscardDusk(s: GameState, cardUids: number[]): void {
     const c = p.hand.splice(idx, 1)[0];
     p.graveyard.push(c);
     log(s, `${sName(s, actor)} discards ${getCard(c.cardId).name} (hand limit).`, 'action', actor);
+  }
+  s.pending = null;
+}
+
+/** Answer to a pending 'discard' window: the player's chosen cards
+ * ("discard a card" — the choice is theirs) go to the Graveyard. */
+function doDiscardChoice(s: GameState, cardUids: number[]): void {
+  if (s.pending?.kind !== 'discard') throw new Error('Not a chosen-discard window');
+  const actor = s.pending.player;
+  const n = s.pending.n ?? 1;
+  const p = s.players[actor];
+  if (new Set(cardUids).size !== cardUids.length) {
+    throw new Error('Each card can be discarded only once');
+  }
+  if (cardUids.length !== n) throw new Error(`Choose exactly ${n} card(s) to discard`);
+  const indices: number[] = [];
+  for (const uid of cardUids) {
+    const idx = p.hand.findIndex((c) => c.uid === uid);
+    if (idx < 0) throw new Error('Card not in hand');
+    indices.push(idx);
+  }
+  for (const idx of indices.sort((a, b) => b - a)) {
+    const c = p.hand.splice(idx, 1)[0];
+    p.graveyard.push(c);
+    log(s, `${sName(s, actor)} discards ${getCard(c.cardId).name}.`, 'action', actor);
   }
   s.pending = null;
 }

@@ -11,8 +11,8 @@
 | Cards passing | 300 |
 | Cards failing | 0 |
 | Coverage | 100.0% |
-| Test scenarios executed | 1729 |
-| Scenarios passing | 1729 |
+| Test scenarios executed | 1732 |
+| Scenarios passing | 1732 |
 | Content validation errors | 0 |
 | Regression status | PASS |
 
@@ -73,7 +73,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | VRD-C007 | Mossborn Elk | verdant | creature | 5 | PASS |
 | VRD-C008 | Grove Shepherd | verdant | creature | 5 | PASS |
 | VRD-C009 | Briarback Bear | verdant | creature | 5 | PASS |
-| VRD-C010 | Grove Nymph | verdant | creature | 5 | PASS |
+| VRD-C010 | Grove Nymph | verdant | creature | 6 | PASS |
 | VRD-C011 | Ironroot Guardian | verdant | creature | 5 | PASS |
 | VRD-C012 | Spore Colonist | verdant | creature | 5 | PASS |
 | VRD-C013 | Thornback Matriarch | verdant | creature | 6 | PASS |
@@ -88,7 +88,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | VRD-T001 | Elderwood Sanctuary | verdant | temple | 5 | PASS |
 | VRD-T002 | Heart of the Ancient Forest | verdant | temple | 6 | PASS |
 | VRD-T003 | Greatroot Enclave | verdant | temple | 6 | PASS |
-| VRD-T004 | Worldtree Sanctuary | verdant | temple | 5 | PASS |
+| VRD-T004 | Worldtree Sanctuary | verdant | temple | 6 | PASS |
 | VRD-S001 | Nature’s Ward | verdant | intervention | 7 | PASS |
 | VRD-S002 | Bloomburst | verdant | intervention | 6 | PASS |
 | VRD-S003 | Overgrowth | verdant | intervention | 7 | PASS |
@@ -150,7 +150,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | ARC-C004 | Astral Familiar | arcane | creature | 5 | PASS |
 | ARC-C005 | Runic Scholar | arcane | creature | 5 | PASS |
 | ARC-C006 | Void Scribe | arcane | creature | 5 | PASS |
-| ARC-C007 | Riftwalker | arcane | creature | 5 | PASS |
+| ARC-C007 | Riftwalker | arcane | creature | 6 | PASS |
 | ARC-C008 | Fatespinner | arcane | creature | 6 | PASS |
 | ARC-C009 | Runebound Sentinel | arcane | creature | 6 | PASS |
 | ARC-C010 | Aether Guardian | arcane | creature | 5 | PASS |
@@ -250,7 +250,7 @@ Every card runs the applicable subset of: `definition`, `play-and-resolve` (effe
 | MUL-EV-T01 | The Burnt Grove | ember | temple | 6 | PASS |
 | MUL-EV-S01 | Burning Thicket | ember | intervention | 6 | PASS |
 | MUL-EV-S02 | Wildfire Hunt | ember | intervention | 7 | PASS |
-| MUL-EV-S03 | Cinderseed Ritual | ember | intervention | 6 | PASS |
+| MUL-EV-S03 | Cinderseed Rite | ember | intervention | 6 | PASS |
 | MUL-EV-R01 | Rite of the Flaming Stampede | ember | rite | 5 | PASS |
 | MUL-EU-C01 | Morrigane, the Ashen Toll | ember | creature | 6 | PASS |
 | MUL-EU-C02 | Cinder Ghoul | ember | creature | 6 | PASS |
